@@ -520,7 +520,7 @@ function CardDragPreview({
     >
       <div className="p-3">
         <div className="flex items-start gap-2">
-          <p className="line-clamp-2 min-w-0 flex-1 text-[13px] leading-snug font-medium text-foreground">
+          <p className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-medium text-foreground">
             {card.title}
           </p>
           {card.completed && (

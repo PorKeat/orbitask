@@ -422,7 +422,7 @@ function SortableCard({
 
         <span className="block p-3">
           <span className="flex items-start gap-2">
-            <span className="line-clamp-2 min-w-0 flex-1 text-[13px] leading-snug font-medium text-foreground">
+            <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-medium text-foreground">
               {card.title}
             </span>
             {card.completed && (

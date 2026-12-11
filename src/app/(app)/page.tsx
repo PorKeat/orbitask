@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { format } from "date-fns";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, CalendarDays } from "lucide-react";
 
 import { PageContainer } from "@/components/page-container";
 import { PageHeader } from "@/components/page-header";
@@ -113,65 +113,82 @@ export default async function HomePage() {
                   </span>
                 }
               />
-              <div className="px-4 py-4">
-                <div
-                  className="flex h-28 items-end gap-2"
-                  role="group"
-                  aria-label="Assigned cards due over the next 7 days"
-                >
-                  {week.map((day) => {
-                    const height =
-                      day.count > 0
-                        ? Math.max(14, (day.count / maxWeek) * 100)
-                        : 4;
-                    return (
-                      <div
-                        key={day.date}
-                        className="flex min-w-0 flex-1 flex-col items-center gap-1"
-                        title={`${format(new Date(day.date), "EEEE, MMMM d")}: ${day.count} due`}
-                      >
-                        <span className="text-[11px] font-medium tabular-nums text-muted-foreground">
-                          {day.count || ""}
-                        </span>
-                        <div className="flex h-16 w-full items-end overflow-hidden rounded-sm border-b border-border/50">
+              {stats.dueThisWeek === 0 ? (
+                <div className="flex flex-col items-center px-4 py-8 text-center">
+                  <CalendarDays className="size-5 text-muted-foreground" />
+                  <p className="mt-2 text-sm font-medium">
+                    {stats.overdue > 0
+                      ? "Nothing due this week"
+                      : "Your week is clear"}
+                  </p>
+                  <p className="mt-1 max-w-[220px] text-xs leading-relaxed text-muted-foreground">
+                    {stats.overdue > 0
+                      ? "Nothing else is due in the next 7 days."
+                      : "No assigned cards are due in the next 7 days."}
+                  </p>
+                  {stats.overdue > 0 && (
+                    <p className="mt-3 text-xs font-medium text-destructive">
+                      {stats.overdue} overdue{" "}
+                      {stats.overdue === 1 ? "card" : "cards"}.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="px-4 py-4">
+                  <div
+                    className="flex h-28 items-end gap-2"
+                    role="group"
+                    aria-label="Assigned cards due over the next 7 days"
+                  >
+                    {week.map((day) => {
+                      const height = Math.max(
+                        14,
+                        (day.count / maxWeek) * 100,
+                      );
+                      return (
+                        <div
+                          key={day.date}
+                          className="flex min-w-0 flex-1 flex-col items-center gap-1"
+                          title={`${format(new Date(day.date), "EEEE, MMMM d")}: ${day.count} due`}
+                        >
+                          <span className="text-[11px] font-medium tabular-nums text-muted-foreground">
+                            {day.count || ""}
+                          </span>
+                          <div className="flex h-16 w-full items-end overflow-hidden rounded-sm border-b border-border/50">
+                            <span
+                              className={cn(
+                                "w-full rounded-sm",
+                                day.count > 0
+                                  ? "bg-foreground/70"
+                                  : "bg-border",
+                                day.label === "Today" && "bg-foreground",
+                              )}
+                              style={{ height: `${height}%` }}
+                            />
+                          </div>
                           <span
                             className={cn(
-                              "w-full rounded-sm",
-                              day.count > 0
-                                ? "bg-foreground/70"
-                                : "bg-border",
-                              day.label === "Today" && "bg-foreground",
+                              "truncate text-[11px]",
+                              day.label === "Today"
+                                ? "font-medium text-foreground"
+                                : "text-muted-foreground",
                             )}
-                            style={{ height: `${height}%` }}
-                          />
+                          >
+                            {day.label}
+                          </span>
                         </div>
-                        <span
-                          className={cn(
-                            "truncate text-[11px]",
-                            day.label === "Today"
-                              ? "font-medium text-foreground"
-                              : "text-muted-foreground",
-                          )}
-                        >
-                          {day.label}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
 
-                {stats.dueThisWeek === 0 && (
-                  <p className="mt-3 text-xs text-muted-foreground">
-                    Nothing due in the next 7 days.
-                  </p>
-                )}
-                {stats.overdue > 0 && (
-                  <p className="mt-3 border-t border-border/60 pt-3 text-xs text-destructive">
-                    {stats.overdue} overdue{" "}
-                    {stats.overdue === 1 ? "card" : "cards"}.
-                  </p>
-                )}
-              </div>
+                  {stats.overdue > 0 && (
+                    <p className="mt-3 border-t border-border/60 pt-3 text-xs text-destructive">
+                      {stats.overdue} overdue{" "}
+                      {stats.overdue === 1 ? "card" : "cards"}.
+                    </p>
+                  )}
+                </div>
+              )}
             </Panel>
 
             <Panel>
@@ -268,7 +285,7 @@ export default async function HomePage() {
                             <Link
                               key={board.id}
                               href={`/b/${board.id}`}
-                              className="inline-flex h-6 items-center gap-1.5 rounded-md border border-border/70 bg-background px-1.5 text-[11px] font-medium text-foreground/80 transition-colors hover:bg-muted hover:text-foreground"
+                              className="inline-flex h-6 items-center gap-1.5 rounded-md border border-border/70 bg-background px-1.5 text-[11px] font-medium text-foreground/80 transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                             >
                               <BoardCover
                                 board={board}
