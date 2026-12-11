@@ -55,7 +55,7 @@ This adapts the `true-black-flat` app style: elevation comes from a lightness st
 
 ## Motion
 
-Feedback only: hover/press/focus, menu and dialog entry, drag overlay. No entrance animations, no scroll reveals, no parallax in app screens. This follows the app-screen rule in the source study; the expressive motion budget belongs to the login page, which is a page, not the app.
+Feedback only: hover/press/focus, menu and dialog entry, drag overlay. The lifted list/card preview is animated with GSAP; dnd-kit settles the drop. No entrance animations, no scroll reveals, no parallax in app screens. This follows the app-screen rule in the source study; the expressive motion budget belongs to the login page, which is a page, not the app.
 
 ## Checks
 

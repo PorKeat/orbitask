@@ -18,7 +18,7 @@ Built with Next.js 16, PostgreSQL, Keycloak SSO, Prisma, shadcn/ui, dnd-kit, and
 - **My work** — every card assigned to you, grouped by overdue, today, next 7 days, later, and no date
 - **Workspaces** — roles (owner/admin/member), members, settings, copy-link invites
 - **Boards** — gradient or uploaded covers, per-user stars, rename/delete, board switching
-- **Kanban** — drag & drop cards and lists (mouse + keyboard), inline card composer, filters, ⌘K search
+- **Kanban** — drag & drop cards and full lists (mouse + keyboard), GSAP drag lift, inline card composer, filters, ⌘K search
 - **Rich cards** — labels, assignments, due dates, checklists, attachments, full-bleed covers, completed/watch toggles
 - **Collaboration** — live board updates and presence avatars over Socket.IO + Postgres `LISTEN/NOTIFY`
 - **Files** — drop, choose, or paste images/PDFs; sharp-powered WebP previews; private authenticated file routes
@@ -33,7 +33,7 @@ Built as an **operate-first app**, not a marketing template:
 - Surfaces are separated by tone and 1px rules; shadows only on floating menus, dialogs, and drag overlays.
 - **Focus** and **My work** are the signature surfaces: real assigned cards, grouped by due date.
 - One typeface (Plus Jakarta Sans), 11 px floor for labels, 8 px card radius, 34–56 px control heights.
-- Motion is feedback only — hover, press, menu, drag. No entrance or scroll animation; `prefers-reduced-motion` is respected globally.
+- Motion is feedback only — hover, press, menu, drag. GSAP drives the drag lift while dnd-kit handles the drop; no entrance or scroll animation. `prefers-reduced-motion` is respected globally.
 - Dark uses a near-black ground, not navy; light uses a warm off-white ground.
 
 ## Stack
@@ -41,7 +41,7 @@ Built as an **operate-first app**, not a marketing template:
 | Layer | Technology |
 | --- | --- |
 | App | Next.js 16 (App Router), React 19, TypeScript |
-| UI | Tailwind CSS 4, shadcn/ui, Radix, Lucide, dnd-kit |
+| UI | Tailwind CSS 4, shadcn/ui, Radix, Lucide, dnd-kit, GSAP |
 | Data | PostgreSQL 17, Prisma 6 |
 | Auth | Auth.js v5 + Keycloak (OIDC) |
 | Realtime | Socket.IO service + Postgres `LISTEN/NOTIFY` |

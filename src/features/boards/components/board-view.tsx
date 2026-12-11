@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Role } from "@prisma/client";
 import {
@@ -21,9 +21,21 @@ import {
   sortableKeyboardCoordinates,
 } from "@dnd-kit/sortable";
 import { generateKeyBetween } from "fractional-indexing";
-import { Loader2, Plus, X } from "lucide-react";
+import { gsap } from "gsap";
+import {
+  CalendarDays,
+  CheckCircle2,
+  GripVertical,
+  Loader2,
+  MoreHorizontal,
+  Paperclip,
+  Plus,
+  SquareCheckBig,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 
+import { UserAvatar } from "@/components/user-avatar";
 import { BoardHeader } from "@/features/boards/components/board-header";
 import { SortableList } from "@/features/boards/components/board-list";
 import { CardDialog } from "@/features/cards/components/card-dialog";
@@ -40,6 +52,7 @@ import { moveCard } from "@/features/cards/actions";
 import { createList, moveList } from "@/features/lists/actions";
 import type { BoardData } from "@/lib/queries";
 import { coverStyle } from "@/lib/covers";
+import { formatDueDate, isOverdue } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 type WorkspaceBoard = {
@@ -74,6 +87,7 @@ export function BoardView({
   const [addingList, setAddingList] = useState(false);
   const [listTitle, setListTitle] = useState("");
   const [creatingList, setCreatingList] = useState(false);
+  const overlayRef = useRef<HTMLDivElement>(null);
 
   const { presence, connected } = useBoardRealtime({
     boardId: board.id,
@@ -110,6 +124,39 @@ export function BoardView({
     [lists, filters],
   );
 
+  const activeListCards = activeList
+    ? (filtered.get(activeList.id) ?? activeList.cards)
+    : [];
+
+  useEffect(() => {
+    if (!activeCard && !activeList) return;
+    const node = overlayRef.current;
+    if (!node) return;
+
+    gsap.set(node, { transformOrigin: "40% 20%" });
+    const tween = gsap.fromTo(
+      node,
+      {
+        opacity: 0,
+        y: activeList ? 14 : 8,
+        scale: activeList ? 0.97 : 0.94,
+        rotate: activeList ? -1.2 : 0.4,
+      },
+      {
+        opacity: 1,
+        y: 0,
+        scale: activeList ? 1.015 : 1.02,
+        rotate: activeList ? 1.4 : 2.5,
+        duration: 0.26,
+        ease: "power3.out",
+      },
+    );
+
+    return () => {
+      tween.kill();
+    };
+  }, [activeCard?.id, activeList?.id]);
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, {
@@ -118,6 +165,7 @@ export function BoardView({
   );
 
   function onDragStart(event: DragStartEvent) {
+    document.body.style.cursor = "grabbing";
     const data = event.active.data.current;
     if (data?.type === "card") {
       setActiveCard(
@@ -133,6 +181,7 @@ export function BoardView({
   }
 
   function finishDrag() {
+    document.body.style.cursor = "";
     setActiveCard(null);
     setActiveList(null);
   }
@@ -393,16 +442,25 @@ export function BoardView({
           </div>
         </div>
 
-        <DragOverlay dropAnimation={null}>
+        <DragOverlay
+          dropAnimation={{
+            duration: 220,
+            easing: "cubic-bezier(0.2, 0, 0, 1)",
+          }}
+        >
           {activeCard ? (
-            <div className="kanban-card w-[270px] rotate-2 rounded-lg px-3 py-2.5 shadow-2xl shadow-black/40">
-              <p className="text-sm font-medium text-foreground/90">
-                {activeCard.title}
-              </p>
+            <div ref={overlayRef} className="w-[286px] will-change-transform">
+              <CardDragPreview
+                card={activeCard}
+                className="shadow-2xl shadow-black/45"
+              />
             </div>
           ) : activeList ? (
-            <div className="kanban-list w-[270px] rotate-1 rounded-lg p-3 shadow-2xl shadow-black/40">
-              <p className="text-sm font-semibold text-foreground">{activeList.title}</p>
+            <div ref={overlayRef} className="w-[286px] will-change-transform">
+              <ListDragPreview
+                list={activeList}
+                cards={activeListCards}
+              />
             </div>
           ) : null}
         </DragOverlay>
@@ -425,6 +483,164 @@ export function BoardView({
           currentUser={currentUser}
         />
       )}
+    </div>
+  );
+}
+
+
+function CardDragPreview({
+  card,
+  className,
+}: {
+  card: BoardCard;
+  className?: string;
+}) {
+  const checklistTotal = card.checklists.reduce(
+    (total, checklist) => total + checklist.items.length,
+    0,
+  );
+  const checklistDone = card.checklists.reduce(
+    (total, checklist) =>
+      total + checklist.items.filter((item) => item.done).length,
+    0,
+  );
+  const due = card.dueAt ? new Date(card.dueAt) : null;
+  const overdue = due ? isOverdue(due) && !card.completed : false;
+  const hasMeta =
+    Boolean(due) ||
+    checklistTotal > 0 ||
+    card.attachments.length > 0 ||
+    card.members.length > 0;
+
+  return (
+    <div
+      className={cn(
+        "kanban-card overflow-hidden rounded-lg",
+        className,
+      )}
+    >
+      <div className="p-3">
+        <div className="flex items-start gap-2">
+          <p className="line-clamp-2 min-w-0 flex-1 text-[13px] leading-snug font-medium text-foreground">
+            {card.title}
+          </p>
+          {card.completed && (
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+          )}
+        </div>
+
+        {card.labels.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1">
+            {card.labels.slice(0, 2).map(({ label }) => (
+              <span
+                key={label.id}
+                className="inline-flex max-w-full items-center gap-1 rounded-full bg-muted/50 px-1.5 py-0.5 text-[11px] font-medium text-foreground/75 ring-1 ring-border/50"
+              >
+                <span
+                  className="size-1.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: label.color }}
+                />
+                <span className="truncate">{label.name}</span>
+              </span>
+            ))}
+          </div>
+        )}
+
+        {hasMeta && (
+          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+            {due && (
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5",
+                  overdue
+                    ? "bg-rose-500/12 text-rose-700 dark:text-rose-300"
+                    : "bg-muted/60",
+                )}
+              >
+                <CalendarDays className="size-3" />
+                {formatDueDate(due)}
+              </span>
+            )}
+            {checklistTotal > 0 && (
+              <span className="inline-flex items-center gap-1">
+                <SquareCheckBig className="size-3.5" />
+                {checklistDone}/{checklistTotal}
+              </span>
+            )}
+            {card.attachments.length > 0 && (
+              <span className="inline-flex items-center gap-1">
+                <Paperclip className="size-3.5" />
+                {card.attachments.length}
+              </span>
+            )}
+            {card.members.length > 0 && (
+              <span className="ml-auto flex -space-x-1.5">
+                {card.members.slice(0, 3).map(({ user }) => (
+                  <UserAvatar
+                    key={user.id}
+                    name={user.name}
+                    image={user.image}
+                    size="sm"
+                    className="size-5 text-[8px] ring-2 ring-background"
+                  />
+                ))}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ListDragPreview({
+  list,
+  cards,
+}: {
+  list: BoardList;
+  cards: BoardCard[];
+}) {
+  return (
+    <div className="kanban-list flex max-h-[68dvh] w-[286px] flex-col overflow-hidden rounded-lg shadow-2xl shadow-black/45">
+      <div className="flex select-none items-center gap-1.5 px-2.5 pt-2 pb-1">
+        <div className="flex min-w-0 flex-1 items-center gap-2 px-1 py-0.5">
+          <span className="truncate text-sm font-semibold text-foreground">
+            {list.title}
+          </span>
+          <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+            {cards.length}
+          </span>
+        </div>
+        <span className="grid size-7 place-items-center text-muted-foreground">
+          <GripVertical className="size-3.5" />
+        </span>
+        <span className="grid size-7 place-items-center text-muted-foreground">
+          <MoreHorizontal className="size-4" />
+        </span>
+      </div>
+
+      <div className="min-h-0 flex-1 space-y-2 overflow-hidden px-2 py-1.5">
+        {cards.slice(0, 5).map((card) => (
+          <CardDragPreview key={card.id} card={card} />
+        ))}
+        {cards.length > 5 && (
+          <div className="rounded-lg border border-dashed border-border/70 px-3 py-2 text-center text-[11px] text-muted-foreground">
+            +{cards.length - 5} more cards
+          </div>
+        )}
+        {cards.length === 0 && (
+          <div className="grid min-h-16 place-items-center rounded-lg border border-dashed border-border text-[11px] text-muted-foreground">
+            Drop cards here
+          </div>
+        )}
+      </div>
+
+      <div className="p-1.5 pt-0">
+        <div className="flex h-9 items-center gap-2 rounded-md px-2 text-sm text-muted-foreground">
+          <Plus className="size-4" />
+          Add a card
+        </div>
+      </div>
     </div>
   );
 }

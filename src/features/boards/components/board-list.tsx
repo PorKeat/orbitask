@@ -6,6 +6,7 @@ import {
   useState,
   useTransition,
   type KeyboardEventHandler,
+  type PointerEvent as ReactPointerEvent,
   type PointerEventHandler,
 } from "react";
 import Image from "next/image";
@@ -83,6 +84,7 @@ export const SortableList = memo(function SortableList({
   } = useSortable({
     id: list.id,
     data: { type: "list", listId: list.id },
+    transition: { duration: 240, easing: "cubic-bezier(0.2, 0, 0, 1)" },
   });
 
   const { setNodeRef: setEndRef, isOver } = useDroppable({
@@ -120,7 +122,20 @@ export const SortableList = memo(function SortableList({
         isDragging && "opacity-50",
       )}
     >
-      <div className="flex items-center gap-1.5 px-2.5 pt-2 pb-1">
+      <div
+        className="flex select-none items-center gap-1.5 px-2.5 pt-2 pb-1"
+        onPointerDown={(event: ReactPointerEvent<HTMLDivElement>) => {
+          if (event.pointerType === "touch") return;
+          if (
+            event.target instanceof Element &&
+            event.target.closest('[aria-label="Drag list"]')
+          ) {
+            return;
+          }
+          listeners?.onPointerDown?.(event);
+        }}
+        style={{ cursor: isDragging ? "grabbing" : "grab" }}
+      >
         {editing ? (
           <Input
             value={title}
@@ -357,6 +372,7 @@ function SortableCard({
   } = useSortable({
     id: card.id,
     data: { type: "card", listId: card.listId, cardId: card.id },
+    transition: { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)" },
   });
   const cover = card.attachments.find((attachment) => attachment.isCover);
   const checklists = card.checklists;
