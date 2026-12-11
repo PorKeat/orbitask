@@ -202,11 +202,22 @@ test("board settings, labels, lists, and every card action", async ({ page }) =>
   await expect(page.getByRole("dialog").getByText("Current")).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
 
+  // Rename directly from the board title: Escape cancels, Enter saves.
+  const renamed = `${boardName} Renamed`;
+  const titleInput = page.locator("#board-name-inline");
+  await page.getByRole("button", { name: "Rename board" }).click();
+  await expect(titleInput).toBeVisible();
+  await expect(titleInput).toBeFocused();
+  await titleInput.fill("Discarded name");
+  await titleInput.press("Escape");
+  await expect(page.getByRole("heading", { name: boardName })).toBeVisible();
+
   await page.getByRole("button", { name: "Board menu" }).click();
   await page.getByRole("menuitem", { name: /Rename board/ }).click();
-  const renamed = `${boardName} Renamed`;
-  await page.locator("#rename-board").fill(renamed);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(titleInput).toBeVisible();
+  await expect(titleInput).toBeFocused();
+  await titleInput.fill(renamed);
+  await titleInput.press("Enter");
   await expect(page.getByRole("heading", { name: renamed })).toBeVisible();
 
   await page.getByRole("button", { name: "Board menu" }).click();

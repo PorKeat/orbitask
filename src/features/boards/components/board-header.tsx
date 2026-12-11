@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Role } from "@prisma/client";
@@ -61,12 +61,11 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { InviteDialog } from "@/features/workspaces/components/invite-dialog";
-import { toggleBoardStar } from "@/features/boards/actions";
+import { toggleBoardStar, updateBoard } from "@/features/boards/actions";
 import {
   BoardCoverDialog,
   DeleteBoardDialog,
   ManageLabelsDialog,
-  RenameBoardDialog,
 } from "@/features/boards/components/board-settings";
 import {
   activeFilterCount,
@@ -121,13 +120,28 @@ export function BoardHeader({
   const [starPending, startStarTransition] = useTransition();
   const [starred, setStarred] = useState(board.stars.length > 0);
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [renameOpen, setRenameOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [nameDraft, setNameDraft] = useState(board.name);
+  const [renamePending, startRenameTransition] = useTransition();
+  const renameLock = useRef(false);
+  const cancelRename = useRef(false);
+  const renameFromMenu = useRef(false);
+  const nameInputRef = useRef<HTMLInputElement>(null);
   const [coverOpen, setCoverOpen] = useState(false);
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [switchOpen, setSwitchOpen] = useState(false);
+
+  useEffect(() => {
+    if (!renaming) return;
+    const frame = requestAnimationFrame(() => {
+      nameInputRef.current?.focus();
+      nameInputRef.current?.select();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [renaming]);
 
   const canManage = role === "OWNER" || role === "ADMIN";
   const onlineIds = useMemo(
@@ -138,6 +152,53 @@ export function BoardHeader({
   const shownMembers = members.slice(0, 3);
   const extraMembers = members.length - shownMembers.length;
   const filterCount = activeFilterCount(filters);
+
+  function beginRename() {
+    if (!canManage || renamePending) return;
+    renameLock.current = false;
+    cancelRename.current = false;
+    setNameDraft(board.name);
+    setRenaming(true);
+  }
+
+  function dismissRename() {
+    cancelRename.current = true;
+    setRenaming(false);
+    setNameDraft(board.name);
+  }
+
+  function saveName() {
+    if (!renaming || renamePending || renameLock.current) return;
+    if (cancelRename.current) {
+      cancelRename.current = false;
+      return;
+    }
+
+    const next = nameDraft.trim();
+    if (!next) {
+      setNameDraft(board.name);
+      setRenaming(false);
+      toast.error("Board name cannot be empty.");
+      return;
+    }
+    if (next === board.name) {
+      setRenaming(false);
+      return;
+    }
+
+    renameLock.current = true;
+    startRenameTransition(async () => {
+      const result = await updateBoard({ boardId: board.id, name: next });
+      renameLock.current = false;
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      setRenaming(false);
+      toast.success("Board renamed.");
+      router.refresh();
+    });
+  }
 
   function toggleStar() {
     const next = !starred;
@@ -175,29 +236,73 @@ export function BoardHeader({
             </span>
           </div>
 
-          <div className="mt-1 flex items-center gap-2">
-            <h1 className="truncate text-lg font-bold tracking-tight text-white sm:text-xl">
-              {board.name}
-            </h1>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="text-white/70 hover:bg-white/10 hover:text-amber-300"
-              onClick={toggleStar}
-              aria-label={starred ? "Unstar board" : "Star board"}
-              aria-pressed={starred}
-            >
-              {starPending ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Star
-                  className={cn(
-                    "size-4 transition-colors",
-                    starred && "fill-amber-400 text-amber-400",
-                  )}
+          <div className="mt-1 flex min-w-0 items-center gap-1.5">
+            {renaming ? (
+              <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                <input
+                  ref={nameInputRef}
+                  id="board-name-inline"
+                  value={nameDraft}
+                  onChange={(event) => setNameDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      saveName();
+                    }
+                    if (event.key === "Escape") {
+                      event.preventDefault();
+                      dismissRename();
+                    }
+                  }}
+                  onBlur={saveName}
+                  maxLength={80}
+                  autoFocus
+                  aria-label="Board name"
+                  className="h-8 w-full min-w-0 max-w-[360px] rounded-md border border-white/30 bg-black/25 px-2 text-lg font-bold tracking-tight text-white outline-none placeholder:text-white/50 focus:border-white/60"
                 />
-              )}
-            </Button>
+                {renamePending && (
+                  <Loader2 className="size-4 shrink-0 animate-spin text-white/70" />
+                )}
+              </div>
+            ) : (
+              <>
+                <h1 className="truncate text-lg font-bold tracking-tight text-white sm:text-xl">
+                  {board.name}
+                </h1>
+                {canManage && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="shrink-0 text-white/60 hover:bg-white/10 hover:text-white"
+                    onClick={beginRename}
+                    aria-label="Rename board"
+                  >
+                    <Pencil className="size-3.5" />
+                  </Button>
+                )}
+              </>
+            )}
+            {!renaming && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="shrink-0 text-white/70 hover:bg-white/10 hover:text-amber-300"
+                onClick={toggleStar}
+                aria-label={starred ? "Unstar board" : "Star board"}
+                aria-pressed={starred}
+              >
+                {starPending ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Star
+                    className={cn(
+                      "size-4 transition-colors",
+                      starred && "fill-amber-400 text-amber-400",
+                    )}
+                  />
+                )}
+              </Button>
+            )}
           </div>
         </div>
 
@@ -452,7 +557,15 @@ export function BoardHeader({
                 <MoreHorizontal className="size-4.5" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuContent
+              align="end"
+              className="w-56"
+              onCloseAutoFocus={(event) => {
+                if (!renameFromMenu.current) return;
+                renameFromMenu.current = false;
+                event.preventDefault();
+              }}
+            >
               <DropdownMenuLabel>Board actions</DropdownMenuLabel>
               <DropdownMenuItem onSelect={() => setSwitchOpen(true)}>
                 <ArrowRightLeft className="size-4" />
@@ -461,7 +574,10 @@ export function BoardHeader({
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 disabled={!canManage}
-                onSelect={() => setRenameOpen(true)}
+                onSelect={() => {
+                  renameFromMenu.current = true;
+                  beginRename();
+                }}
               >
                 <Pencil className="size-4" />
                 Rename board
@@ -496,12 +612,6 @@ export function BoardHeader({
         workspaceName={board.workspace.name}
         open={inviteOpen}
         onOpenChange={setInviteOpen}
-      />
-      <RenameBoardDialog
-        boardId={board.id}
-        name={board.name}
-        open={renameOpen}
-        onOpenChange={setRenameOpen}
       />
       <BoardCoverDialog
         boardId={board.id}
