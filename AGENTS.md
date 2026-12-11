@@ -24,6 +24,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - No native browser UI: no `alert`/`confirm`/`prompt`, no raw `<input type="date">`, no native `<select>`, no native drag-and-drop. Use Sonner, AlertDialog, Calendar + Popover, Select, dnd-kit.
 - Icons come from `lucide-react`; never use emoji as structural icons.
 - Use design tokens (`bg-background`, `text-muted-foreground`, `border-border`, …). No hardcoded hex values in components; board gradients live in `src/lib/covers.ts`.
+- Use the shared page scaffolding instead of duplicating wrappers: `PageContainer`, `PageHeader`, `SectionHeader`, and `EmptyState` from `src/components`.
 - Typography is Plus Jakarta Sans via `next/font` (`--font-plus-jakarta`).
 - Respect `prefers-reduced-motion`; animate transform/opacity; keep micro-interactions fast (150–300 ms).
 - Every clickable element has a pointer cursor, visible focus ring, and an accessible name. Every drag action has a keyboard alternative (dnd-kit keyboard sensor).

@@ -30,7 +30,10 @@ export function Logo({
   return (
     <Link
       href={href}
-      className={cn("group flex items-center gap-2.5", className)}
+      className={cn(
+        "group flex items-center gap-2.5 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        className,
+      )}
       aria-label="TaskFlow home"
     >
       <Image

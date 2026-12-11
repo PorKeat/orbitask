@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 
+import { SectionHeader } from "@/components/section-header";
 import { BoardCard } from "@/features/boards/components/board-card";
 import { CreateBoardTile } from "@/features/boards/components/create-board-tile";
 import { InviteButton } from "@/features/workspaces/components/invite-button";
@@ -28,19 +29,17 @@ export default async function WorkspaceBoardsPage({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold tracking-tight">Boards</h2>
-          <p className="text-sm text-muted-foreground">
-            Everything your team is working on in this workspace.
-          </p>
-        </div>
-        <InviteButton
-          workspaceId={workspace.id}
-          workspaceName={workspace.name}
-          canManage={membership.role !== "MEMBER"}
-        />
-      </div>
+      <SectionHeader
+        title="Boards"
+        description="Everything your team is working on in this workspace."
+        actions={
+          <InviteButton
+            workspaceId={workspace.id}
+            workspaceName={workspace.name}
+            canManage={membership.role !== "MEMBER"}
+          />
+        }
+      />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {boards.map((board) => (

@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { addDays, endOfDay, startOfDay } from "date-fns";
 
+import { EmptyState } from "@/components/empty-state";
+import { PageContainer } from "@/components/page-container";
+import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { FocusCardRow } from "@/features/boards/components/focus-card-row";
 import { requireUser } from "@/lib/auth";
@@ -51,30 +54,27 @@ export default async function MyWorkPage() {
   ].filter((group) => group.cards.length > 0);
 
   return (
-    <div className="mx-auto w-full max-w-[1240px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+    <PageContainer>
       <div className="max-w-4xl">
-        <header className="mb-7">
-          <h1 className="text-[26px] font-semibold tracking-tight sm:text-[28px]">
-            My work
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {cards.length > 0
+        <PageHeader
+          title="My work"
+          description={
+            cards.length > 0
               ? `${cards.length} open ${cards.length === 1 ? "card" : "cards"} assigned to you, grouped by due date.`
-              : "Cards assigned to you across every board."}
-          </p>
-        </header>
+              : "Cards assigned to you across every board."
+          }
+        />
 
         {cards.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border px-6 py-12 text-center">
-            <p className="text-sm font-medium">Nothing assigned to you yet.</p>
-            <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-              Open a board and assign cards to yourself to build your focus
-              list.
-            </p>
-            <Button asChild variant="outline" className="mt-4">
-              <Link href="/boards">Go to boards</Link>
-            </Button>
-          </div>
+          <EmptyState
+            title="Nothing assigned to you yet"
+            description="Open a board and assign cards to yourself to build your focus list."
+            action={
+              <Button asChild variant="outline">
+                <Link href="/boards">Go to boards</Link>
+              </Button>
+            }
+          />
         ) : (
           <div className="space-y-6">
             {groups.map((group) => (
@@ -97,6 +97,6 @@ export default async function MyWorkPage() {
           </div>
         )}
       </div>
-    </div>
+    </PageContainer>
   );
 }

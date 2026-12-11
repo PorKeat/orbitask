@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Lock } from "lucide-react";
 
+import { PageContainer } from "@/components/page-container";
 import { WorkspaceAvatar } from "@/components/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { WorkspaceTabs } from "@/features/workspaces/components/workspace-tabs";
@@ -24,7 +25,7 @@ export default async function WorkspaceLayout({
   if (!workspace) notFound();
 
   return (
-    <div className="mx-auto w-full max-w-[1240px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+    <PageContainer>
       <header className="mb-5 flex flex-wrap items-center gap-3">
         <WorkspaceAvatar
           name={workspace.name}
@@ -33,7 +34,7 @@ export default async function WorkspaceLayout({
         />
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h1 className="truncate text-2xl font-semibold tracking-tight">
+            <h1 className="truncate text-[26px] font-semibold tracking-tight sm:text-[28px]">
               {workspace.name}
             </h1>
             <Badge
@@ -64,6 +65,6 @@ export default async function WorkspaceLayout({
 
       <WorkspaceTabs workspaceId={workspaceId} />
       <div className="pt-6">{children}</div>
-    </div>
+    </PageContainer>
   );
 }

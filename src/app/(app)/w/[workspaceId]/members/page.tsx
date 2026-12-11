@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { format } from "date-fns";
 import { Crown, Link2, Shield, User } from "lucide-react";
 
+import { SectionHeader } from "@/components/section-header";
 import { UserAvatar } from "@/components/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { InviteButton, RevokeInviteButton } from "@/features/workspaces/components/invite-button";
@@ -32,21 +33,19 @@ export default async function WorkspaceMembersPage({
 
   return (
     <div className="space-y-7">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold tracking-tight">Members</h2>
-          <p className="text-sm text-muted-foreground">
-            {workspace.members.length}{" "}
-            {workspace.members.length === 1 ? "person" : "people"} can access
-            boards in this workspace.
-          </p>
-        </div>
-        <InviteButton
-          workspaceId={workspace.id}
-          workspaceName={workspace.name}
-          canManage={canManage}
-        />
-      </div>
+      <SectionHeader
+        title="Members"
+        description={`${workspace.members.length} ${
+          workspace.members.length === 1 ? "person" : "people"
+        } can access boards in this workspace.`}
+        actions={
+          <InviteButton
+            workspaceId={workspace.id}
+            workspaceName={workspace.name}
+            canManage={canManage}
+          />
+        }
+      />
 
       <div className="overflow-hidden rounded-lg border border-border/70 bg-card">
         <div className="border-b border-border/70 bg-muted/30 px-4 py-2.5 text-xs font-medium text-muted-foreground">

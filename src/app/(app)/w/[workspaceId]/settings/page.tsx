@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 
+import { SectionHeader } from "@/components/section-header";
 import { WorkspaceSettingsForm } from "@/features/workspaces/components/workspace-settings-form";
 import { requireUser } from "@/lib/auth";
 import { getWorkspaceDetail } from "@/lib/queries";
@@ -19,12 +20,10 @@ export default async function WorkspaceSettingsPage({
 
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="text-base font-semibold tracking-tight">Settings</h2>
-        <p className="text-sm text-muted-foreground">
-          Manage how this workspace looks and who controls it.
-        </p>
-      </div>
+      <SectionHeader
+        title="Settings"
+        description="Manage how this workspace looks and who controls it."
+      />
       <WorkspaceSettingsForm
         workspaceId={workspace.id}
         name={workspace.name}

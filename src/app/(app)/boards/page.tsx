@@ -1,3 +1,5 @@
+import { PageContainer } from "@/components/page-container";
+import { PageHeader } from "@/components/page-header";
 import { EmptyWorkspaceState } from "@/features/workspaces/components/empty-workspace-state";
 import { WorkspaceSection } from "@/features/workspaces/components/workspace-section";
 import { requireUser } from "@/lib/auth";
@@ -8,15 +10,11 @@ export default async function BoardsPage() {
   const workspaces = await getBoardsForUser(user.id);
 
   return (
-    <div className="mx-auto w-full max-w-[1240px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-      <header className="mb-7">
-        <h1 className="text-[26px] font-semibold tracking-tight sm:text-[28px]">
-          All boards
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Every board across your workspaces, grouped and ready to open.
-        </p>
-      </header>
+    <PageContainer>
+      <PageHeader
+        title="All boards"
+        description="Every board across your workspaces, grouped and ready to open."
+      />
 
       {workspaces.length === 0 ? (
         <EmptyWorkspaceState />
@@ -31,6 +29,6 @@ export default async function BoardsPage() {
           ))}
         </div>
       )}
-    </div>
+    </PageContainer>
   );
 }

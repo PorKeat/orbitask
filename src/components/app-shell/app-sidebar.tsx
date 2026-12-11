@@ -36,6 +36,8 @@ export function SidebarContent({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
+  const navFocus =
+    "focus-visible:ring-2 focus-visible:ring-sidebar-ring/60 focus-visible:outline-none";
   const [open, setOpen] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(workspaces.map((workspace) => [workspace.id, true])),
   );
@@ -61,6 +63,7 @@ export function SidebarContent({
                 onClick={onNavigate}
                 className={cn(
                   "group flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors",
+                  navFocus,
                   active
                     ? "bg-sidebar-accent text-sidebar-accent-foreground"
                     : "text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
@@ -136,7 +139,7 @@ export function SidebarContent({
                   <Link
                     href={`/w/${workspace.id}`}
                     onClick={onNavigate}
-                    className="flex min-w-0 flex-1 items-center gap-2.5"
+                    className={cn("flex min-w-0 flex-1 items-center gap-2.5 rounded-md", navFocus)}
                   >
                     <WorkspaceAvatar
                       name={workspace.name}
@@ -180,6 +183,7 @@ export function SidebarContent({
                           onClick={onNavigate}
                           className={cn(
                             "flex h-7 items-center gap-2 rounded-md px-2 text-[13px] transition-colors",
+                            navFocus,
                             active
                               ? "bg-sidebar-accent text-sidebar-accent-foreground"
                               : "text-sidebar-foreground/65 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
@@ -194,7 +198,10 @@ export function SidebarContent({
                       <Link
                         href={`/w/${workspace.id}/members`}
                         onClick={onNavigate}
-                        className="flex h-7 flex-1 items-center gap-2 rounded-md px-2 text-xs text-sidebar-foreground/50 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
+                        className={cn(
+                          "flex h-7 flex-1 items-center gap-2 rounded-md px-2 text-xs text-sidebar-foreground/50 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+                          navFocus,
+                        )}
                       >
                         <Users className="size-3.5" />
                         Members

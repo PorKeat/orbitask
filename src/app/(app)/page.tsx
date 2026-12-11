@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ArrowUpRight, Clock3, LayoutTemplate } from "lucide-react";
 
+import { PageContainer } from "@/components/page-container";
+import { PageHeader } from "@/components/page-header";
 import { BoardCover } from "@/features/boards/components/board-card";
 import { FocusCardRow } from "@/features/boards/components/focus-card-row";
 import { EmptyWorkspaceState } from "@/features/workspaces/components/empty-workspace-state";
@@ -23,42 +25,41 @@ export default async function HomePage() {
     color: workspace.color,
   }));
 
-  return (
-    <div className="mx-auto w-full max-w-[1240px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-      <header>
-        <h1 className="text-[26px] font-semibold tracking-tight sm:text-[28px]">
-          Home
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Here&apos;s what needs you, {user.name?.trim().split(/\s+/)[0] ?? "there"}.
-        </p>
-        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-          <span className="whitespace-nowrap">
-            <span className="font-medium tabular-nums text-foreground">
-              {stats.boards}
-            </span>{" "}
-            {stats.boards === 1 ? "board" : "boards"}
-          </span>
-          <span className="whitespace-nowrap">
-            <span className="font-medium tabular-nums text-foreground">
-              {stats.openCards}
-            </span>{" "}
-            open {stats.openCards === 1 ? "card" : "cards"}
-          </span>
-          <span className="whitespace-nowrap">
-            <span className="font-medium tabular-nums text-foreground">
-              {stats.dueSoon}
-            </span>{" "}
-            due this week
-          </span>
-        </div>
-      </header>
+  const firstName = user.name?.trim().split(/\s+/)[0] ?? "there";
 
+  return (
+    <PageContainer>
+      <PageHeader
+        title="Home"
+        description={`Here's what needs you, ${firstName}.`}
+        meta={
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <span className="whitespace-nowrap">
+              <span className="font-medium tabular-nums text-foreground">
+                {stats.boards}
+              </span>{" "}
+              {stats.boards === 1 ? "board" : "boards"}
+            </span>
+            <span className="whitespace-nowrap">
+              <span className="font-medium tabular-nums text-foreground">
+                {stats.openCards}
+              </span>{" "}
+              open {stats.openCards === 1 ? "card" : "cards"}
+            </span>
+            <span className="whitespace-nowrap">
+              <span className="font-medium tabular-nums text-foreground">
+                {stats.dueSoon}
+              </span>{" "}
+              due this week
+            </span>
+          </div>
+        }
+      />
       <div
         className={
           workspaces.length > 0
-            ? "mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]"
-            : "mt-8"
+            ? "grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]"
+            : ""
         }
       >
         <div className="min-w-0 space-y-9">
@@ -186,6 +187,6 @@ export default async function HomePage() {
           </aside>
         )}
       </div>
-    </div>
+    </PageContainer>
   );
 }
