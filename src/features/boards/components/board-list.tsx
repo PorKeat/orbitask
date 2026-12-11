@@ -5,7 +5,6 @@ import {
   useEffect,
   useState,
   useTransition,
-  type KeyboardEventHandler,
   type PointerEvent as ReactPointerEvent,
   type PointerEventHandler,
 } from "react";
@@ -14,7 +13,6 @@ import { useRouter } from "next/navigation";
 import {
   CalendarDays,
   CheckCircle2,
-  GripVertical,
   Loader2,
   MoreHorizontal,
   Paperclip,
@@ -128,7 +126,7 @@ export const SortableList = memo(function SortableList({
           if (event.pointerType === "touch") return;
           if (
             event.target instanceof Element &&
-            event.target.closest('[aria-label="Drag list"]')
+            event.target.closest('[data-drag-keyboard]')
           ) {
             return;
           }
@@ -171,12 +169,13 @@ export const SortableList = memo(function SortableList({
         <Button
           variant="ghost"
           size="icon-xs"
-          className="text-muted-foreground hover:bg-muted hover:text-foreground"
-          aria-label="Drag list"
+          data-drag-keyboard
+          className="sr-only focus:not-sr-only focus:inline-flex focus:h-6 focus:w-auto focus:items-center focus:rounded focus:border focus:border-border focus:bg-background focus:px-1.5 focus:text-[10px] focus:font-medium focus:text-foreground focus:shadow-sm"
+          aria-label={`Move ${list.title} list`}
           {...attributes}
           {...listeners}
         >
-          <GripVertical className="size-3.5" />
+          Move
         </Button>
 
         <DropdownMenu>
@@ -499,20 +498,17 @@ function SortableCard({
         </span>
       </button>
 
-      <span className="absolute top-1.5 right-1.5 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-        <button
-          type="button"
-          className="grid size-6 touch-none place-items-center rounded bg-background/90 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          aria-label="Drag card"
-          style={{ touchAction: "none" }}
-          {...attributes}
-          onKeyDown={
-            listeners?.onKeyDown as KeyboardEventHandler<HTMLButtonElement> | undefined
-          }
-        >
-          <GripVertical className="size-3.5" />
-        </button>
-      </span>
+      <Button
+        variant="secondary"
+        size="icon-xs"
+        data-drag-keyboard
+        className="pointer-events-none absolute top-1.5 right-1.5 z-10 h-5 w-auto rounded border border-border bg-background px-1 text-[10px] font-medium text-foreground opacity-0 shadow-sm focus-visible:pointer-events-auto focus-visible:opacity-100"
+        aria-label={`Move ${card.title}`}
+        {...attributes}
+        {...listeners}
+      >
+        Move
+      </Button>
     </div>
   );
 }

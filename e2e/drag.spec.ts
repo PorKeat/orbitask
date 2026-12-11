@@ -50,7 +50,7 @@ test("dragging reorders lists and moves cards between lists", async ({
     .first();
   await drag(
     page,
-    page.getByRole("button", { name: new RegExp(cardName) }).first(),
+    page.getByRole("button", { name: new RegExp(`^${cardName}`) }).first(),
     doneList,
   );
   await expect(doneList.getByText(cardName, { exact: true })).toBeVisible();

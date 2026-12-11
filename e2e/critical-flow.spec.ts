@@ -38,7 +38,7 @@ test("team workflow: workspace → board → card → upload → filters", async
   await composer.fill(cardName);
   await composer.press("Enter");
   const cardButton = page.getByRole("button", {
-    name: new RegExp(cardName),
+    name: new RegExp(`^${cardName}`),
   });
   await expect(cardButton).toBeVisible();
 
@@ -79,7 +79,7 @@ test("team workflow: workspace → board → card → upload → filters", async
   await page.waitForTimeout(900);
   await page.keyboard.press("Escape");
   const editedCard = page.getByRole("button", {
-    name: new RegExp(editedTitle),
+    name: new RegExp(`^${editedTitle}`),
   });
   await expect(editedCard).toBeVisible();
 
@@ -95,7 +95,7 @@ test("team workflow: workspace → board → card → upload → filters", async
   // Persistence after a full reload.
   await page.reload();
   const persistedCard = page.getByRole("button", {
-    name: new RegExp(editedTitle),
+    name: new RegExp(`^${editedTitle}`),
   });
   await expect(persistedCard).toBeVisible();
   await persistedCard.click();
@@ -113,7 +113,7 @@ test("team workflow: workspace → board → card → upload → filters", async
   await page.getByRole("link", { name: /My work/ }).click();
   await page.waitForURL(/\/my-work/, { timeout: 30_000 });
   const myWorkCard = page.getByRole("link", {
-    name: new RegExp(editedTitle),
+    name: new RegExp(`^${editedTitle}`),
   });
   await expect(myWorkCard).toBeVisible();
   await myWorkCard.click();

@@ -25,7 +25,6 @@ import { gsap } from "gsap";
 import {
   CalendarDays,
   CheckCircle2,
-  GripVertical,
   Loader2,
   MoreHorizontal,
   Paperclip,
@@ -611,9 +610,6 @@ function ListDragPreview({
             {cards.length}
           </span>
         </div>
-        <span className="grid size-7 place-items-center text-muted-foreground">
-          <GripVertical className="size-3.5" />
-        </span>
         <span className="grid size-7 place-items-center text-muted-foreground">
           <MoreHorizontal className="size-4" />
         </span>
