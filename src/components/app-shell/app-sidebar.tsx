@@ -7,7 +7,6 @@ import {
   ChevronRight,
   Home,
   LayoutGrid,
-  LayoutTemplate,
   ListChecks,
   Plus,
   Settings,
@@ -46,7 +45,6 @@ export function SidebarContent({
     { label: "Home", href: "/", icon: Home, count: 0 },
     { label: "My work", href: "/my-work", icon: ListChecks, count: myWorkCount },
     { label: "Boards", href: "/boards", icon: LayoutGrid, count: 0 },
-    { label: "Templates", href: "/templates", icon: LayoutTemplate, count: 0 },
   ];
 
   return (

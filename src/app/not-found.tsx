@@ -14,7 +14,7 @@ export default function NotFound() {
         This page does not exist
       </h1>
       <p className="mt-1.5 max-w-sm text-sm text-muted-foreground">
-        The board may have been deleted, or the link is incorrect.
+        The page may have moved, or the link is incorrect.
       </p>
       <Button asChild className="mt-6">
         <Link href="/">Back to home</Link>

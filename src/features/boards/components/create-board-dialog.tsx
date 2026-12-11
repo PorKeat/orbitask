@@ -31,32 +31,24 @@ export function CreateBoardDialog({
   onOpenChange,
   workspaces,
   defaultWorkspaceId,
-  templateId,
-  defaultName,
-  title = "Create a board",
-  description = "Boards keep your team's work moving. You can change everything later.",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   workspaces: WorkspaceOption[];
   defaultWorkspaceId?: string;
-  templateId?: string;
-  defaultName?: string;
-  title?: string;
-  description?: string;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [name, setName] = useState(defaultName ?? "");
+  const [name, setName] = useState("");
   const [workspaceId, setWorkspaceId] = useState(
     defaultWorkspaceId ?? workspaces[0]?.id ?? "",
   );
 
   useEffect(() => {
     if (!open) return;
-    setName(defaultName ?? "");
+    setName("");
     setWorkspaceId(defaultWorkspaceId ?? workspaces[0]?.id ?? "");
-  }, [open, defaultName, defaultWorkspaceId, workspaces]);
+  }, [open, defaultWorkspaceId, workspaces]);
 
   function submit() {
     if (!name.trim()) {
@@ -72,7 +64,6 @@ export function CreateBoardDialog({
         workspaceId,
         name,
         coverPreset: "ocean",
-        templateId,
       });
       if (!result.ok) {
         toast.error(result.error);
@@ -89,8 +80,11 @@ export function CreateBoardDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          <DialogTitle>Create a board</DialogTitle>
+          <DialogDescription>
+            Boards keep your team&apos;s work moving. You can change everything
+            later.
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">

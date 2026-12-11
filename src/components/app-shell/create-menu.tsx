@@ -1,11 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import {
   FolderPlus,
   LayoutGrid,
-  LayoutTemplate,
   Plus,
 } from "lucide-react";
 
@@ -14,7 +12,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { CreateBoardDialog } from "@/features/boards/components/create-board-dialog";
@@ -22,7 +19,6 @@ import { CreateWorkspaceDialog } from "@/features/workspaces/components/create-w
 import type { WorkspaceOption } from "@/lib/types";
 
 export function CreateMenu({ workspaces }: { workspaces: WorkspaceOption[] }) {
-  const router = useRouter();
   const [boardOpen, setBoardOpen] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
 
@@ -55,11 +51,6 @@ export function CreateMenu({ workspaces }: { workspaces: WorkspaceOption[] }) {
           <DropdownMenuItem onSelect={() => setWorkspaceOpen(true)}>
             <FolderPlus className="size-4" />
             New workspace
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => router.push("/templates")}>
-            <LayoutTemplate className="size-4" />
-            Browse templates
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

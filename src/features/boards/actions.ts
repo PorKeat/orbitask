@@ -9,7 +9,6 @@ import type { ActionResult } from "@/lib/action-state";
 import { requireBoardAccess, requireWorkspaceAccess } from "@/lib/auth";
 import { isCoverPreset } from "@/lib/covers";
 import { prisma } from "@/lib/db";
-import { getTemplate } from "@/lib/templates";
 
 const boardName = z
   .string()
@@ -21,7 +20,6 @@ const createBoardSchema = z.object({
   workspaceId: z.string().min(1),
   name: boardName,
   coverPreset: z.string().optional(),
-  templateId: z.string().optional(),
 });
 
 const updateBoardSchema = z.object({
@@ -34,14 +32,10 @@ export async function createBoard(input: {
   workspaceId: string;
   name: string;
   coverPreset?: string;
-  templateId?: string;
 }): Promise<ActionResult<{ boardId: string; workspaceId: string }>> {
   return safeAction(async () => {
     const data = createBoardSchema.parse(input);
     const { user } = await requireWorkspaceAccess(data.workspaceId, "MEMBER");
-
-    const template = data.templateId ? getTemplate(data.templateId) : undefined;
-    if (data.templateId && !template) throw new Error("Template not found.");
 
     const coverPreset = isCoverPreset(data.coverPreset ?? "")
       ? (data.coverPreset as string)
@@ -56,7 +50,7 @@ export async function createBoard(input: {
         },
       });
 
-      const listTitles = template?.lists ?? ["To Do", "In Progress", "Done"];
+      const listTitles = ["To Do", "In Progress", "Done"];
       let previousPosition: string | null = null;
       for (const title of listTitles) {
         const position = generateKeyBetween(previousPosition, null);
@@ -64,18 +58,6 @@ export async function createBoard(input: {
           data: { boardId: created.id, title, position },
         });
         previousPosition = position;
-      }
-
-      if (template) {
-        for (const label of template.labels) {
-          await tx.label.create({
-            data: {
-              boardId: created.id,
-              name: label.name,
-              color: label.color,
-            },
-          });
-        }
       }
 
       return created;

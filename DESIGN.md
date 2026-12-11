@@ -10,7 +10,7 @@ This adapts the `true-black-flat` app style: elevation comes from a lightness st
 
 ## Signature
 
-**Focus → My work.** Home opens with the cards assigned to you, ordered by due date and grouped in My work. It is the one element this product has that a generic dashboard does not.
+**Focus → My work.** Home opens with real workload metrics, a 7-day due chart, and the cards assigned to you; My work is the full queue grouped by due date. This is the operating surface a generic dashboard does not have.
 
 **One focused card editor.** Card detail is a single scrollable column with a compact property row (labels, assignees, due date), a clear title and description, then checklists and attachments. Actions live in the header; there is no empty activity panel or duplicated sidebar.
 
@@ -20,7 +20,7 @@ This adapts the `true-black-flat` app style: elevation comes from a lightness st
 - Product mark + wordmark at the top bar; workspace scope in the sidebar and page headers.
 - Active navigation: neutral fill, no accent colour.
 - Content gutters: 16/24/32px; Home max 1240px; queue max 896px.
-- Right rail on Home: Recently viewed + Templates. Sticky on desktop, stacked on mobile; omitted in the first-run empty state.
+- Right rail on Home: This week workload + Recently viewed. Sticky on desktop, stacked on mobile; omitted in the first-run empty state.
 - Board cover is a compact header band; the kanban canvas stays neutral, not a full-bleed cover.
 
 ## Tokens
@@ -51,7 +51,6 @@ This adapts the `true-black-flat` app style: elevation comes from a lightness st
 - **My work** groups the same rows into Overdue / Today / Next 7 days / Later / No date.
 - Empty Focus: the section is omitted. Empty My work: a real empty state with a link to boards.
 - Boards always show the empty list drop zone; card counts come from the rendered cards.
-- Templates add lists and labels only; no sample cards or demo content.
 - Reduced motion: all transitions/animations collapse to near-zero; the interface remains complete.
 
 ## Motion

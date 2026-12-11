@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { Prisma } from "@prisma/client";
+import { addDays, endOfDay, format, startOfDay } from "date-fns";
 
 import { prisma } from "@/lib/db";
 
@@ -80,73 +81,106 @@ const myCardsWhere = (userId: string) => ({
 });
 
 export async function getHomeData(userId: string) {
-  const weekFromNow = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  const now = new Date();
+  const startToday = startOfDay(now);
+  const endWeek = endOfDay(addDays(startToday, 6));
 
-  const [workspaces, recentlyViewed, focusCards, openCards, dueSoon] =
-    await Promise.all([
-      prisma.workspace.findMany({
-        where: { members: { some: { userId } } },
-        orderBy: { createdAt: "asc" },
-        include: {
-          boards: {
-            orderBy: { updatedAt: "desc" },
-            include: {
-              stars: { where: { userId }, select: { boardId: true } },
-            },
-          },
-          members: {
-            include: { user: true },
-            orderBy: { joinedAt: "asc" },
-          },
-        },
-      }),
-      prisma.boardView.findMany({
-        where: { userId },
-        orderBy: { viewedAt: "desc" },
-        take: 4,
-        include: {
-          board: {
-            include: {
-              workspace: { select: { id: true, name: true, color: true } },
-            },
+  const [
+    workspaces,
+    recentlyViewed,
+    focusCards,
+    assignedCount,
+    overdue,
+    dueWeekCards,
+    openCards,
+  ] = await Promise.all([
+    prisma.workspace.findMany({
+      where: { members: { some: { userId } } },
+      orderBy: { createdAt: "asc" },
+      include: {
+        boards: {
+          orderBy: { updatedAt: "desc" },
+          include: {
+            stars: { where: { userId }, select: { boardId: true } },
           },
         },
-      }),
-      prisma.card.findMany({
-        where: myCardsWhere(userId),
-        orderBy: [{ dueAt: "asc" }, { updatedAt: "desc" }],
-        take: 4,
-        include: {
-          board: {
-            select: {
-              id: true,
-              name: true,
-              workspace: { select: { id: true, name: true, color: true } },
-            },
+        members: {
+          include: { user: true },
+          orderBy: { joinedAt: "asc" },
+        },
+      },
+    }),
+    prisma.boardView.findMany({
+      where: { userId },
+      orderBy: { viewedAt: "desc" },
+      take: 4,
+      include: {
+        board: {
+          include: {
+            workspace: { select: { id: true, name: true, color: true } },
           },
-          list: { select: { id: true, title: true } },
         },
-      }),
-      prisma.card.count({
-        where: { completed: false, board: { workspace: { members: { some: { userId } } } } },
-      }),
-      prisma.card.count({
-        where: {
-          completed: false,
-          board: { workspace: { members: { some: { userId } } } },
-          dueAt: { gte: new Date(), lte: weekFromNow },
+      },
+    }),
+    prisma.card.findMany({
+      where: myCardsWhere(userId),
+      orderBy: [{ dueAt: "asc" }, { updatedAt: "desc" }],
+      take: 5,
+      include: {
+        board: {
+          select: {
+            id: true,
+            name: true,
+            workspace: { select: { id: true, name: true, color: true } },
+          },
         },
-      }),
-    ]);
+        list: { select: { id: true, title: true } },
+      },
+    }),
+    prisma.card.count({ where: myCardsWhere(userId) }),
+    prisma.card.count({
+      where: {
+        ...myCardsWhere(userId),
+        dueAt: { lt: startToday },
+      },
+    }),
+    prisma.card.findMany({
+      where: {
+        ...myCardsWhere(userId),
+        dueAt: { gte: startToday, lte: endWeek },
+      },
+      select: { dueAt: true },
+    }),
+    prisma.card.count({
+      where: {
+        completed: false,
+        board: { workspace: { members: { some: { userId } } } },
+      },
+    }),
+  ]);
+
+  const week = Array.from({ length: 7 }, (_, index) => {
+    const day = addDays(startToday, index);
+    const next = addDays(startToday, index + 1);
+    return {
+      date: day.toISOString(),
+      label: index === 0 ? "Today" : format(day, "EEE"),
+      count: dueWeekCards.filter(
+        (card) => card.dueAt && card.dueAt >= day && card.dueAt < next,
+      ).length,
+    };
+  });
 
   return {
     workspaces,
     recentlyViewed,
     focusCards,
+    week,
     stats: {
-      boards: workspaces.reduce((total, workspace) => total + workspace.boards.length, 0),
+      assigned: assignedCount,
+      dueThisWeek: dueWeekCards.length,
+      overdue,
       openCards,
-      dueSoon,
     },
   };
 }

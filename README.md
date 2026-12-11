@@ -14,7 +14,7 @@ Built with Next.js 16, PostgreSQL, Keycloak SSO, Prisma, shadcn/ui, dnd-kit, and
 
 ## Features
 
-- **Home dashboard** — a personal focus queue, live counts, workspace board grids, recently viewed, template rail
+- **Home dashboard** — real metrics, a 7-day workload view, personal focus queue, workspace board grids, and recently viewed
 - **My work** — every card assigned to you, grouped by overdue, today, next 7 days, later, and no date
 - **Workspaces** — roles (owner/admin/member), members, settings, copy-link invites
 - **Boards** — gradient or uploaded covers, per-user stars, rename/delete, board switching
@@ -113,13 +113,12 @@ src/
       page.tsx            Home dashboard: focus + workspaces
       my-work/            Assigned cards grouped by due date
       boards/             All boards
-      templates/          Template gallery
       w/[workspaceId]/    Workspace: boards, members, settings
       b/[boardId]/        Kanban board
     api/                  Auth, uploads, files, search, realtime ticket
     invite/[token]/       Invite acceptance (login round-trip)
   features/               Feature actions + components
-    boards/ cards/ workspaces/ templates/ realtime/
+    boards/ cards/ workspaces/ realtime/
   components/             shadcn/ui + app shell + brand
   lib/                    Auth, Prisma, queries, invites, permissions
   auth.ts                 Auth.js configuration

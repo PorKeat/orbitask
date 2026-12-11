@@ -53,7 +53,7 @@ export default function RootLayout({
       className={`${plusJakarta.variable} h-full`}
       suppressHydrationWarning
     >
-      <body className="min-h-full antialiased">
+      <body className="min-h-full antialiased" suppressHydrationWarning>
         <Providers>{children}</Providers>
       </body>
     </html>

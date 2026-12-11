@@ -1,139 +1,195 @@
 import Link from "next/link";
-import { ArrowUpRight, Clock3, LayoutTemplate } from "lucide-react";
+import { format } from "date-fns";
+import { ArrowUpRight } from "lucide-react";
 
 import { PageContainer } from "@/components/page-container";
 import { PageHeader } from "@/components/page-header";
+import { Panel, PanelHeader } from "@/components/panel";
 import { BoardCover } from "@/features/boards/components/board-card";
 import { FocusCardRow } from "@/features/boards/components/focus-card-row";
 import { EmptyWorkspaceState } from "@/features/workspaces/components/empty-workspace-state";
-import { WorkspaceSection } from "@/features/workspaces/components/workspace-section";
-import { TemplateMiniRow } from "@/features/templates/components/template-mini-row";
 import { requireUser } from "@/lib/auth";
 import { getHomeData } from "@/lib/queries";
-import { BOARD_TEMPLATES } from "@/lib/templates";
-import type { WorkspaceOption } from "@/lib/types";
+import { WorkspaceAvatar } from "@/components/user-avatar";
+import { cn } from "@/lib/utils";
 
 export default async function HomePage() {
   const user = await requireUser();
-  const { workspaces, recentlyViewed, focusCards, stats } = await getHomeData(
-    user.id,
-  );
-
-  const workspaceOptions: WorkspaceOption[] = workspaces.map((workspace) => ({
-    id: workspace.id,
-    name: workspace.name,
-    color: workspace.color,
-  }));
+  const { workspaces, recentlyViewed, focusCards, week, stats } =
+    await getHomeData(user.id);
 
   const firstName = user.name?.trim().split(/\s+/)[0] ?? "there";
+  const maxWeek = Math.max(1, ...week.map((day) => day.count));
+
+  const metrics = [
+    { label: "Assigned to you", value: stats.assigned },
+    { label: "Due this week", value: stats.dueThisWeek },
+    { label: "Overdue", value: stats.overdue, destructive: stats.overdue > 0 },
+    { label: "Open cards", value: stats.openCards },
+  ];
 
   return (
     <PageContainer>
       <PageHeader
         title="Home"
         description={`Here's what needs you, ${firstName}.`}
-        meta={
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-            <span className="whitespace-nowrap">
-              <span className="font-medium tabular-nums text-foreground">
-                {stats.boards}
-              </span>{" "}
-              {stats.boards === 1 ? "board" : "boards"}
-            </span>
-            <span className="whitespace-nowrap">
-              <span className="font-medium tabular-nums text-foreground">
-                {stats.openCards}
-              </span>{" "}
-              open {stats.openCards === 1 ? "card" : "cards"}
-            </span>
-            <span className="whitespace-nowrap">
-              <span className="font-medium tabular-nums text-foreground">
-                {stats.dueSoon}
-              </span>{" "}
-              due this week
-            </span>
-          </div>
-        }
       />
-      <div
-        className={
-          workspaces.length > 0
-            ? "grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]"
-            : ""
-        }
-      >
-        <div className="min-w-0 space-y-9">
-          {focusCards.length > 0 && (
-            <section className="overflow-hidden rounded-lg border border-border bg-card">
-              <div className="flex items-center justify-between border-b border-border/70 px-4 py-3">
-                <div>
-                  <h2 className="text-sm font-semibold">Focus</h2>
-                  <p className="text-xs text-muted-foreground">
-                    Assigned to you
-                  </p>
-                </div>
-                <Link
-                  href="/my-work"
-                  className="flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  View all
-                  <ArrowUpRight className="size-3" />
-                </Link>
-              </div>
-              <div className="divide-y divide-border/60">
-                {focusCards.map((card) => (
-                  <FocusCardRow key={card.id} card={card} />
-                ))}
-              </div>
-            </section>
-          )}
 
-          <section>
-            <div className="flex items-end justify-between">
-              <div>
-                <h2 className="text-sm font-semibold">Workspaces</h2>
-                <p className="text-xs text-muted-foreground">
-                  Your team&apos;s boards and members
-                </p>
-              </div>
-            </div>
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-4">
+        {metrics.map((metric) => (
+          <div key={metric.label} className="bg-card px-4 py-4 sm:px-5">
+            <p className="text-[11px] font-medium text-muted-foreground">
+              {metric.label}
+            </p>
+            <p
+              className={cn(
+                "mt-1 text-2xl font-semibold tracking-tight tabular-nums",
+                metric.destructive && "text-destructive",
+              )}
+            >
+              {metric.value}
+            </p>
+          </div>
+        ))}
+      </div>
 
-            {workspaces.length === 0 ? (
-              <div className="mt-3">
-                <EmptyWorkspaceState />
-              </div>
-            ) : (
-              <div className="mt-4 space-y-8">
-                {workspaces.map((workspace) => (
-                  <WorkspaceSection
-                    key={workspace.id}
-                    workspace={workspace}
-                    memberCount={workspace.members.length}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
+      {workspaces.length === 0 ? (
+        <div className="mx-auto mt-8 max-w-3xl">
+          <EmptyWorkspaceState />
         </div>
+      ) : (
+        <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+            <Panel>
+              <PanelHeader
+                title="Focus"
+                description="Assigned to you"
+                action={
+                  <Link
+                    href="/my-work"
+                    className="flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    View all
+                    <ArrowUpRight className="size-3" />
+                  </Link>
+                }
+              />
 
-        {workspaces.length > 0 && (
-          <aside className="space-y-4 lg:sticky lg:top-6">
-            <section className="overflow-hidden rounded-lg border border-border bg-card">
-              <div className="flex items-center justify-between border-b border-border/70 px-4 py-3">
-                <h2 className="flex items-center gap-2 text-sm font-semibold">
-                  <Clock3 className="size-3.5 text-muted-foreground" />
-                  Recently viewed
-                </h2>
-                <Link
-                  href="/boards"
-                  className="text-xs text-muted-foreground transition-colors hover:text-foreground"
+              {focusCards.length > 0 ? (
+                <div className="divide-y divide-border/60">
+                  {focusCards.map((card) => (
+                    <FocusCardRow key={card.id} card={card} />
+                  ))}
+                </div>
+              ) : (
+                <div className="px-4 py-6">
+                  <p className="text-sm font-medium">
+                    Nothing assigned to you.
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Open a board and assign yourself a card to build your focus
+                    list.
+                  </p>
+                  <Link
+                    href="/boards"
+                    className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    Go to boards
+                    <ArrowUpRight className="size-3" />
+                  </Link>
+                </div>
+              )}
+            </Panel>
+          </div>
+
+          <aside className="space-y-4 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+            <Panel>
+              <PanelHeader
+                title="This week"
+                description="Assigned cards due"
+                action={
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    {stats.dueThisWeek} due
+                  </span>
+                }
+              />
+              <div className="px-4 py-4">
+                <div
+                  className="flex h-28 items-end gap-2"
+                  role="group"
+                  aria-label="Assigned cards due over the next 7 days"
                 >
-                  All boards
-                </Link>
+                  {week.map((day) => {
+                    const height =
+                      day.count > 0
+                        ? Math.max(14, (day.count / maxWeek) * 100)
+                        : 4;
+                    return (
+                      <div
+                        key={day.date}
+                        className="flex min-w-0 flex-1 flex-col items-center gap-1"
+                        title={`${format(new Date(day.date), "EEEE, MMMM d")}: ${day.count} due`}
+                      >
+                        <span className="text-[11px] font-medium tabular-nums text-muted-foreground">
+                          {day.count || ""}
+                        </span>
+                        <div className="flex h-16 w-full items-end overflow-hidden rounded-sm border-b border-border/50">
+                          <span
+                            className={cn(
+                              "w-full rounded-sm",
+                              day.count > 0
+                                ? "bg-foreground/70"
+                                : "bg-border",
+                              day.label === "Today" && "bg-foreground",
+                            )}
+                            style={{ height: `${height}%` }}
+                          />
+                        </div>
+                        <span
+                          className={cn(
+                            "truncate text-[11px]",
+                            day.label === "Today"
+                              ? "font-medium text-foreground"
+                              : "text-muted-foreground",
+                          )}
+                        >
+                          {day.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {stats.dueThisWeek === 0 && (
+                  <p className="mt-3 text-xs text-muted-foreground">
+                    Nothing due in the next 7 days.
+                  </p>
+                )}
+                {stats.overdue > 0 && (
+                  <p className="mt-3 border-t border-border/60 pt-3 text-xs text-destructive">
+                    {stats.overdue} overdue{" "}
+                    {stats.overdue === 1 ? "card" : "cards"}.
+                  </p>
+                )}
               </div>
+            </Panel>
+
+            <Panel>
+              <PanelHeader
+                title="Recently viewed"
+                action={
+                  <Link
+                    href="/boards"
+                    className="text-xs text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    All boards
+                  </Link>
+                }
+              />
+
               {recentlyViewed.length === 0 ? (
                 <p className="px-4 py-4 text-xs text-muted-foreground">
-                  Open a board and it will show up here.
+                  Boards you open will show up here.
                 </p>
               ) : (
                 <div className="divide-y divide-border/60">
@@ -157,36 +213,94 @@ export default async function HomePage() {
                   ))}
                 </div>
               )}
-            </section>
-
-            {workspaceOptions.length > 0 && (
-              <section className="overflow-hidden rounded-lg border border-border bg-card">
-                <div className="flex items-center justify-between border-b border-border/70 px-4 py-3">
-                  <h2 className="flex items-center gap-2 text-sm font-semibold">
-                    <LayoutTemplate className="size-3.5 text-muted-foreground" />
-                    Templates
-                  </h2>
-                  <Link
-                    href="/templates"
-                    className="text-xs text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    Browse all
-                  </Link>
-                </div>
-                <div className="divide-y divide-border/60">
-                  {BOARD_TEMPLATES.map((template) => (
-                    <TemplateMiniRow
-                      key={template.id}
-                      template={template}
-                      workspaces={workspaceOptions}
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
+            </Panel>
           </aside>
-        )}
-      </div>
+
+          <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+            <Panel>
+              <PanelHeader
+                title="Workspaces"
+                description="Your team's boards and members"
+                action={
+                  <Link
+                    href="/boards"
+                    className="flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    All boards
+                    <ArrowUpRight className="size-3" />
+                  </Link>
+                }
+              />
+              <div className="divide-y divide-border/60">
+                {workspaces.map((workspace) => (
+                  <div
+                    key={workspace.id}
+                    className="flex items-start gap-3 px-4 py-3.5"
+                  >
+                    <WorkspaceAvatar
+                      name={workspace.name}
+                      color={workspace.color}
+                      className="size-8 rounded-md text-[11px]"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <Link
+                          href={`/w/${workspace.id}`}
+                          className="truncate text-sm font-medium hover:underline"
+                        >
+                          {workspace.name}
+                        </Link>
+                        <span className="text-xs text-muted-foreground">
+                          {workspace.boards.length}{" "}
+                          {workspace.boards.length === 1 ? "board" : "boards"} ·{" "}
+                          {workspace.members.length}{" "}
+                          {workspace.members.length === 1 ? "member" : "members"}
+                        </span>
+                      </div>
+
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {workspace.boards.length === 0 ? (
+                          <span className="text-xs text-muted-foreground">
+                            No boards yet
+                          </span>
+                        ) : (
+                          workspace.boards.slice(0, 6).map((board) => (
+                            <Link
+                              key={board.id}
+                              href={`/b/${board.id}`}
+                              className="inline-flex h-6 items-center gap-1.5 rounded-md border border-border/70 bg-background px-1.5 text-[11px] font-medium text-foreground/80 transition-colors hover:bg-muted hover:text-foreground"
+                            >
+                              <BoardCover
+                                board={board}
+                                className="size-4 rounded-[3px]"
+                              />
+                              <span className="max-w-[140px] truncate">
+                                {board.name}
+                              </span>
+                            </Link>
+                          ))
+                        )}
+                        {workspace.boards.length > 6 && (
+                          <span className="inline-flex h-6 items-center rounded-md bg-muted px-1.5 text-[11px] text-muted-foreground">
+                            +{workspace.boards.length - 6}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <Link
+                      href={`/w/${workspace.id}`}
+                      className="mt-0.5 flex shrink-0 items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                      Open
+                      <ArrowUpRight className="size-3" />
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            </Panel>
+          </div>
+        </div>
+      )}
     </PageContainer>
   );
 }
