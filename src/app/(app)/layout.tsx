@@ -1,0 +1,34 @@
+import { redirect } from "next/navigation";
+
+import { AppShell } from "@/components/app-shell/app-shell";
+import { getCurrentUser } from "@/lib/auth";
+import { getMyWorkCount, getSidebarWorkspaces } from "@/lib/queries";
+
+export default async function AppLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
+  const [workspaces, myWorkCount] = await Promise.all([
+    getSidebarWorkspaces(user.id),
+    getMyWorkCount(user.id),
+  ]);
+
+  return (
+    <AppShell
+      user={{
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        image: user.image,
+      }}
+      workspaces={workspaces}
+      myWorkCount={myWorkCount}
+    >
+      {children}
+    </AppShell>
+  );
+}

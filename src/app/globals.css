@@ -1,26 +1,208 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "yet-another-react-lightbox/styles.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-heading: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+:root {
+  color-scheme: light;
+  --background: #f7f7f5;
+  --foreground: #121315;
+  --card: #ffffff;
+  --card-foreground: #121315;
+  --popover: #ffffff;
+  --popover-foreground: #121315;
+  --primary: #141517;
+  --primary-foreground: #fbfbf8;
+  --secondary: #efefeb;
+  --secondary-foreground: #1a1b1d;
+  --muted: #efefeb;
+  --muted-foreground: #5d6066;
+  --accent: #ecece7;
+  --accent-foreground: #151618;
+  --destructive: #c4242a;
+  --border: #e5e4df;
+  --input: #d9d8d3;
+  --ring: #141517;
+  --chart-1: #2f6bff;
+  --chart-2: #247b50;
+  --chart-3: #f2b33d;
+  --chart-4: #7c3aed;
+  --chart-5: #c4242a;
+  --radius: 0.5rem;
+  --brand: #2f6bff;
+  --brand-cyan: #09d8ff;
+  --brand-violet: #7c3aed;
+  --positive: #247b50;
+  --warning: #92400e;
+  --sidebar: #f2f2ef;
+  --sidebar-foreground: #1b1c1e;
+  --sidebar-primary: #141517;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e7e7e2;
+  --sidebar-accent-foreground: #111214;
+  --sidebar-border: #e2e1dc;
+  --sidebar-ring: #141517;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #08090a;
+  --foreground: #f4f4f2;
+  --card: #111214;
+  --card-foreground: #f4f4f2;
+  --popover: #15171a;
+  --popover-foreground: #f4f4f2;
+  --primary: #f4f4f2;
+  --primary-foreground: #0a0b0c;
+  --secondary: #1a1c1f;
+  --secondary-foreground: #e5e5e2;
+  --muted: #191b1e;
+  --muted-foreground: #b4b6bb;
+  --accent: #1d2024;
+  --accent-foreground: #f4f4f2;
+  --destructive: #e5566f;
+  --border: #232529;
+  --input: #2c2f34;
+  --ring: #f4f4f2;
+  --chart-1: #2f6bff;
+  --chart-2: #3fc07a;
+  --chart-3: #f2b33d;
+  --chart-4: #9b7cff;
+  --chart-5: #e5566f;
+  --brand: #2f6bff;
+  --brand-cyan: #09d8ff;
+  --brand-violet: #7c3aed;
+  --positive: #3fc07a;
+  --warning: #f2b33d;
+  --sidebar: #060708;
+  --sidebar-foreground: #c7c9ce;
+  --sidebar-primary: #f4f4f2;
+  --sidebar-primary-foreground: #0a0b0c;
+  --sidebar-accent: #141619;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #1b1d21;
+  --sidebar-ring: #f4f4f2;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  html {
+    @apply font-sans;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 35%, transparent);
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--muted-foreground) 35%, transparent);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--muted-foreground) 55%, transparent);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer utilities {
+  .kanban-list {
+    background-color: rgba(255, 255, 255, 0.95);
+    border: 1px solid rgba(15, 23, 42, 0.09);
+  }
+  .dark .kanban-list {
+    background-color: rgba(17, 18, 20, 0.95);
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+  .kanban-card {
+    background-color: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.07);
+  }
+  .dark .kanban-card {
+    background-color: #17191c;
+    border-color: rgba(255, 255, 255, 0.07);
+  }
+  .scrollbar-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+  .brand-flow {
+    background-image: linear-gradient(90deg, #0891b2 0%, #1d4ed8 45%, #6d28d9 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .dark .brand-flow {
+    background-image: linear-gradient(90deg, #09d8ff 0%, #2840ff 45%, #7c3aed 100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

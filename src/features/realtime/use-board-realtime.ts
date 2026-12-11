@@ -1,0 +1,83 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { io, type Socket } from "socket.io-client";
+
+import type { PresenceUser } from "@/features/boards/types";
+
+type BoardEvent = {
+  boardId: string;
+  actorId: string;
+  at: number;
+};
+
+export function useBoardRealtime({
+  boardId,
+  currentUserId,
+  onBoardEvent,
+}: {
+  boardId: string;
+  currentUserId: string;
+  onBoardEvent: () => void;
+}) {
+  const [presence, setPresence] = useState<PresenceUser[]>([]);
+  const [connected, setConnected] = useState(false);
+  const eventHandler = useRef(onBoardEvent);
+  const refreshTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    eventHandler.current = onBoardEvent;
+  }, [onBoardEvent]);
+
+  useEffect(() => {
+    const url = process.env.NEXT_PUBLIC_REALTIME_URL;
+    if (!url) return;
+
+    let cancelled = false;
+    let socket: Socket | null = null;
+
+    async function ticket() {
+      const response = await fetch(`/api/realtime/ticket?boardId=${boardId}`);
+      if (!response.ok) throw new Error("Could not get a realtime ticket");
+      const data = (await response.json()) as { token: string };
+      return data.token;
+    }
+
+    try {
+      socket = io(url, {
+        transports: ["websocket", "polling"],
+        auth: async (callback: (data: { token?: string }) => void) => {
+          try {
+            callback({ token: await ticket() });
+          } catch {
+            callback({});
+          }
+        },
+      });
+
+      socket.on("connect", () => setConnected(true));
+      socket.on("disconnect", () => setConnected(false));
+      socket.on("presence", (users: PresenceUser[]) => {
+        if (!cancelled) setPresence(users);
+      });
+      socket.on("board-event", (event: BoardEvent) => {
+        if (cancelled || event.actorId === currentUserId) return;
+        if (refreshTimer.current) window.clearTimeout(refreshTimer.current);
+        refreshTimer.current = window.setTimeout(() => {
+          eventHandler.current();
+        }, 140);
+      });
+    } catch {
+      // The board still works without realtime.
+    }
+
+    return () => {
+      cancelled = true;
+      if (refreshTimer.current) window.clearTimeout(refreshTimer.current);
+      socket?.disconnect();
+      socket = null;
+    };
+  }, [boardId, currentUserId]);
+
+  return { presence, connected };
+}

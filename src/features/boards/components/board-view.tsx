@@ -1,0 +1,430 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import type { Role } from "@prisma/client";
+import {
+  DndContext,
+  DragOverlay,
+  KeyboardSensor,
+  PointerSensor,
+  closestCorners,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  horizontalListSortingStrategy,
+  sortableKeyboardCoordinates,
+} from "@dnd-kit/sortable";
+import { generateKeyBetween } from "fractional-indexing";
+import { Loader2, Plus, X } from "lucide-react";
+import { toast } from "sonner";
+
+import { BoardHeader } from "@/features/boards/components/board-header";
+import { SortableList } from "@/features/boards/components/board-list";
+import { CardDialog } from "@/features/cards/components/card-dialog";
+import { useBoardRealtime } from "@/features/realtime/use-board-realtime";
+import {
+  applyFilters,
+  emptyFilters,
+  type BoardCard,
+  type BoardFilters,
+  type BoardList,
+  type PresenceUser,
+} from "@/features/boards/types";
+import { moveCard } from "@/features/cards/actions";
+import { createList, moveList } from "@/features/lists/actions";
+import type { BoardData } from "@/lib/queries";
+import { coverStyle } from "@/lib/covers";
+import { cn } from "@/lib/utils";
+
+type WorkspaceBoard = {
+  id: string;
+  name: string;
+  coverType: "GRADIENT" | "IMAGE";
+  coverPreset: string;
+  coverImagePath: string | null;
+};
+
+export function BoardView({
+  board,
+  currentUser,
+  role,
+  initialCardId,
+  workspaceBoards,
+}: {
+  board: BoardData;
+  currentUser: PresenceUser;
+  role: Role;
+  initialCardId: string | null;
+  workspaceBoards: WorkspaceBoard[];
+}) {
+  const router = useRouter();
+  const [lists, setLists] = useState<BoardList[]>(board.lists);
+  const [filters, setFilters] = useState<BoardFilters>(emptyFilters());
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(
+    initialCardId,
+  );
+  const [activeList, setActiveList] = useState<BoardList | null>(null);
+  const [activeCard, setActiveCard] = useState<BoardCard | null>(null);
+  const [addingList, setAddingList] = useState(false);
+  const [listTitle, setListTitle] = useState("");
+  const [creatingList, setCreatingList] = useState(false);
+
+  const { presence, connected } = useBoardRealtime({
+    boardId: board.id,
+    currentUserId: currentUser.id,
+    onBoardEvent: () => router.refresh(),
+  });
+
+  useEffect(() => {
+    setLists(board.lists);
+  }, [board]);
+
+  useEffect(() => {
+    if (initialCardId) setSelectedCardId(initialCardId);
+  }, [initialCardId]);
+
+  const allCards = useMemo(
+    () => lists.flatMap((list) => list.cards),
+    [lists],
+  );
+
+  const selectedCard = selectedCardId
+    ? allCards.find((card) => card.id === selectedCardId) ?? null
+    : null;
+
+  useEffect(() => {
+    if (selectedCardId && !selectedCard) setSelectedCardId(null);
+  }, [selectedCardId, selectedCard]);
+
+  const filtered = useMemo(
+    () =>
+      new Map(
+        lists.map((list) => [list.id, applyFilters(list.cards, filters)]),
+      ),
+    [lists, filters],
+  );
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
+  );
+
+  function onDragStart(event: DragStartEvent) {
+    const data = event.active.data.current;
+    if (data?.type === "card") {
+      setActiveCard(
+        allCards.find((card) => card.id === event.active.id) ?? null,
+      );
+      setActiveList(null);
+    } else if (data?.type === "list") {
+      setActiveList(
+        lists.find((list) => list.id === event.active.id) ?? null,
+      );
+      setActiveCard(null);
+    }
+  }
+
+  function finishDrag() {
+    setActiveCard(null);
+    setActiveList(null);
+  }
+
+  function onDragEnd(event: DragEndEvent) {
+    const { active, over } = event;
+    finishDrag();
+    if (!over) return;
+
+    const activeData = active.data.current;
+    const overData = over.data.current;
+
+    if (activeData?.type === "card") {
+      const sourceList = lists.find(
+        (list) => list.id === activeData.listId,
+      );
+      if (!sourceList) return;
+
+      let targetListId: string | null = null;
+      if (overData?.type === "card") targetListId = overData.listId;
+      if (overData?.type === "list-end") targetListId = overData.listId;
+      if (overData?.type === "list") targetListId = overData.listId;
+      if (!targetListId) return;
+
+      const targetList = lists.find((list) => list.id === targetListId);
+      if (!targetList) return;
+      const card = sourceList.cards.find((item) => item.id === active.id);
+      if (!card) return;
+
+      if (sourceList.id === targetList.id) {
+        const oldIndex = sourceList.cards.findIndex(
+          (item) => item.id === active.id,
+        );
+        const newIndex =
+          overData?.type === "card"
+            ? sourceList.cards.findIndex((item) => item.id === over.id)
+            : sourceList.cards.length - 1;
+        if (oldIndex === newIndex || newIndex < 0) return;
+
+        const reordered = arrayMove(sourceList.cards, oldIndex, newIndex);
+        const previous = reordered[newIndex - 1]?.position ?? null;
+        const next = reordered[newIndex + 1]?.position ?? null;
+        const position = generateKeyBetween(previous, next);
+        const updated = reordered.map((item) =>
+          item.id === active.id ? { ...item, position } : item,
+        );
+        setLists((current) =>
+          current.map((list) =>
+            list.id === sourceList.id ? { ...list, cards: updated } : list,
+          ),
+        );
+        void moveCard({
+          cardId: card.id,
+          listId: targetList.id,
+          position,
+        }).then((result) => {
+          if (!result.ok) toast.error(result.error);
+          router.refresh();
+        });
+        return;
+      }
+
+      const targetCards = [...targetList.cards];
+      const insertAt =
+        overData?.type === "card"
+          ? Math.max(
+              0,
+              targetCards.findIndex((item) => item.id === over.id),
+            )
+          : targetCards.length;
+      const previous = targetCards[insertAt - 1]?.position ?? null;
+      const next = targetCards[insertAt]?.position ?? null;
+      const position = generateKeyBetween(previous, next);
+      const movedCard = { ...card, listId: targetList.id, position };
+      targetCards.splice(insertAt, 0, movedCard);
+
+      setLists((current) =>
+        current.map((list) => {
+          if (list.id === sourceList.id) {
+            return {
+              ...list,
+              cards: list.cards.filter((item) => item.id !== card.id),
+            };
+          }
+          if (list.id === targetList.id) {
+            return { ...list, cards: targetCards };
+          }
+          return list;
+        }),
+      );
+
+      void moveCard({
+        cardId: card.id,
+        listId: targetList.id,
+        position,
+      }).then((result) => {
+        if (!result.ok) toast.error(result.error);
+        router.refresh();
+      });
+      return;
+    }
+
+    if (activeData?.type === "list") {
+      const targetListId =
+        overData?.type === "list"
+          ? over.id
+          : overData?.type === "card" || overData?.type === "list-end"
+            ? overData.listId
+            : null;
+      if (!targetListId) return;
+      const oldIndex = lists.findIndex((list) => list.id === active.id);
+      const newIndex = lists.findIndex((list) => list.id === targetListId);
+      if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) return;
+
+      const reordered = arrayMove(lists, oldIndex, newIndex);
+      const previous = reordered[newIndex - 1]?.position ?? null;
+      const next = reordered[newIndex + 1]?.position ?? null;
+      const position = generateKeyBetween(previous, next);
+      const updated = reordered.map((list) =>
+        list.id === active.id ? { ...list, position } : list,
+      );
+      setLists(updated);
+      void moveList({ listId: String(active.id), position }).then((result) => {
+        if (!result.ok) toast.error(result.error);
+        router.refresh();
+      });
+    }
+  }
+
+  function addList() {
+    if (!listTitle.trim()) {
+      setAddingList(false);
+      return;
+    }
+    setCreatingList(true);
+    void createList({ boardId: board.id, title: listTitle }).then((result) => {
+      setCreatingList(false);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      setListTitle("");
+      setAddingList(false);
+      router.refresh();
+    });
+  }
+
+  const background =
+    board.coverType === "IMAGE" && board.coverImagePath
+      ? {
+          backgroundImage: `url(/api/board-cover/${board.id})`,
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+        }
+      : { backgroundImage: coverStyle(board.coverPreset) };
+
+  return (
+    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background">
+      <div className="relative shrink-0 overflow-hidden">
+        <div className="absolute inset-0" style={background} />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_0%,rgba(255,255,255,0.12),transparent_45%)]" />
+        <div className="absolute inset-0 bg-black/30" />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/15 via-transparent to-black/20" />
+
+        <BoardHeader
+          board={board}
+          role={role}
+          currentUser={currentUser}
+          presence={presence}
+          connected={connected}
+          cards={allCards}
+          workspaceBoards={workspaceBoards.map((item) => ({
+            id: item.id,
+            name: item.name,
+          }))}
+          filters={filters}
+          onFiltersChange={setFilters}
+          onOpenCard={setSelectedCardId}
+        />
+      </div>
+
+      <DndContext
+        id="board-dnd"
+        sensors={sensors}
+        collisionDetection={closestCorners}
+        onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
+        onDragCancel={finishDrag}
+      >
+        <div className="relative flex min-h-0 flex-1 items-start gap-3 overflow-x-auto overflow-y-hidden bg-muted/25 px-3 py-3 sm:px-4">
+          <SortableContext
+            items={lists.map((list) => list.id)}
+            strategy={horizontalListSortingStrategy}
+          >
+            {lists.map((list) => (
+              <SortableList
+                key={list.id}
+                list={list}
+                cards={filtered.get(list.id) ?? list.cards}
+                onOpenCard={setSelectedCardId}
+              />
+            ))}
+          </SortableContext>
+
+          <div className="w-[270px] shrink-0">
+            {addingList ? (
+              <div className="kanban-list rounded-lg p-2">
+                <input
+                  value={listTitle}
+                  onChange={(event) => setListTitle(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") addList();
+                    if (event.key === "Escape") {
+                      setAddingList(false);
+                      setListTitle("");
+                    }
+                  }}
+                  placeholder="Enter list title…"
+                  autoFocus
+                  maxLength={80}
+                  className="h-8 w-full rounded-md border border-border bg-background px-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-foreground/40"
+                />
+                <div className="mt-2 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={addList}
+                    disabled={creatingList}
+                    className="inline-flex h-7 items-center gap-1 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
+                  >
+                    {creatingList && <Loader2 className="size-3 animate-spin" />}
+                    Add list
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddingList(false);
+                      setListTitle("");
+                    }}
+                    className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                    aria-label="Cancel adding list"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAddingList(true)}
+                className={cn(
+                  "flex h-10 w-full items-center gap-2 rounded-lg border border-dashed border-border bg-card/60 px-3 text-left text-sm font-medium text-muted-foreground transition-colors hover:border-foreground/25 hover:bg-card hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                )}
+              >
+                <Plus className="size-4" />
+                Add another list
+              </button>
+            )}
+          </div>
+        </div>
+
+        <DragOverlay dropAnimation={null}>
+          {activeCard ? (
+            <div className="kanban-card w-[270px] rotate-2 rounded-lg px-3 py-2.5 shadow-2xl shadow-black/40">
+              <p className="text-sm font-medium text-foreground/90">
+                {activeCard.title}
+              </p>
+            </div>
+          ) : activeList ? (
+            <div className="kanban-list w-[270px] rotate-1 rounded-lg p-3 shadow-2xl shadow-black/40">
+              <p className="text-sm font-semibold text-foreground">{activeList.title}</p>
+            </div>
+          ) : null}
+        </DragOverlay>
+      </DndContext>
+
+      {selectedCard && (
+        <CardDialog
+          open={Boolean(selectedCard)}
+          onOpenChange={(open) => {
+            if (!open) setSelectedCardId(null);
+          }}
+          card={selectedCard}
+          listName={
+            lists.find((list) => list.id === selectedCard.listId)?.title ??
+            "List"
+          }
+          boardId={board.id}
+          labels={board.labels}
+          members={board.workspace.members}
+          currentUser={currentUser}
+        />
+      )}
+    </div>
+  );
+}

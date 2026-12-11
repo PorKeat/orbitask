@@ -1,0 +1,69 @@
+import type { BoardData } from "@/lib/queries";
+
+export type BoardList = BoardData["lists"][number];
+export type BoardCard = BoardList["cards"][number];
+export type BoardMember = BoardData["workspace"]["members"][number];
+export type BoardLabel = BoardData["labels"][number];
+
+export type PresenceUser = {
+  id: string;
+  name: string | null;
+  image: string | null;
+};
+
+export type BoardFilters = {
+  labelIds: string[];
+  memberIds: string[];
+  due: "any" | "overdue" | "week";
+  completed: "all" | "open" | "done";
+};
+
+export function emptyFilters(): BoardFilters {
+  return { labelIds: [], memberIds: [], due: "any", completed: "all" };
+}
+
+export function activeFilterCount(filters: BoardFilters) {
+  return (
+    (filters.labelIds.length ? 1 : 0) +
+    (filters.memberIds.length ? 1 : 0) +
+    (filters.due !== "any" ? 1 : 0) +
+    (filters.completed !== "all" ? 1 : 0)
+  );
+}
+
+export function applyFilters(cards: BoardCard[], filters: BoardFilters) {
+  const now = Date.now();
+  const week = now + 7 * 24 * 60 * 60 * 1000;
+
+  return cards.filter((card) => {
+    if (filters.labelIds.length > 0) {
+      const matches = card.labels.some((entry) =>
+        filters.labelIds.includes(entry.labelId),
+      );
+      if (!matches) return false;
+    }
+
+    if (filters.memberIds.length > 0) {
+      const matches = card.members.some((entry) =>
+        filters.memberIds.includes(entry.userId),
+      );
+      if (!matches) return false;
+    }
+
+    if (filters.completed === "open" && card.completed) return false;
+    if (filters.completed === "done" && !card.completed) return false;
+
+    if (filters.due !== "any") {
+      if (!card.dueAt) return false;
+      const due = new Date(card.dueAt).getTime();
+      if (filters.due === "overdue" && (due >= now || card.completed)) {
+        return false;
+      }
+      if (filters.due === "week" && (due < now || due > week)) {
+        return false;
+      }
+    }
+
+    return true;
+  });
+}

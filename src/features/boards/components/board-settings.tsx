@@ -1,0 +1,461 @@
+"use client";
+
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useDropzone } from "react-dropzone";
+import {
+  Loader2,
+  Pencil,
+  Plus,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import { toast } from "sonner";
+
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { deleteBoard, updateBoard } from "@/features/boards/actions";
+import { createLabel, deleteLabel, updateLabel } from "@/features/labels/actions";
+import type { BoardLabel } from "@/features/boards/types";
+import { BOARD_COVERS, LABEL_COLORS } from "@/lib/covers";
+import { cn } from "@/lib/utils";
+
+export function RenameBoardDialog({
+  boardId,
+  name,
+  open,
+  onOpenChange,
+}: {
+  boardId: string;
+  name: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const router = useRouter();
+  const [value, setValue] = useState(name);
+  const [pending, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (open) setValue(name);
+  }, [open, name]);
+
+  function submit() {
+    if (!value.trim()) {
+      toast.error("Board name cannot be empty.");
+      return;
+    }
+    startTransition(async () => {
+      const result = await updateBoard({ boardId, name: value });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Board renamed.");
+      onOpenChange(false);
+      router.refresh();
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Rename board</DialogTitle>
+          <DialogDescription>
+            Choose a short, clear name your team will recognize.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-2">
+          <Label htmlFor="rename-board">Board name</Label>
+          <Input
+            id="rename-board"
+            value={value}
+            maxLength={80}
+            autoFocus
+            onChange={(event) => setValue(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") submit();
+            }}
+          />
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button onClick={submit} disabled={pending}>
+            {pending && <Loader2 className="size-4 animate-spin" />}
+            Save
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function BoardCoverDialog({
+  boardId,
+  coverPreset,
+  open,
+  onOpenChange,
+}: {
+  boardId: string;
+  coverPreset: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [uploading, setUploading] = useState(false);
+
+  const dropzone = useDropzone({
+    accept: { "image/*": [] },
+    maxFiles: 1,
+    maxSize: 15 * 1024 * 1024,
+    disabled: uploading,
+    onDrop: async (files) => {
+      const file = files[0];
+      if (!file) return;
+      setUploading(true);
+      try {
+        const form = new FormData();
+        form.append("file", file);
+        form.append("boardId", boardId);
+        form.append("kind", "cover");
+        const response = await fetch("/api/upload", { method: "POST", body: form });
+        const data = (await response.json()) as { error?: string };
+        if (!response.ok) throw new Error(data.error ?? "Upload failed");
+        toast.success("Board cover updated.");
+        onOpenChange(false);
+        router.refresh();
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Upload failed.");
+      } finally {
+        setUploading(false);
+      }
+    },
+    onDropRejected: () => toast.error("Use an image under 15 MB."),
+  });
+
+  function choosePreset(preset: string) {
+    startTransition(async () => {
+      const result = await updateBoard({ boardId, coverPreset: preset });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Background updated.");
+      onOpenChange(false);
+      router.refresh();
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Board background</DialogTitle>
+          <DialogDescription>
+            Pick a gradient or upload a cover image for this board.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="grid grid-cols-3 gap-3">
+          {Object.entries(BOARD_COVERS).map(([key, cover]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => choosePreset(key)}
+              disabled={pending}
+              aria-pressed={coverPreset === key}
+              className={cn(
+                "group overflow-hidden rounded-lg ring-offset-2 ring-offset-popover transition-all hover:scale-[1.02]",
+                coverPreset === key ? "ring-2 ring-primary" : "ring-1 ring-border",
+              )}
+            >
+              <span
+                className="block h-16 w-full"
+                style={{ backgroundImage: cover.css }}
+              />
+              <span className="block bg-muted/50 px-2 py-1.5 text-left text-[11px] font-medium">
+                {cover.label}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <div className="my-1 flex items-center gap-3">
+          <span className="h-px flex-1 bg-border" />
+          <span className="text-xs font-medium text-muted-foreground">
+            or upload
+          </span>
+          <span className="h-px flex-1 bg-border" />
+        </div>
+
+        <div
+          {...dropzone.getRootProps()}
+          className={cn(
+            "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border px-6 py-8 text-center transition-colors hover:border-primary/50 hover:bg-muted/30",
+            dropzone.isDragActive && "border-primary bg-primary/10",
+          )}
+        >
+          <input {...dropzone.getInputProps()} />
+          {uploading ? (
+            <Loader2 className="size-6 animate-spin text-primary" />
+          ) : (
+            <span className="grid size-10 place-items-center rounded-full bg-muted">
+              <Upload className="size-4 text-muted-foreground" />
+            </span>
+          )}
+          <p className="text-sm font-medium">
+            {uploading ? "Uploading…" : "Drop an image or click to upload"}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            PNG, JPG, WebP or GIF · max 15 MB
+          </p>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function DeleteBoardDialog({
+  boardId,
+  boardName,
+  workspaceId,
+  open,
+  onOpenChange,
+}: {
+  boardId: string;
+  boardName: string;
+  workspaceId: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete “{boardName}”?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This permanently deletes the board, its lists, cards, checklists,
+            attachments, and labels. This cannot be undone.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={pending}
+            onClick={(event) => {
+              event.preventDefault();
+              startTransition(async () => {
+                const result = await deleteBoard(boardId);
+                if (!result.ok) {
+                  toast.error(result.error);
+                  return;
+                }
+                toast.success("Board deleted.");
+                onOpenChange(false);
+                router.push(`/w/${workspaceId}`);
+                router.refresh();
+              });
+            }}
+          >
+            {pending && <Loader2 className="size-4 animate-spin" />}
+            Delete board
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+export function ManageLabelsDialog({
+  boardId,
+  labels,
+  open,
+  onOpenChange,
+}: {
+  boardId: string;
+  labels: BoardLabel[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [color, setColor] = useState<string>(LABEL_COLORS[0].value);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (!open) {
+      setName("");
+      setEditingId(null);
+      setColor(LABEL_COLORS[0].value);
+    }
+  }, [open]);
+
+  function submit() {
+    if (!name.trim()) {
+      toast.error("Label name is required.");
+      return;
+    }
+    startTransition(async () => {
+      const result = editingId
+        ? await updateLabel({ labelId: editingId, name, color })
+        : await createLabel({ boardId, name, color });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(editingId ? "Label updated." : "Label created.");
+      setName("");
+      setEditingId(null);
+      router.refresh();
+    });
+  }
+
+  function removeLabel(labelId: string) {
+    startTransition(async () => {
+      const result = await deleteLabel(labelId);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Label deleted.");
+      if (editingId === labelId) setEditingId(null);
+      router.refresh();
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Labels</DialogTitle>
+          <DialogDescription>
+            Create color-coded labels to organize cards on this board.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+          {labels.length === 0 && (
+            <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+              No labels yet. Create your first below.
+            </p>
+          )}
+          {labels.map((label) => (
+            <div
+              key={label.id}
+              className="flex items-center gap-3 rounded-lg border border-border/60 bg-muted/20 px-3 py-2"
+            >
+              <span
+                className="size-3 rounded-full"
+                style={{ backgroundColor: label.color }}
+              />
+              <span className="flex-1 truncate text-sm">{label.name}</span>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`Edit ${label.name}`}
+                onClick={() => {
+                  setEditingId(label.id);
+                  setName(label.name);
+                  setColor(label.color);
+                }}
+              >
+                <Pencil className="size-3.5" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`Delete ${label.name}`}
+                onClick={() => removeLabel(label.id)}
+                disabled={pending}
+              >
+                <Trash2 className="size-3.5 text-destructive" />
+              </Button>
+            </div>
+          ))}
+        </div>
+
+        <div className="space-y-3 rounded-lg border border-border/70 bg-muted/20 p-3">
+          <div className="flex items-center justify-between">
+            <Label htmlFor="label-name">
+              {editingId ? "Edit label" : "New label"}
+            </Label>
+            {editingId && (
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => {
+                  setEditingId(null);
+                  setName("");
+                }}
+              >
+                Cancel edit
+              </Button>
+            )}
+          </div>
+          <Input
+            id="label-name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="Label name"
+            maxLength={40}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") submit();
+            }}
+          />
+          <div className="flex flex-wrap gap-1.5">
+            {LABEL_COLORS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-label={option.name}
+                aria-pressed={color === option.value}
+                onClick={() => setColor(option.value)}
+                className={cn(
+                  "size-6 rounded-md ring-offset-2 ring-offset-popover transition-transform hover:scale-110",
+                  color === option.value ? "ring-2 ring-foreground" : "ring-1 ring-border",
+                )}
+                style={{ backgroundColor: option.value }}
+              />
+            ))}
+          </div>
+          <Button onClick={submit} disabled={pending} className="w-full">
+            {pending ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : editingId ? (
+              <Pencil className="size-4" />
+            ) : (
+              <Plus className="size-4" />
+            )}
+            {editingId ? "Save label" : "Create label"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

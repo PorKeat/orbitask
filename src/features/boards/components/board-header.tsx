@@ -1,0 +1,613 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type { Role } from "@prisma/client";
+import {
+  ArrowRightLeft,
+  CheckCircle2,
+  Filter,
+  Layers,
+  Loader2,
+  MoreHorizontal,
+  Palette,
+  Pencil,
+  Search,
+  Share2,
+  Star,
+  Tag,
+  Trash2,
+  Users,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
+
+import { UserAvatar } from "@/components/user-avatar";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Command,
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { InviteDialog } from "@/features/workspaces/components/invite-dialog";
+import { toggleBoardStar } from "@/features/boards/actions";
+import {
+  BoardCoverDialog,
+  DeleteBoardDialog,
+  ManageLabelsDialog,
+  RenameBoardDialog,
+} from "@/features/boards/components/board-settings";
+import {
+  activeFilterCount,
+  type BoardCard,
+  type BoardFilters,
+  type BoardLabel,
+  type BoardMember,
+  type PresenceUser,
+} from "@/features/boards/types";
+import { cn } from "@/lib/utils";
+
+type HeaderBoard = {
+  id: string;
+  name: string;
+  coverType: "GRADIENT" | "IMAGE";
+  coverPreset: string;
+  coverImagePath: string | null;
+  labels: BoardLabel[];
+  stars: Array<{ boardId: string }>;
+  workspace: {
+    id: string;
+    name: string;
+    color: string;
+    members: BoardMember[];
+  };
+};
+
+export function BoardHeader({
+  board,
+  role,
+  currentUser,
+  presence,
+  connected,
+  cards,
+  workspaceBoards,
+  filters,
+  onFiltersChange,
+  onOpenCard,
+}: {
+  board: HeaderBoard;
+  role: Role;
+  currentUser: PresenceUser;
+  presence: PresenceUser[];
+  connected: boolean;
+  cards: BoardCard[];
+  workspaceBoards: Array<{ id: string; name: string }>;
+  filters: BoardFilters;
+  onFiltersChange: (filters: BoardFilters) => void;
+  onOpenCard: (cardId: string) => void;
+}) {
+  const router = useRouter();
+  const [starPending, startStarTransition] = useTransition();
+  const [starred, setStarred] = useState(board.stars.length > 0);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [coverOpen, setCoverOpen] = useState(false);
+  const [labelsOpen, setLabelsOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [switchOpen, setSwitchOpen] = useState(false);
+
+  const canManage = role === "OWNER" || role === "ADMIN";
+  const onlineIds = useMemo(
+    () => new Set(presence.map((member) => member.id)),
+    [presence],
+  );
+  const members = board.workspace.members;
+  const shownMembers = members.slice(0, 3);
+  const extraMembers = members.length - shownMembers.length;
+  const filterCount = activeFilterCount(filters);
+
+  function toggleStar() {
+    const next = !starred;
+    setStarred(next);
+    startStarTransition(async () => {
+      const result = await toggleBoardStar(board.id);
+      if (!result.ok) {
+        setStarred(!next);
+        toast.error(result.error);
+        return;
+      }
+      setStarred(result.data.starred);
+      router.refresh();
+    });
+  }
+
+  return (
+    <header className="relative z-20 px-3 pt-3 pb-2 sm:px-4">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-white/85">
+            <Link
+              href={`/w/${board.workspace.id}`}
+              className="flex min-w-0 items-center gap-1 rounded px-1 py-0.5 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              <span
+                className="size-1.5 shrink-0 rounded-full"
+                style={{ backgroundColor: board.workspace.color }}
+              />
+              <span className="truncate">{board.workspace.name}</span>
+            </Link>
+            <span className="hidden text-white/50 sm:inline">/</span>
+            <span className="hidden truncate text-white/90 sm:inline">
+              {board.name}
+            </span>
+          </div>
+
+          <div className="mt-1 flex items-center gap-2">
+            <h1 className="truncate text-lg font-bold tracking-tight text-white sm:text-xl">
+              {board.name}
+            </h1>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="text-white/70 hover:bg-white/10 hover:text-amber-300"
+              onClick={toggleStar}
+              aria-label={starred ? "Unstar board" : "Star board"}
+              aria-pressed={starred}
+            >
+              {starPending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Star
+                  className={cn(
+                    "size-4 transition-colors",
+                    starred && "fill-amber-400 text-amber-400",
+                  )}
+                />
+              )}
+            </Button>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 self-end sm:self-auto">
+          <div className="mr-1 flex items-center">
+            <div className="flex -space-x-1.5">
+              {shownMembers.map((member) => {
+                const online = onlineIds.has(member.user.id);
+                return (
+                  <Tooltip key={member.id}>
+                    <TooltipTrigger asChild>
+                      <span className="relative inline-block rounded-full">
+                        <UserAvatar
+                          name={member.user.name}
+                          image={member.user.image}
+                          className="size-7 ring-2 ring-black/25"
+                        />
+                        <span
+                          className={cn(
+                            "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-background",
+                            online ? "bg-emerald-400" : "bg-slate-500",
+                          )}
+                        />
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {member.user.name ?? "Member"}
+                      {online ? " · online" : ""} ·{" "}
+                      {member.role.toLowerCase()}
+                    </TooltipContent>
+                  </Tooltip>
+                );
+              })}
+              {extraMembers > 0 && (
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      className="grid size-7 place-items-center rounded-full bg-white/15 text-[11px] font-semibold text-white ring-2 ring-black/25 transition-colors hover:bg-white/25"
+                      aria-label={`View ${extraMembers} more members`}
+                    >
+                      +{extraMembers}
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="w-64">
+                    <p className="mb-2 text-xs font-medium text-muted-foreground">
+                      Workspace members
+                    </p>
+                    <div className="space-y-2">
+                      {members.map((member) => (
+                        <div
+                          key={member.id}
+                          className="flex items-center gap-2 text-sm"
+                        >
+                          <UserAvatar
+                            name={member.user.name}
+                            image={member.user.image}
+                            size="sm"
+                          />
+                          <span className="min-w-0 flex-1 truncate">
+                            {member.user.name}
+                          </span>
+                          <span className="text-[11px] capitalize text-muted-foreground">
+                            {member.role.toLowerCase()}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              )}
+            </div>
+          </div>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="text-white/80 hover:bg-white/10 hover:text-white"
+                onClick={() => setSearchOpen(true)}
+                aria-label="Search this board"
+              >
+                <Search className="size-4.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              Search this board
+              {connected ? " · live" : ""}
+            </TooltipContent>
+          </Tooltip>
+
+          <Popover open={filterOpen} onOpenChange={setFilterOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                variant="ghost"
+                className="relative gap-1.5 text-white/80 hover:bg-white/10 hover:text-white"
+              >
+                <Filter className="size-4" />
+                <span className="hidden sm:inline">Filter</span>
+                {filterCount > 0 && (
+                  <span className="grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[11px] font-bold tabular-nums text-primary-foreground">
+                    {filterCount}
+                  </span>
+                )}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-80 p-0">
+              <div className="flex items-center justify-between border-b border-border px-3 py-2">
+                <p className="text-sm font-semibold">Filters</p>
+                {filterCount > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    className="gap-1"
+                    onClick={() => onFiltersChange({ ...filters, labelIds: [], memberIds: [], due: "any", completed: "all" })}
+                  >
+                    <X className="size-3" />
+                    Clear
+                  </Button>
+                )}
+              </div>
+              <div className="max-h-80 space-y-4 overflow-y-auto p-3">
+                <FilterSection title="Labels" icon={Tag}>
+                  {board.labels.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">No labels</p>
+                  ) : (
+                    board.labels.map((label) => (
+                      <label
+                        key={label.id}
+                        className="flex cursor-pointer items-center gap-2 text-sm"
+                      >
+                        <Checkbox
+                          checked={filters.labelIds.includes(label.id)}
+                          onCheckedChange={(checked) =>
+                            onFiltersChange({
+                              ...filters,
+                              labelIds: checked
+                                ? [...filters.labelIds, label.id]
+                                : filters.labelIds.filter((id) => id !== label.id),
+                            })
+                          }
+                        />
+                        <span
+                          className="size-2.5 rounded-full"
+                          style={{ backgroundColor: label.color }}
+                        />
+                        <span className="truncate">{label.name}</span>
+                      </label>
+                    ))
+                  )}
+                </FilterSection>
+
+                <FilterSection title="Members" icon={Users}>
+                  {members.map((member) => (
+                    <label
+                      key={member.id}
+                      className="flex cursor-pointer items-center gap-2 text-sm"
+                    >
+                      <Checkbox
+                        checked={filters.memberIds.includes(member.user.id)}
+                        onCheckedChange={(checked) =>
+                          onFiltersChange({
+                            ...filters,
+                            memberIds: checked
+                              ? [...filters.memberIds, member.user.id]
+                              : filters.memberIds.filter(
+                                  (id) => id !== member.user.id,
+                                ),
+                          })
+                        }
+                      />
+                      <UserAvatar
+                        name={member.user.name}
+                        image={member.user.image}
+                        size="sm"
+                      />
+                      <span className="truncate">
+                        {member.user.id === currentUser.id
+                          ? "You"
+                          : member.user.name}
+                      </span>
+                    </label>
+                  ))}
+                </FilterSection>
+
+                <FilterSection title="Due date" icon={CheckCircle2}>
+                  <div className="flex gap-1.5">
+                    {(
+                      [
+                        ["any", "Any"],
+                        ["overdue", "Overdue"],
+                        ["week", "Next 7 days"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <Button
+                        key={value}
+                        size="xs"
+                        variant={filters.due === value ? "default" : "outline"}
+                        onClick={() => onFiltersChange({ ...filters, due: value })}
+                      >
+                        {label}
+                      </Button>
+                    ))}
+                  </div>
+                </FilterSection>
+
+                <FilterSection title="Status" icon={CheckCircle2}>
+                  <div className="flex gap-1.5">
+                    {(
+                      [
+                        ["all", "All"],
+                        ["open", "Open"],
+                        ["done", "Completed"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <Button
+                        key={value}
+                        size="xs"
+                        variant={filters.completed === value ? "default" : "outline"}
+                        onClick={() =>
+                          onFiltersChange({ ...filters, completed: value })
+                        }
+                      >
+                        {label}
+                      </Button>
+                    ))}
+                  </div>
+                </FilterSection>
+              </div>
+            </PopoverContent>
+          </Popover>
+
+          <Button
+            onClick={() => setInviteOpen(true)}
+            className="gap-1.5 bg-white/15 text-white ring-1 ring-white/20 hover:bg-white/25"
+            size="lg"
+            aria-label="Share workspace"
+          >
+            <Share2 className="size-4" />
+            <span className="hidden sm:inline">Share</span>
+          </Button>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="text-white/80 hover:bg-white/10 hover:text-white"
+                aria-label="Board menu"
+              >
+                <MoreHorizontal className="size-4.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel>Board actions</DropdownMenuLabel>
+              <DropdownMenuItem onSelect={() => setSwitchOpen(true)}>
+                <ArrowRightLeft className="size-4" />
+                Switch board
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                disabled={!canManage}
+                onSelect={() => setRenameOpen(true)}
+              >
+                <Pencil className="size-4" />
+                Rename board
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!canManage}
+                onSelect={() => setCoverOpen(true)}
+              >
+                <Palette className="size-4" />
+                Change background
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setLabelsOpen(true)}>
+                <Tag className="size-4" />
+                Manage labels
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                disabled={!canManage}
+                variant="destructive"
+                onSelect={() => setDeleteOpen(true)}
+              >
+                <Trash2 className="size-4" />
+                Delete board
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+
+      <InviteDialog
+        workspaceId={board.workspace.id}
+        workspaceName={board.workspace.name}
+        open={inviteOpen}
+        onOpenChange={setInviteOpen}
+      />
+      <RenameBoardDialog
+        boardId={board.id}
+        name={board.name}
+        open={renameOpen}
+        onOpenChange={setRenameOpen}
+      />
+      <BoardCoverDialog
+        boardId={board.id}
+        coverPreset={board.coverPreset}
+        open={coverOpen}
+        onOpenChange={setCoverOpen}
+      />
+      <ManageLabelsDialog
+        boardId={board.id}
+        labels={board.labels}
+        open={labelsOpen}
+        onOpenChange={setLabelsOpen}
+      />
+
+      <Dialog open={switchOpen} onOpenChange={setSwitchOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Switch board</DialogTitle>
+            <DialogDescription>
+              Jump to another board in {board.workspace.name}.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-80 space-y-1 overflow-y-auto">
+            {workspaceBoards.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setSwitchOpen(false);
+                  if (item.id !== board.id) router.push(`/b/${item.id}`);
+                }}
+                className={cn(
+                  "flex w-full items-center justify-between rounded-lg border px-3 py-2.5 text-left text-sm transition-colors",
+                  item.id === board.id
+                    ? "border-border bg-muted text-foreground"
+                    : "border-transparent hover:bg-muted",
+                )}
+              >
+                <span className="truncate font-medium">{item.name}</span>
+                {item.id === board.id && (
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    Current
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+      <DeleteBoardDialog
+        boardId={board.id}
+        boardName={board.name}
+        workspaceId={board.workspace.id}
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+      />
+
+      <CommandDialog
+        open={searchOpen}
+        onOpenChange={setSearchOpen}
+        title="Search this board"
+        description="Find a card and open it"
+        className="sm:max-w-xl"
+      >
+        <Command>
+          <CommandInput placeholder="Search cards on this board…" />
+          <CommandList>
+            <CommandEmpty>No matching cards.</CommandEmpty>
+            <CommandGroup heading="Cards">
+              {cards.map((card) => (
+                <CommandItem
+                  key={card.id}
+                  value={`${card.title} ${card.id}`}
+                  onSelect={() => {
+                    setSearchOpen(false);
+                    onOpenCard(card.id);
+                  }}
+                >
+                  <Layers className="size-4 text-muted-foreground" />
+                  <span className="truncate">{card.title}</span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </CommandDialog>
+    </header>
+  );
+}
+
+function FilterSection({
+  title,
+  icon: Icon,
+  children,
+}: {
+  title: string;
+  icon: React.ComponentType<{ className?: string }>;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-2">
+      <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+        <Icon className="size-3" />
+        {title}
+      </p>
+      <div className="space-y-1.5">{children}</div>
+    </div>
+  );
+}

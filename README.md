@@ -1,36 +1,160 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+<p align="center">
+  <img src="public/brand/taskflow-app-icon-512.png" width="88" height="88" alt="TaskFlow logo" />
+</p>
 
-## Getting Started
+<h1 align="center">TaskFlow</h1>
 
-First, run the development server:
+<p align="center">
+  A focused, real-time kanban workspace for small teams.
+</p>
+
+Built with Next.js 16, PostgreSQL, Keycloak SSO, Prisma, shadcn/ui, dnd-kit, and Socket.IO.
+
+![Stack](https://img.shields.io/badge/Next.js-16.5-black) ![React](https://img.shields.io/badge/React-19-61dafb) ![Postgres](https://img.shields.io/badge/PostgreSQL-17-336791) ![Keycloak](https://img.shields.io/badge/Keycloak-OIDC-4d9c3f)
+
+## Features
+
+- **Home dashboard** — a personal focus queue, live counts, workspace board grids, recently viewed, template rail
+- **My work** — every card assigned to you, grouped by overdue, today, next 7 days, later, and no date
+- **Workspaces** — roles (owner/admin/member), members, settings, copy-link invites
+- **Boards** — gradient or uploaded covers, per-user stars, rename/delete, board switching
+- **Kanban** — drag & drop cards and lists (mouse + keyboard), inline card composer, filters, ⌘K search
+- **Rich cards** — labels, assignments, due dates, checklists, attachments, full-bleed covers, completed/watch toggles
+- **Collaboration** — live board updates and presence avatars over Socket.IO + Postgres `LISTEN/NOTIFY`
+- **Files** — drop, choose, or paste images/PDFs; sharp-powered WebP previews; private authenticated file routes
+- **Security** — Keycloak SSO, database sessions, hashed single-use invite links, authorization on every action
+- **UI** — neutral near-black / warm-light chrome, flat surfaces, color only where it carries meaning, light + dark themes, Plus Jakarta Sans
+
+## Design direction
+
+Built as an **operate-first app**, not a marketing template:
+
+- Neutral chrome — color lives on boards, labels, status, and the brand mark, not on buttons or navigation.
+- Surfaces are separated by tone and 1px rules; shadows only on floating menus, dialogs, and drag overlays.
+- **Focus** and **My work** are the signature surfaces: real assigned cards, grouped by due date.
+- One typeface (Plus Jakarta Sans), 11 px floor for labels, 8 px card radius, 34–56 px control heights.
+- Motion is feedback only — hover, press, menu, drag. No entrance or scroll animation; `prefers-reduced-motion` is respected globally.
+- Dark uses a near-black ground, not navy; light uses a warm off-white ground.
+
+## Stack
+
+| Layer | Technology |
+| --- | --- |
+| App | Next.js 16 (App Router), React 19, TypeScript |
+| UI | Tailwind CSS 4, shadcn/ui, Radix, Lucide, dnd-kit |
+| Data | PostgreSQL 17, Prisma 6 |
+| Auth | Auth.js v5 + Keycloak (OIDC) |
+| Realtime | Socket.IO service + Postgres `LISTEN/NOTIFY` |
+| Validation | Zod |
+| Tests | Vitest, Playwright |
+
+## Quick start
+
+**Requirements:** Node 22+, pnpm 10+, Docker.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
+# 1. Start Postgres (5435) and Keycloak (8082)
+docker compose up -d
+
+# 2. Configure environment
+cp .env.example .env        # then edit if needed
+
+# 3. Install and set up the database
+pnpm install
+pnpm prisma generate
+pnpm db:push
+
+# 4. Run the web app and realtime service (two terminals)
 pnpm dev
-# or
-bun dev
+pnpm realtime
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) and sign in with a local test account:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Username | Password |
+| --- | --- |
+| `alice` | `alice` |
+| `bob` | `bob` |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+These accounts are defined in the local Keycloak realm import (`docker/keycloak/realm.json`). The first sign-in starts with an empty home. Create your first workspace, then a board. Keycloak admin console: <http://localhost:8082> (`admin` / `admin`).
 
-## Learn More
+### Service ports
 
-To learn more about Next.js, take a look at the following resources:
+| Service | Port |
+| --- | --- |
+| Next.js | `3000` |
+| Realtime (Socket.IO) | `3001` |
+| Postgres | `5435` |
+| Keycloak | `8082` |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Ports are intentionally non-default so TaskFlow can run alongside other local projects.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Scripts
 
-## Deploy on Vercel
+```bash
+pnpm dev          # Next.js dev server
+pnpm build        # Production build
+pnpm start        # Production server
+pnpm lint         # ESLint
+pnpm typecheck    # tsc --noEmit
+pnpm db:push      # Sync Prisma schema
+pnpm db:studio    # Prisma Studio
+pnpm realtime     # Socket.IO realtime service
+pnpm test         # Vitest unit tests
+pnpm test:e2e     # Playwright end-to-end tests
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Architecture
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```
+src/
+  app/                    App Router routes + API route handlers
+    (app)/                Authenticated shell (top bar + sidebar)
+      page.tsx            Home dashboard: focus + workspaces
+      my-work/            Assigned cards grouped by due date
+      boards/             All boards
+      templates/          Template gallery
+      w/[workspaceId]/    Workspace: boards, members, settings
+      b/[boardId]/        Kanban board
+    api/                  Auth, uploads, files, search, realtime ticket
+    invite/[token]/       Invite acceptance (login round-trip)
+  features/               Feature actions + components
+    boards/ cards/ workspaces/ templates/ realtime/
+  components/             shadcn/ui + app shell + brand
+  lib/                    Auth, Prisma, queries, invites, permissions
+  auth.ts                 Auth.js configuration
+services/realtime/        Socket.IO service (LISTEN/NOTIFY fan-out)
+prisma/schema.prisma      Database schema
+docker/                   Postgres init + Keycloak realm import
+```
+
+### Data flow
+
+1. Server actions validate input with Zod, resolve the current user, and re-check workspace/board access on every call.
+2. Mutations write to Postgres, then publish a lightweight `pg_notify('board_events', …)` event.
+3. `services/realtime` listens on that channel and fans events out to Socket.IO rooms keyed by board.
+4. Clients subscribe using a short-lived signed ticket and refresh their server data when another teammate changes the board. Presence avatars are tracked per room.
+
+### Authorization model
+
+- Membership lives at the **workspace** level; all workspace members can access its boards.
+- Roles: `OWNER` (delete/transfer), `ADMIN` (invite, manage members, board settings), `MEMBER` (edit content).
+- Invite links: 32-byte random token, only a SHA-256 hash stored, 7-day expiry, single-use, revocable.
+- File access: uploads are validated by magic bytes, processed with `sharp` (EXIF stripped, SVG rejected), and served only through `/api/files/[id]` after a board membership check.
+- Uploads are limited to 15 MB and stored outside `public/` in `uploads/`.
+
+## Testing
+
+```bash
+pnpm test
+pnpm test:e2e
+```
+
+Playwright expects the Docker services, `pnpm dev`, and `pnpm realtime` to be running. Tests use the local Keycloak `alice`/`bob` accounts and create uniquely named workspaces to stay idempotent.
+
+## Development notes
+
+- `next.config.ts` intentionally disables Cache Components; this is a fully authenticated, mutation-heavy app and every board read is request-scoped.
+- Theme: dark-first with a light theme toggle in the top bar (also available in the account menu); the board cover is a compact header band and the kanban canvas stays neutral.
+- Project conventions and hard rules live in [`AGENTS.md`](./AGENTS.md).
+- Brand usage, asset map, and colors live in [`BRAND.md`](./BRAND.md). Rebuild brand assets with `pnpm brand:assets`.

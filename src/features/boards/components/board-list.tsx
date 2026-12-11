@@ -1,0 +1,497 @@
+"use client";
+
+import {
+  memo,
+  useEffect,
+  useState,
+  useTransition,
+  type KeyboardEventHandler,
+  type PointerEventHandler,
+} from "react";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import {
+  AlertCircle,
+  CheckCircle2,
+  CircleDot,
+  Eye,
+  FileText,
+  GripVertical,
+  Loader2,
+  MoreHorizontal,
+  Paperclip,
+  Plus,
+  SquareCheckBig,
+  Trash2,
+} from "lucide-react";
+import { toast } from "sonner";
+import { useDroppable } from "@dnd-kit/core";
+import {
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Textarea } from "@/components/ui/textarea";
+import { UserAvatar } from "@/components/user-avatar";
+import { createCard } from "@/features/cards/actions";
+import { deleteList, renameList } from "@/features/lists/actions";
+import type { BoardCard, BoardList } from "@/features/boards/types";
+import { formatDueDate, isOverdue } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+export const SortableList = memo(function SortableList({
+  list,
+  cards,
+  onOpenCard,
+}: {
+  list: BoardList;
+  cards: BoardCard[];
+  onOpenCard: (cardId: string) => void;
+}) {
+  const router = useRouter();
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(list.title);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const [adding, setAdding] = useState(false);
+
+  const {
+    setNodeRef,
+    transform,
+    transition,
+    attributes,
+    listeners,
+    isDragging,
+  } = useSortable({
+    id: list.id,
+    data: { type: "list", listId: list.id },
+  });
+
+  const { setNodeRef: setEndRef, isOver } = useDroppable({
+    id: `end-${list.id}`,
+    data: { type: "list-end", listId: list.id },
+  });
+
+  useEffect(() => {
+    setTitle(list.title);
+  }, [list.title]);
+
+  function saveTitle() {
+    setEditing(false);
+    if (!title.trim() || title.trim() === list.title) {
+      setTitle(list.title);
+      return;
+    }
+    startTransition(async () => {
+      const result = await renameList({ listId: list.id, title });
+      if (!result.ok) {
+        toast.error(result.error);
+        setTitle(list.title);
+        return;
+      }
+      router.refresh();
+    });
+  }
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={cn(
+        "kanban-list flex max-h-full w-[286px] shrink-0 flex-col rounded-lg",
+        isDragging && "opacity-50",
+      )}
+    >
+      <div className="flex items-center gap-1.5 px-2.5 pt-2 pb-1">
+        {editing ? (
+          <Input
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            onBlur={saveTitle}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") saveTitle();
+              if (event.key === "Escape") {
+                setTitle(list.title);
+                setEditing(false);
+              }
+            }}
+            aria-label="List title"
+            className="h-7 flex-1 bg-muted text-sm font-semibold text-foreground"
+            autoFocus
+            maxLength={80}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-0.5 text-left"
+          >
+            <span className="truncate text-sm font-semibold text-foreground">
+              {list.title}
+            </span>
+            <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+              {cards.length}
+            </span>
+          </button>
+        )}
+
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="text-muted-foreground hover:bg-muted hover:text-foreground"
+          aria-label="Drag list"
+          {...attributes}
+          {...listeners}
+        >
+          <GripVertical className="size-3.5" />
+        </Button>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="text-muted-foreground hover:bg-muted hover:text-foreground"
+              aria-label={`${list.title} list menu`}
+            >
+              <MoreHorizontal className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-44">
+            <DropdownMenuItem onSelect={() => setEditing(true)}>
+              Rename list
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={() => setDeleteOpen(true)}
+            >
+              <Trash2 className="size-4" />
+              Delete list
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="space-y-2 px-2 py-1.5">
+          <SortableContext
+            items={cards.map((card) => card.id)}
+            strategy={verticalListSortingStrategy}
+          >
+            {cards.map((card) => (
+              <SortableCard
+                key={card.id}
+                card={card}
+                onOpen={() => onOpenCard(card.id)}
+              />
+            ))}
+          </SortableContext>
+
+          <div
+            ref={setEndRef}
+            className={cn(
+              "rounded-lg border border-transparent transition-colors",
+              cards.length === 0 && "grid min-h-16 place-items-center border-dashed border-border",
+              isOver && "border-foreground/30 bg-foreground/5",
+            )}
+          >
+            {cards.length === 0 && (
+              <span className="text-[11px] text-muted-foreground">Drop cards here</span>
+            )}
+          </div>
+        </div>
+      </ScrollArea>
+
+      <div className="p-1.5 pt-0">
+        {adding ? (
+          <AddCardComposer
+            listId={list.id}
+            onDone={() => setAdding(false)}
+          />
+        ) : (
+          <Button
+            variant="ghost"
+            className="h-8 w-full justify-start gap-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            onClick={() => setAdding(true)}
+          >
+            <Plus className="size-4" />
+            Add a card
+          </Button>
+        )}
+      </div>
+
+      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete “{list.title}”?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This deletes the list and all {cards.length} cards inside it. This
+              cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={pending}
+              onClick={(event) => {
+                event.preventDefault();
+                startTransition(async () => {
+                  const result = await deleteList(list.id);
+                  if (!result.ok) {
+                    toast.error(result.error);
+                    return;
+                  }
+                  toast.success("List deleted.");
+                  setDeleteOpen(false);
+                  router.refresh();
+                });
+              }}
+            >
+              {pending && <Loader2 className="size-4 animate-spin" />}
+              Delete list
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+});
+
+function AddCardComposer({
+  listId,
+  onDone,
+}: {
+  listId: string;
+  onDone: () => void;
+}) {
+  const router = useRouter();
+  const [value, setValue] = useState("");
+  const [pending, startTransition] = useTransition();
+
+  function submit() {
+    const title = value.trim();
+    if (!title) {
+      onDone();
+      return;
+    }
+    startTransition(async () => {
+      const result = await createCard({ listId, title });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      setValue("");
+      router.refresh();
+      onDone();
+    });
+  }
+
+  return (
+    <div className="rounded-lg border border-border bg-muted/40 p-1.5">
+      <Textarea
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+        placeholder="Enter a title…"
+        rows={2}
+        autoFocus
+        disabled={pending}
+        className="min-h-14 resize-none border-0 bg-transparent p-1.5 text-sm text-foreground shadow-none placeholder:text-muted-foreground focus-visible:ring-0"
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            submit();
+          }
+          if (event.key === "Escape") onDone();
+        }}
+      />
+      <div className="flex items-center gap-1.5 px-1 pb-0.5">
+        <Button size="sm" onClick={submit} disabled={pending}>
+          {pending ? <Loader2 className="size-3.5 animate-spin" /> : null}
+          Add card
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-muted-foreground hover:bg-muted hover:text-foreground"
+          onClick={onDone}
+        >
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function SortableCard({
+  card,
+  onOpen,
+}: {
+  card: BoardCard;
+  onOpen: () => void;
+}) {
+  const {
+    setNodeRef,
+    transform,
+    transition,
+    attributes,
+    listeners,
+    isDragging,
+  } = useSortable({
+    id: card.id,
+    data: { type: "card", listId: card.listId, cardId: card.id },
+  });
+  const cover = card.attachments.find((attachment) => attachment.isCover);
+  const checklists = card.checklists;
+  const checklistTotal = checklists.reduce(
+    (total, checklist) => total + checklist.items.length,
+    0,
+  );
+  const checklistDone = checklists.reduce(
+    (total, checklist) =>
+      total + checklist.items.filter((item) => item.done).length,
+    0,
+  );
+  const due = card.dueAt ? new Date(card.dueAt) : null;
+  const overdue = due ? isOverdue(due) && !card.completed : false;
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={cn("group relative", isDragging && "opacity-50")}
+      onPointerDown={
+        listeners?.onPointerDown as PointerEventHandler<HTMLDivElement> | undefined
+      }
+    >
+      <button
+        type="button"
+        onClick={onOpen}
+        className="kanban-card block w-full overflow-hidden rounded-lg text-left transition-colors duration-150 hover:border-foreground/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        {cover && (
+          <span className="relative block h-24 w-full bg-black/20">
+            <Image
+              src={`/api/files/${cover.id}?thumb=1`}
+              alt=""
+              fill
+              sizes="286px"
+              unoptimized
+              className="object-cover"
+            />
+          </span>
+        )}
+
+        <span className="block px-3 pt-2.5 pb-2">
+          {card.labels.length > 0 && (
+            <span className="mb-2 flex flex-wrap gap-1">
+              {card.labels.slice(0, 5).map(({ label }) => (
+                <span
+                  key={label.id}
+                  title={label.name}
+                  className="h-1.5 w-9 rounded-full"
+                  style={{ backgroundColor: label.color }}
+                />
+              ))}
+            </span>
+          )}
+
+          <span className="flex items-start gap-2">
+            <span className="line-clamp-2 flex-1 text-[13px] leading-snug font-medium text-foreground/90">
+              {card.title}
+            </span>
+            {card.completed && (
+              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+            )}
+          </span>
+
+          <span className="mt-2 flex items-center gap-2.5 text-[11px] text-muted-foreground">
+            {card.description && (
+              <FileText className="size-3.5" aria-label="Has description" />
+            )}
+            {card.watchers.length > 0 && (
+              <Eye className="size-3.5" aria-label="Watching" />
+            )}
+            {checklistTotal > 0 && (
+              <span className="flex items-center gap-1">
+                <SquareCheckBig className="size-3.5" />
+                {checklistDone}/{checklistTotal}
+              </span>
+            )}
+            {card.attachments.length > 0 && (
+              <span className="flex items-center gap-1">
+                <Paperclip className="size-3.5" />
+                {card.attachments.length}
+              </span>
+            )}
+            {due && (
+              <span
+                className={cn(
+                  "flex items-center gap-1 rounded px-1 py-0.5",
+                  overdue
+                    ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                    : "bg-muted text-muted-foreground",
+                )}
+              >
+                {overdue ? (
+                  <AlertCircle className="size-3" />
+                ) : (
+                  <CircleDot className="size-3" />
+                )}
+                {formatDueDate(due)}
+              </span>
+            )}
+          </span>
+        </span>
+      </button>
+
+      <span className="absolute top-1 right-1 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+        <button
+          type="button"
+          className="grid size-6 touch-none place-items-center rounded bg-background/90 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          aria-label="Drag card"
+          style={{ touchAction: "none" }}
+          {...attributes}
+          onKeyDown={
+            listeners?.onKeyDown as KeyboardEventHandler<HTMLButtonElement> | undefined
+          }
+        >
+          <GripVertical className="size-3.5" />
+        </button>
+        {card.members.length > 0 && (
+          <span className="flex -space-x-1.5 rounded bg-background/80 p-0.5">
+            {card.members.slice(0, 3).map(({ user }) => (
+              <UserAvatar
+                key={user.id}
+                name={user.name}
+                image={user.image}
+                size="sm"
+                className="size-5 text-[8px] ring-1 ring-background"
+              />
+            ))}
+          </span>
+        )}
+      </span>
+    </div>
+  );
+}
