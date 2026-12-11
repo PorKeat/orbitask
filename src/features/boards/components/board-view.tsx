@@ -339,12 +339,8 @@ export function BoardView({
 
   return (
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background">
-      <div className="relative shrink-0 overflow-hidden">
-        <div className="absolute inset-0" style={background} />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_0%,rgba(255,255,255,0.12),transparent_45%)]" />
-        <div className="absolute inset-0 bg-black/30" />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/15 via-transparent to-black/20" />
-
+      <div className="shrink-0 border-b border-border/70 bg-background">
+        <div className="h-0.5 w-full" style={background} />
         <BoardHeader
           board={board}
           role={role}
@@ -387,7 +383,7 @@ export function BoardView({
 
           <div className="w-[270px] shrink-0">
             {addingList ? (
-              <div className="kanban-list rounded-lg p-2">
+              <div className="kanban-list rounded-xl p-2">
                 <input
                   value={listTitle}
                   onChange={(event) => setListTitle(event.target.value)}
@@ -431,7 +427,7 @@ export function BoardView({
                 type="button"
                 onClick={() => setAddingList(true)}
                 className={cn(
-                  "flex h-10 w-full items-center gap-2 rounded-lg border border-dashed border-border bg-card/60 px-3 text-left text-sm font-medium text-muted-foreground transition-colors hover:border-foreground/25 hover:bg-card hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                  "flex h-10 w-full items-center gap-2 rounded-xl border border-dashed border-border bg-card/60 px-3 text-left text-sm font-medium text-muted-foreground transition-colors hover:border-foreground/25 hover:bg-card hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                 )}
               >
                 <Plus className="size-4" />
@@ -514,11 +510,11 @@ function CardDragPreview({
   return (
     <div
       className={cn(
-        "kanban-card overflow-hidden rounded-lg",
+        "kanban-card overflow-hidden rounded-xl",
         className,
       )}
     >
-      <div className="p-3">
+      <div className="p-3.5">
         <div className="flex items-start gap-2">
           <p className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-medium text-foreground">
             {card.title}
@@ -527,6 +523,12 @@ function CardDragPreview({
             <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
           )}
         </div>
+
+        {card.description && (
+          <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+            {card.description}
+          </p>
+        )}
 
         {card.labels.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1">
@@ -601,12 +603,12 @@ function ListDragPreview({
 }) {
   return (
     <div className="kanban-list flex max-h-[68dvh] w-[286px] flex-col overflow-hidden rounded-lg shadow-2xl shadow-black/45">
-      <div className="flex select-none items-center gap-1.5 px-2.5 pt-2 pb-1">
+      <div className="flex select-none items-center gap-1.5 px-3 pt-2.5 pb-1.5">
         <div className="flex min-w-0 flex-1 items-center gap-2 px-1 py-0.5">
           <span className="truncate text-sm font-semibold text-foreground">
             {list.title}
           </span>
-          <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+          <span className="shrink-0 text-[11px] font-medium tabular-nums text-muted-foreground">
             {cards.length}
           </span>
         </div>

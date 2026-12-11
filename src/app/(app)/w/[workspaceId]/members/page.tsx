@@ -47,7 +47,7 @@ export default async function WorkspaceMembersPage({
         }
       />
 
-      <div className="overflow-hidden rounded-lg border border-border/70 bg-card">
+      <div className="overflow-hidden rounded-xl border border-border/70 bg-card">
         <div className="border-b border-border/70 bg-muted/30 px-4 py-2.5 text-xs font-medium text-muted-foreground">
           People
         </div>
@@ -112,11 +112,11 @@ export default async function WorkspaceMembersPage({
           </div>
 
           {workspace.invites.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+            <div className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
               No active invite links. Create one with “Invite people”.
             </div>
           ) : (
-            <div className="divide-y divide-border/60 overflow-hidden rounded-lg border border-border/70 bg-card">
+            <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/70 bg-card">
               {workspace.invites.map((invite) => (
                 <div
                   key={invite.id}

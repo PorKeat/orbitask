@@ -23,7 +23,7 @@ export function PageHeader({
       )}
     >
       <div className="min-w-0">
-        <h1 className="text-[26px] font-semibold tracking-tight sm:text-[28px]">
+        <h1 className="text-[28px] font-semibold tracking-tight sm:text-[30px]">
           {title}
         </h1>
         {description ? (

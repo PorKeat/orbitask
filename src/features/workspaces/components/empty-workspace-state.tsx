@@ -16,7 +16,11 @@ export function EmptyWorkspaceState() {
         title="Create your first workspace"
         description="Workspaces hold your team's boards and members. You can add boards right after."
         action={
-          <Button onClick={() => setOpen(true)} className="gap-1.5">
+          <Button
+            variant="brand"
+            onClick={() => setOpen(true)}
+            className="gap-1.5"
+          >
             <FolderPlus className="size-4" />
             New workspace
           </Button>

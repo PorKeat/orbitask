@@ -11,13 +11,13 @@ export default function BoardLoading() {
         {Array.from({ length: 3 }).map((_, listIndex) => (
           <div
             key={listIndex}
-            className="w-[286px] shrink-0 space-y-2 rounded-lg border border-border bg-card p-2"
+            className="w-[286px] shrink-0 space-y-2 rounded-xl border border-border bg-card p-2"
           >
             <Skeleton className="h-4 w-28" />
             {Array.from({ length: 2 }).map((_, cardIndex) => (
               <Skeleton
                 key={cardIndex}
-                className="h-20 w-full rounded-lg"
+                className="h-20 w-full rounded-xl"
               />
             ))}
           </div>

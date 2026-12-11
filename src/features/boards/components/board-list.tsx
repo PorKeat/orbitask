@@ -116,12 +116,12 @@ export const SortableList = memo(function SortableList({
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        "kanban-list flex max-h-full w-[286px] shrink-0 flex-col rounded-lg",
+        "kanban-list flex max-h-full w-[286px] shrink-0 flex-col rounded-xl",
         isDragging && "opacity-50",
       )}
     >
       <div
-        className="flex select-none items-center gap-1.5 px-2.5 pt-2 pb-1"
+        className="flex select-none items-center gap-1.5 px-3 pt-2.5 pb-1.5"
         onPointerDown={(event: ReactPointerEvent<HTMLDivElement>) => {
           if (event.pointerType === "touch") return;
           if (
@@ -160,7 +160,7 @@ export const SortableList = memo(function SortableList({
             <span className="truncate text-sm font-semibold text-foreground">
               {list.title}
             </span>
-            <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+            <span className="shrink-0 text-[11px] font-medium tabular-nums text-muted-foreground">
               {cards.length}
             </span>
           </button>
@@ -222,7 +222,7 @@ export const SortableList = memo(function SortableList({
           <div
             ref={setEndRef}
             className={cn(
-              "rounded-lg border border-transparent transition-colors",
+              "rounded-xl border border-transparent transition-colors",
               cards.length === 0 && "grid min-h-16 place-items-center border-dashed border-border",
               isOver && "border-foreground/30 bg-foreground/5",
             )}
@@ -405,7 +405,7 @@ function SortableCard({
       <button
         type="button"
         onClick={onOpen}
-        className="kanban-card block w-full overflow-hidden rounded-lg text-left transition-colors duration-150 hover:border-foreground/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="kanban-card block w-full overflow-hidden rounded-xl text-left transition-colors duration-150 hover:border-foreground/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         {cover && (
           <span className="relative block h-24 w-full bg-black/20">
@@ -420,7 +420,7 @@ function SortableCard({
           </span>
         )}
 
-        <span className="block p-3">
+        <span className="block p-3.5">
           <span className="flex items-start gap-2">
             <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-medium text-foreground">
               {card.title}
@@ -429,6 +429,12 @@ function SortableCard({
               <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
             )}
           </span>
+
+          {card.description && (
+            <span className="mt-1.5 line-clamp-2 block text-xs leading-relaxed text-muted-foreground">
+              {card.description}
+            </span>
+          )}
 
           {card.labels.length > 0 && (
             <span className="mt-2 flex flex-wrap gap-1">

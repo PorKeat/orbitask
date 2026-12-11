@@ -24,6 +24,7 @@ import {
 import { toast } from "sonner";
 
 import { UserAvatar } from "@/components/user-avatar";
+import { BoardCover } from "@/features/boards/components/board-card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -216,13 +217,13 @@ export function BoardHeader({
   }
 
   return (
-    <header className="relative z-20 px-3 pt-3 pb-2 sm:px-4">
+    <header className="px-4 pt-3 pb-3 sm:px-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-white/85">
+          <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
             <Link
               href={`/w/${board.workspace.id}`}
-              className="flex min-w-0 items-center gap-1 rounded px-1 py-0.5 transition-colors hover:bg-white/10 hover:text-white"
+              className="flex min-w-0 items-center gap-1 rounded px-1 py-0.5 transition-colors hover:bg-muted hover:text-foreground"
             >
               <span
                 className="size-1.5 shrink-0 rounded-full"
@@ -230,13 +231,17 @@ export function BoardHeader({
               />
               <span className="truncate">{board.workspace.name}</span>
             </Link>
-            <span className="hidden text-white/50 sm:inline">/</span>
-            <span className="hidden truncate text-white/90 sm:inline">
+            <span className="hidden sm:inline">/</span>
+            <span className="hidden truncate text-foreground/80 sm:inline">
               {board.name}
             </span>
           </div>
 
-          <div className="mt-1 flex min-w-0 items-center gap-1.5">
+          <div className="mt-1 flex min-w-0 items-center gap-2">
+            <BoardCover
+              board={board}
+              className="hidden size-10 shrink-0 rounded-xl sm:block"
+            />
             {renaming ? (
               <div className="flex min-w-0 flex-1 items-center gap-1.5">
                 <input
@@ -258,22 +263,22 @@ export function BoardHeader({
                   maxLength={80}
                   autoFocus
                   aria-label="Board name"
-                  className="h-8 w-full min-w-0 max-w-[360px] rounded-md border border-white/30 bg-black/25 px-2 text-lg font-bold tracking-tight text-white outline-none placeholder:text-white/50 focus:border-white/60"
+                  className="h-9 w-full min-w-0 max-w-[420px] rounded-md border border-input bg-background px-2.5 text-xl font-semibold tracking-tight text-foreground outline-none placeholder:text-muted-foreground focus:border-foreground/40"
                 />
                 {renamePending && (
-                  <Loader2 className="size-4 shrink-0 animate-spin text-white/70" />
+                  <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
                 )}
               </div>
             ) : (
               <>
-                <h1 className="truncate text-lg font-bold tracking-tight text-white sm:text-xl">
+                <h1 className="min-w-0 flex-1 truncate text-xl font-semibold tracking-tight sm:text-2xl">
                   {board.name}
                 </h1>
                 {canManage && (
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    className="shrink-0 text-white/60 hover:bg-white/10 hover:text-white"
+                    className="shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground"
                     onClick={beginRename}
                     aria-label="Rename board"
                   >
@@ -286,7 +291,7 @@ export function BoardHeader({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                className="shrink-0 text-white/70 hover:bg-white/10 hover:text-amber-300"
+                className="shrink-0 text-muted-foreground hover:bg-muted hover:text-amber-500"
                 onClick={toggleStar}
                 aria-label={starred ? "Unstar board" : "Star board"}
                 aria-pressed={starred}
@@ -318,7 +323,7 @@ export function BoardHeader({
                         <UserAvatar
                           name={member.user.name}
                           image={member.user.image}
-                          className="size-7 ring-2 ring-black/25"
+                          className="size-7 ring-2 ring-background"
                         />
                         <span
                           className={cn(
@@ -341,7 +346,7 @@ export function BoardHeader({
                   <PopoverTrigger asChild>
                     <button
                       type="button"
-                      className="grid size-7 place-items-center rounded-full bg-white/15 text-[11px] font-semibold text-white ring-2 ring-black/25 transition-colors hover:bg-white/25"
+                      className="grid size-7 place-items-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground ring-2 ring-background transition-colors hover:bg-muted/80 hover:text-foreground"
                       aria-label={`View ${extraMembers} more members`}
                     >
                       +{extraMembers}
@@ -382,7 +387,7 @@ export function BoardHeader({
               <Button
                 variant="ghost"
                 size="icon"
-                className="text-white/80 hover:bg-white/10 hover:text-white"
+                className="text-muted-foreground hover:bg-muted hover:text-foreground"
                 onClick={() => setSearchOpen(true)}
                 aria-label="Search this board"
               >
@@ -399,7 +404,7 @@ export function BoardHeader({
             <PopoverTrigger asChild>
               <Button
                 variant="ghost"
-                className="relative gap-1.5 text-white/80 hover:bg-white/10 hover:text-white"
+                className="relative gap-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
               >
                 <Filter className="size-4" />
                 <span className="hidden sm:inline">Filter</span>
@@ -537,8 +542,9 @@ export function BoardHeader({
           </Popover>
 
           <Button
+            variant="outline"
             onClick={() => setInviteOpen(true)}
-            className="gap-1.5 bg-white/15 text-white ring-1 ring-white/20 hover:bg-white/25"
+            className="gap-1.5"
             size="lg"
             aria-label="Share workspace"
           >
@@ -551,7 +557,7 @@ export function BoardHeader({
               <Button
                 variant="ghost"
                 size="icon"
-                className="text-white/80 hover:bg-white/10 hover:text-white"
+                className="text-muted-foreground hover:bg-muted hover:text-foreground"
                 aria-label="Board menu"
               >
                 <MoreHorizontal className="size-4.5" />

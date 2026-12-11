@@ -87,7 +87,7 @@ export default async function MyWorkPage() {
                     {group.cards.length}
                   </span>
                 </div>
-                <div className="divide-y divide-border/60 overflow-hidden rounded-lg border border-border bg-card">
+                <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border bg-card">
                   {group.cards.map((card) => (
                     <FocusCardRow key={card.id} card={card} />
                   ))}

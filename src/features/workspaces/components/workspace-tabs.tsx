@@ -33,7 +33,7 @@ export function WorkspaceTabs({ workspaceId }: { workspaceId: string }) {
           >
             {tab.label}
             {active && (
-              <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary" />
+              <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-brand" />
             )}
           </Link>
         );

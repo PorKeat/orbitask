@@ -77,7 +77,7 @@ export function WorkspaceSettingsForm({
 
   return (
     <div className="space-y-7">
-      <section className="rounded-lg border border-border/70 bg-card p-5">
+      <section className="rounded-xl border border-border/70 bg-card p-5">
         <h2 className="text-base font-semibold tracking-tight">Workspace details</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           This name and color appear in the sidebar and on every board.
@@ -130,7 +130,7 @@ export function WorkspaceSettingsForm({
         )}
       </section>
 
-      <section className="rounded-lg border border-destructive/25 bg-destructive/5 p-5">
+      <section className="rounded-xl border border-destructive/25 bg-destructive/5 p-5">
         <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-destructive">
           <AlertTriangle className="size-4" />
           Danger zone

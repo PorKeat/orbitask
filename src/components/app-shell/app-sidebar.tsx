@@ -68,7 +68,10 @@ export function SidebarContent({
                 )}
               >
                 <item.icon
-                  className={cn("size-4", active ? "opacity-100" : "opacity-60")}
+                  className={cn(
+                    "size-4",
+                    active ? "text-brand" : "opacity-60",
+                  )}
                 />
                 <span className="truncate">{item.label}</span>
                 {item.count > 0 && (

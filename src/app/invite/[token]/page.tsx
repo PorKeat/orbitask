@@ -69,7 +69,7 @@ export default async function InvitePage({
             </div>
           </div>
 
-          <div className="mt-6 space-y-2.5 rounded-lg border border-border bg-muted/25 p-4 text-sm">
+          <div className="mt-6 space-y-2.5 rounded-xl border border-border bg-muted/25 p-4 text-sm">
             <div className="flex items-center justify-between gap-3">
               <span className="flex items-center gap-2 text-muted-foreground">
                 <UserRound className="size-4" />

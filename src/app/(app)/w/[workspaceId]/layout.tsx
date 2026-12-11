@@ -30,11 +30,11 @@ export default async function WorkspaceLayout({
         <WorkspaceAvatar
           name={workspace.name}
           color={workspace.color}
-          className="size-11 rounded-lg text-sm"
+          className="size-11 rounded-xl text-sm"
         />
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h1 className="truncate text-[26px] font-semibold tracking-tight sm:text-[28px]">
+            <h1 className="truncate text-[28px] font-semibold tracking-tight sm:text-[30px]">
               {workspace.name}
             </h1>
             <Badge

@@ -23,7 +23,7 @@ export function BoardCover({
   return (
     <div
       className={cn(
-        "relative overflow-hidden rounded-lg ring-1 ring-black/10",
+        "relative overflow-hidden rounded-xl ring-1 ring-black/10",
         className,
       )}
       style={
@@ -62,7 +62,7 @@ export function BoardCard({
   return (
     <Link
       href={`/b/${board.id}`}
-      className="group block rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="group block rounded-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <BoardCover
         board={board}

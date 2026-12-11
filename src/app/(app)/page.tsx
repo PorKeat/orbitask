@@ -35,7 +35,7 @@ export default async function HomePage() {
         description={`Here's what needs you, ${firstName}.`}
       />
 
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-4">
         {metrics.map((metric) => (
           <div key={metric.label} className="bg-card px-4 py-4 sm:px-5">
             <p className="text-[11px] font-medium text-muted-foreground">
@@ -43,7 +43,7 @@ export default async function HomePage() {
             </p>
             <p
               className={cn(
-                "mt-1 text-2xl font-semibold tracking-tight tabular-nums",
+                "mt-1 text-[28px] font-semibold tracking-tight tabular-nums",
                 metric.destructive && "text-destructive",
               )}
             >

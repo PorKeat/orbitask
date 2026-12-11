@@ -27,9 +27,10 @@ export function CreateMenu({ workspaces }: { workspaces: WorkspaceOption[] }) {
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
+            variant="brand"
             size="lg"
             aria-label="Create"
-            className="gap-1.5 bg-primary px-2 text-primary-foreground shadow-none hover:bg-primary/90 sm:px-2.5"
+            className="gap-1.5 px-2 sm:px-2.5"
           >
             <Plus className="size-4" />
             <span className="hidden sm:inline">Create</span>
