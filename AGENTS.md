@@ -40,6 +40,7 @@ TaskFlow is an operate-first app. Follow the app-screen discipline:
 - One primary action per screen. Navigation recedes; active nav is a neutral fill or brightness change.
 - Motion is feedback only (hover, press, menu, drag). No entrance or scroll animations in app screens. Respect `prefers-reduced-motion`.
 - Home answers what needs the user first: Focus, counts, then workspaces. My work is the full assigned-card queue grouped by due date.
+- Card detail stays single-column and content-first: compact property chips, header actions, then description, checklists, and attachments. Never add empty activity/comment panels or a second column of duplicate controls.
 
 ## Security
 

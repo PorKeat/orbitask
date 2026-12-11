@@ -11,11 +11,8 @@ import {
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
-  AlertCircle,
+  CalendarDays,
   CheckCircle2,
-  CircleDot,
-  Eye,
-  FileText,
   GripVertical,
   Loader2,
   MoreHorizontal,
@@ -375,6 +372,12 @@ function SortableCard({
   const due = card.dueAt ? new Date(card.dueAt) : null;
   const overdue = due ? isOverdue(due) && !card.completed : false;
 
+  const hasMeta =
+    Boolean(due) ||
+    checklistTotal > 0 ||
+    card.attachments.length > 0 ||
+    card.members.length > 0;
+
   return (
     <div
       ref={setNodeRef}
@@ -402,22 +405,9 @@ function SortableCard({
           </span>
         )}
 
-        <span className="block px-3 pt-2.5 pb-2">
-          {card.labels.length > 0 && (
-            <span className="mb-2 flex flex-wrap gap-1">
-              {card.labels.slice(0, 5).map(({ label }) => (
-                <span
-                  key={label.id}
-                  title={label.name}
-                  className="h-1.5 w-9 rounded-full"
-                  style={{ backgroundColor: label.color }}
-                />
-              ))}
-            </span>
-          )}
-
+        <span className="block p-3">
           <span className="flex items-start gap-2">
-            <span className="line-clamp-2 flex-1 text-[13px] leading-snug font-medium text-foreground/90">
+            <span className="line-clamp-2 min-w-0 flex-1 text-[13px] leading-snug font-medium text-foreground">
               {card.title}
             </span>
             {card.completed && (
@@ -425,47 +415,75 @@ function SortableCard({
             )}
           </span>
 
-          <span className="mt-2 flex items-center gap-2.5 text-[11px] text-muted-foreground">
-            {card.description && (
-              <FileText className="size-3.5" aria-label="Has description" />
-            )}
-            {card.watchers.length > 0 && (
-              <Eye className="size-3.5" aria-label="Watching" />
-            )}
-            {checklistTotal > 0 && (
-              <span className="flex items-center gap-1">
-                <SquareCheckBig className="size-3.5" />
-                {checklistDone}/{checklistTotal}
-              </span>
-            )}
-            {card.attachments.length > 0 && (
-              <span className="flex items-center gap-1">
-                <Paperclip className="size-3.5" />
-                {card.attachments.length}
-              </span>
-            )}
-            {due && (
-              <span
-                className={cn(
-                  "flex items-center gap-1 rounded px-1 py-0.5",
-                  overdue
-                    ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
-                    : "bg-muted text-muted-foreground",
-                )}
-              >
-                {overdue ? (
-                  <AlertCircle className="size-3" />
-                ) : (
-                  <CircleDot className="size-3" />
-                )}
-                {formatDueDate(due)}
-              </span>
-            )}
-          </span>
+          {card.labels.length > 0 && (
+            <span className="mt-2 flex flex-wrap gap-1">
+              {card.labels.slice(0, 2).map(({ label }) => (
+                <span
+                  key={label.id}
+                  title={label.name}
+                  className="inline-flex max-w-full items-center gap-1 rounded-full bg-muted/50 px-1.5 py-0.5 text-[11px] font-medium text-foreground/75 ring-1 ring-border/50"
+                >
+                  <span
+                    className="size-1.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: label.color }}
+                  />
+                  <span className="truncate">{label.name}</span>
+                </span>
+              ))}
+              {card.labels.length > 2 && (
+                <span className="rounded-full bg-muted/50 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground ring-1 ring-border/50">
+                  +{card.labels.length - 2}
+                </span>
+              )}
+            </span>
+          )}
+
+          {hasMeta && (
+            <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+              {due && (
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5",
+                    overdue
+                      ? "bg-rose-500/12 text-rose-700 dark:text-rose-300"
+                      : "bg-muted/60",
+                  )}
+                >
+                  <CalendarDays className="size-3" />
+                  {formatDueDate(due)}
+                </span>
+              )}
+              {checklistTotal > 0 && (
+                <span className="inline-flex items-center gap-1">
+                  <SquareCheckBig className="size-3.5" />
+                  {checklistDone}/{checklistTotal}
+                </span>
+              )}
+              {card.attachments.length > 0 && (
+                <span className="inline-flex items-center gap-1">
+                  <Paperclip className="size-3.5" />
+                  {card.attachments.length}
+                </span>
+              )}
+              {card.members.length > 0 && (
+                <span className="ml-auto flex -space-x-1.5">
+                  {card.members.slice(0, 3).map(({ user }) => (
+                    <UserAvatar
+                      key={user.id}
+                      name={user.name}
+                      image={user.image}
+                      size="sm"
+                      className="size-5 text-[8px] ring-2 ring-background"
+                    />
+                  ))}
+                </span>
+              )}
+            </span>
+          )}
         </span>
       </button>
 
-      <span className="absolute top-1 right-1 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+      <span className="absolute top-1.5 right-1.5 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
         <button
           type="button"
           className="grid size-6 touch-none place-items-center rounded bg-background/90 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -478,19 +496,6 @@ function SortableCard({
         >
           <GripVertical className="size-3.5" />
         </button>
-        {card.members.length > 0 && (
-          <span className="flex -space-x-1.5 rounded bg-background/80 p-0.5">
-            {card.members.slice(0, 3).map(({ user }) => (
-              <UserAvatar
-                key={user.id}
-                name={user.name}
-                image={user.image}
-                size="sm"
-                className="size-5 text-[8px] ring-1 ring-background"
-              />
-            ))}
-          </span>
-        )}
       </span>
     </div>
   );

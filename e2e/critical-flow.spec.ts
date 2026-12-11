@@ -57,7 +57,7 @@ test("team workflow: workspace → board → card → upload → filters", async
   await description.press("Tab");
   await expect(dialog.getByText("Saved", { exact: true })).toBeVisible();
 
-  await dialog.getByRole("button", { name: /^Members/ }).click();
+  await dialog.getByRole("button", { name: "Edit assignees" }).click();
   const assignMe = page.getByRole("button", { name: "Assign to me" });
   if (await assignMe.count()) {
     await assignMe.click();
@@ -75,7 +75,7 @@ test("team workflow: workspace → board → card → upload → filters", async
   });
 
   // Mark complete, then verify the filter controls hide/show it.
-  await dialog.getByRole("switch", { name: "Mark card complete" }).click();
+  await dialog.getByRole("button", { name: "Mark card complete" }).click();
   await page.waitForTimeout(900);
   await page.keyboard.press("Escape");
   const editedCard = page.getByRole("button", {
@@ -106,7 +106,7 @@ test("team workflow: workspace → board → card → upload → filters", async
 
   // Reopen the card and verify it appears in the My work queue.
   await persistedDialog
-    .getByRole("switch", { name: "Mark card complete" })
+    .getByRole("button", { name: "Mark card incomplete" })
     .click();
   await page.waitForTimeout(700);
   await page.keyboard.press("Escape");

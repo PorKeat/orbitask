@@ -11,16 +11,16 @@ import { useRouter } from "next/navigation";
 import { useDropzone } from "react-dropzone";
 import Lightbox from "yet-another-react-lightbox";
 import {
-  AlarmClock,
   CalendarDays,
   Check,
+  CheckCircle2,
   CheckSquare,
+  ChevronDown,
   Copy,
   Download,
   Eye,
   EyeOff,
   FileText,
-  Image as ImageIcon,
   ImagePlus,
   Loader2,
   MoreHorizontal,
@@ -51,6 +51,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -58,17 +59,16 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Progress } from "@/components/ui/progress";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
   ManageLabelsDialog,
@@ -284,6 +284,17 @@ export function CardDialog({
     });
   }
 
+  function toggleCompleted(completed: boolean) {
+    startTransition(async () => {
+      const result = await updateCard({
+        cardId: card.id,
+        completed,
+      });
+      if (!result.ok) toast.error(result.error);
+      else router.refresh();
+    });
+  }
+
   function addChecklist() {
     if (!checklistTitle.trim()) return;
     startTransition(async () => {
@@ -384,6 +395,8 @@ export function CardDialog({
       total + checklist.items.filter((item) => item.done).length,
     0,
   );
+  const propertyChip =
+    "inline-flex h-7 items-center gap-1.5 rounded-md border border-border/80 bg-background px-2 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
   function handleOpenChange(next: boolean) {
     if (next) {
@@ -421,429 +434,183 @@ export function CardDialog({
     <>
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent
-          className="max-h-[92dvh] w-[calc(100vw-1rem)] gap-0 overflow-y-auto p-0 sm:max-w-4xl"
+          showCloseButton={false}
+          className="max-h-[92dvh] w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0 sm:max-w-3xl"
           onPaste={handlePaste}
         >
           <DialogTitle className="sr-only">{card.title}</DialogTitle>
 
-          {cover && (
-            <button
-              type="button"
-              onClick={() => {
-                const index = imageAttachments.findIndex((item) => item.id === cover.id);
-                if (index >= 0) setLightboxIndex(index);
-              }}
-              className="relative block h-36 w-full bg-black/30 sm:h-44"
-            >
-              <Image
-                src={`/api/files/${cover.id}`}
-                alt=""
-                fill
-                sizes="(max-width: 896px) 100vw, 896px"
-                unoptimized
-                className="object-cover"
-              />
-              <span className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
-            </button>
-          )}
-
-          <div className="grid gap-0 md:grid-cols-[minmax(0,1fr)_280px]">
-            <div className="min-w-0 space-y-5 p-4 sm:p-5">
-              <div>
-                <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                  <CheckSquare className="size-3.5" />
-                  in list <span className="font-medium">{listName}</span>
-                </p>
-                <div className="mt-1 flex items-start gap-2">
-                  <Textarea
-                    value={title}
-                    onChange={(event) => setTitle(event.target.value)}
-                    onBlur={saveTitle}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" && !event.shiftKey) {
-                        event.preventDefault();
-                        event.currentTarget.blur();
-                      }
-                    }}
-                    rows={1}
-                    maxLength={250}
-                    className="field-sizing-content min-h-9 max-h-32 resize-none border-0 bg-transparent px-1 py-0.5 text-xl font-semibold tracking-tight shadow-none focus-visible:ring-0 sm:text-2xl dark:bg-transparent"
-                  />
-                  {savedFlash === "title" && (
-                    <Check className="mt-2 size-4 text-emerald-700 dark:text-emerald-400" />
-                  )}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                {card.labels.map(({ label }) => (
-                  <span
-                    key={label.id}
-                    className="rounded-full px-2.5 py-1 text-[11px] font-medium"
-                    style={{ backgroundColor: label.color, color: readableOn(label.color) }}
-                  >
-                    {label.name}
-                  </span>
-                ))}
-                {dueDate && (
-                  <span
-                    className={cn(
-                      "flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium",
-                      isOverdue(dueDate) && !card.completed
-                        ? "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300"
-                        : "border-border bg-muted/50 text-muted-foreground",
-                    )}
-                  >
-                    <AlarmClock className="size-3" />
-                    {formatDueDate(dueDate)}
-                  </span>
-                )}
-                {card.completed && (
-                  <span className="flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                    <Check className="size-3" />
-                    Completed
-                  </span>
-                )}
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <Label className="flex items-center gap-2 text-[13px] font-semibold">
-                    <FileText className="size-4 text-muted-foreground" />
-                    Description
-                  </Label>
-                  {savedFlash === "description" && (
-                    <span className="flex items-center gap-1 text-[11px] text-emerald-700 dark:text-emerald-400">
-                      <Check className="size-3" /> Saved
-                    </span>
-                  )}
-                </div>
-                <Textarea
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
-                  onBlur={saveDescription}
-                  placeholder="Add a more detailed description…"
-                  rows={4}
-                  className="min-h-24 resize-y bg-muted/30"
+          <div className="flex max-h-[92dvh] flex-col">
+            {cover && (
+              <button
+                type="button"
+                onClick={() => {
+                  const index = imageAttachments.findIndex((item) => item.id === cover.id);
+                  if (index >= 0) setLightboxIndex(index);
+                }}
+                className="relative block h-36 w-full shrink-0 bg-black/30 sm:h-44"
+              >
+                <Image
+                  src={`/api/files/${cover.id}`}
+                  alt=""
+                  fill
+                  sizes="(max-width: 768px) 100vw, 768px"
+                  unoptimized
+                  className="object-cover"
                 />
-              </div>
+                <span className="absolute inset-0 bg-gradient-to-t from-black/45 to-transparent" />
+              </button>
+            )}
 
-              <section className="space-y-3">
-                <h3 className="flex items-center gap-2 text-[13px] font-semibold">
-                  <CheckSquare className="size-4 text-muted-foreground" />
-                  Checklists
-                </h3>
+            <header className="shrink-0 border-b border-border/70 px-4 pt-3 pb-3.5 sm:px-6">
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/50" />
+                  In list{" "}
+                  <span className="truncate font-medium text-foreground/80">
+                    {listName}
+                  </span>
+                </p>
 
-                {checklistTotal > 0 && (
-                  <Progress
-                    value={Math.round((checklistDone / Math.max(checklistTotal, 1)) * 100)}
-                    className="h-1.5"
-                  />
-                )}
-
-                <div className="space-y-3">
-                  {card.checklists.map((checklist) => {
-                    const done = checklist.items.filter((item) => item.done).length;
-                    return (
-                      <div
-                        key={checklist.id}
-                        className="rounded-lg border border-border/70 bg-muted/20 p-3"
-                      >
-                        <div className="flex items-center gap-2">
-                          <Progress
-                            value={
-                              checklist.items.length === 0
-                                ? 0
-                                : (done / checklist.items.length) * 100
-                            }
-                            className="h-1 flex-1"
-                          />
-                          <span className="w-8 text-right text-[11px] text-muted-foreground">
-                            {done}/{checklist.items.length}
-                          </span>
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label="Delete checklist"
-                            onClick={() => removeChecklist(checklist.id)}
-                            disabled={pending}
-                          >
-                            <Trash2 className="size-3.5 text-muted-foreground" />
-                          </Button>
-                        </div>
-                        <p className="mt-2 text-sm font-medium">{checklist.title}</p>
-                        <div className="mt-1.5 space-y-1">
-                          {checklist.items.map((item) => (
-                            <div
-                              key={item.id}
-                              className="group flex items-center gap-2 rounded-md px-1 py-1 hover:bg-muted/50"
-                            >
-                              <Checkbox
-                                checked={item.done}
-                                onCheckedChange={(checked) =>
-                                  toggleItem(item.id, checked === true)
-                                }
-                                aria-label={item.content}
-                              />
-                              <span
-                                className={cn(
-                                  "flex-1 text-sm",
-                                  item.done && "text-muted-foreground line-through",
-                                )}
-                              >
-                                {item.content}
-                              </span>
-                              <Button
-                                variant="ghost"
-                                size="icon-xs"
-                                className="opacity-0 group-hover:opacity-100"
-                                aria-label="Delete item"
-                                onClick={() => removeItem(item.id)}
-                                disabled={pending}
-                              >
-                                <X className="size-3.5" />
-                              </Button>
-                            </div>
-                          ))}
-                        </div>
-                        <div className="mt-2 flex gap-1.5">
-                          <Input
-                            value={itemDrafts[checklist.id] ?? ""}
-                            onChange={(event) =>
-                              setItemDrafts((current) => ({
-                                ...current,
-                                [checklist.id]: event.target.value,
-                              }))
-                            }
-                            onKeyDown={(event) => {
-                              if (event.key === "Enter") addItem(checklist.id);
-                            }}
-                            placeholder="Add an item…"
-                            className="h-8 bg-background/60 text-xs"
-                          />
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => addItem(checklist.id)}
-                            disabled={pending}
-                          >
-                            Add
-                          </Button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {addingChecklist ? (
-                  <div className="flex gap-1.5">
-                    <Input
-                      value={checklistTitle}
-                      onChange={(event) => setChecklistTitle(event.target.value)}
-                      placeholder="Checklist title"
-                      maxLength={120}
-                      autoFocus
-                      className="h-8 text-xs"
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") addChecklist();
-                        if (event.key === "Escape") setAddingChecklist(false);
-                      }}
-                    />
-                    <Button size="sm" onClick={addChecklist} disabled={pending}>
-                      Add
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setAddingChecklist(false)}
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                ) : (
+                <div className="flex shrink-0 items-center gap-1">
                   <Button
-                    variant="outline"
+                    variant={card.completed ? "secondary" : "outline"}
                     size="sm"
                     className="gap-1.5"
-                    onClick={() => setAddingChecklist(true)}
+                    aria-label={
+                      card.completed
+                        ? "Mark card incomplete"
+                        : "Mark card complete"
+                    }
+                    aria-pressed={card.completed}
+                    onClick={() => toggleCompleted(!card.completed)}
+                    disabled={pending}
                   >
-                    <Plus className="size-3.5" />
-                    Add checklist
+                    <CheckCircle2
+                      className={cn(
+                        "size-4",
+                        card.completed &&
+                          "text-emerald-700 dark:text-emerald-400",
+                      )}
+                    />
+                    <span className="hidden sm:inline">
+                      {card.completed ? "Done" : "Mark done"}
+                    </span>
                   </Button>
-                )}
-              </section>
 
-              <section className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="flex items-center gap-2 text-[13px] font-semibold">
-                    <Paperclip className="size-4 text-muted-foreground" />
-                    Attachments
-                  </h3>
-                  {attachments.length > 0 && (
-                    <span className="text-[11px] text-muted-foreground">
-                      {attachments.length}
-                    </span>
-                  )}
-                </div>
-
-                {attachments.length > 0 && (
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {attachments.map((attachment) => {
-                      const isImage = attachment.mimeType.startsWith("image/");
-                      const imageIndex = imageAttachments.findIndex(
-                        (item) => item.id === attachment.id,
-                      );
-                      return (
-                        <div
-                          key={attachment.id}
-                          className="group relative overflow-hidden rounded-lg border border-border/70 bg-muted/20"
-                        >
-                          <button
-                            type="button"
-                            className="block w-full text-left"
-                            onClick={() => {
-                              if (isImage) setLightboxIndex(imageIndex);
-                              else window.open(`/api/files/${attachment.id}`, "_blank");
-                            }}
-                          >
-                            {isImage ? (
-                              <span className="relative block h-24 w-full bg-black/20">
-                                <Image
-                                  src={`/api/files/${attachment.id}?thumb=1`}
-                                  alt={attachment.fileName}
-                                  fill
-                                  sizes="200px"
-                                  unoptimized
-                                  className="object-cover"
-                                />
-                                {attachment.isCover && (
-                                  <span className="absolute top-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-medium text-white">
-                                    Cover
-                                  </span>
-                                )}
-                              </span>
-                            ) : (
-                              <span className="flex h-24 items-center justify-center bg-muted/40">
-                                <FileText className="size-8 text-muted-foreground" />
-                              </span>
-                            )}
-                          </button>
-                          <div className="flex items-center gap-1 px-2 py-1.5">
-                            <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
-                              {attachment.fileName}
-                            </span>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon-xs"
-                                  aria-label="Attachment options"
-                                >
-                                  <MoreHorizontal className="size-3.5" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className="w-48">
-                                {isImage && (
-                                  <DropdownMenuItem
-                                    onSelect={() =>
-                                      makeCover(
-                                        attachment.isCover ? null : attachment.id,
-                                      )
-                                    }
-                                  >
-                                    <ImagePlus className="size-4" />
-                                    {attachment.isCover
-                                      ? "Remove cover"
-                                      : "Set as cover"}
-                                  </DropdownMenuItem>
-                                )}
-                                <DropdownMenuItem asChild>
-                                  <a
-                                    href={`/api/files/${attachment.id}`}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                  >
-                                    <Download className="size-4" />
-                                    Download
-                                  </a>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  variant="destructive"
-                                  onSelect={() => removeAttachment(attachment.id)}
-                                >
-                                  <Trash2 className="size-4" />
-                                  Delete
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                <div
-                  {...dropzone.getRootProps()}
-                  className={cn(
-                    "flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border px-4 py-4 text-center transition-colors",
-                    dropzone.isDragActive && "border-primary bg-primary/10",
-                    uploading && "opacity-70",
-                  )}
-                >
-                  <input {...dropzone.getInputProps()} />
-                  {uploading ? (
-                    <Loader2 className="size-5 animate-spin text-primary" />
-                  ) : (
-                    <span className="grid size-9 place-items-center rounded-full bg-muted">
-                      <Upload className="size-4 text-muted-foreground" />
-                    </span>
-                  )}
-                  <p className="text-xs font-medium">
-                    {uploading
-                      ? "Uploading…"
-                      : "Drop files here, paste, or choose a file"}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground">
-                    Images or PDF · max 15 MB
-                  </p>
                   <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="mt-1 gap-1.5"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      dropzone.open();
-                    }}
-                    disabled={uploading}
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={watching ? "Stop watching card" : "Watch card"}
+                    aria-pressed={watching}
+                    onClick={toggleWatching}
                   >
-                    <ImageIcon className="size-3.5" />
-                    Attach files
+                    {watching ? (
+                      <Eye className="size-4" />
+                    ) : (
+                      <EyeOff className="size-4" />
+                    )}
                   </Button>
+
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Card actions"
+                      >
+                        <MoreHorizontal className="size-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-48">
+                      <DropdownMenuItem
+                        disabled={pending}
+                        onSelect={() => {
+                          startTransition(async () => {
+                            const result = await duplicateCard(card.id);
+                            if (!result.ok) toast.error(result.error);
+                            else {
+                              toast.success("Card duplicated.");
+                              router.refresh();
+                            }
+                          });
+                        }}
+                      >
+                        <Copy className="size-4" />
+                        Duplicate
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onSelect={() => setDeleteOpen(true)}
+                      >
+                        <Trash2 className="size-4" />
+                        Delete card
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+
+                  <DialogClose asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Close card"
+                    >
+                      <X className="size-4" />
+                    </Button>
+                  </DialogClose>
                 </div>
-              </section>
-            </div>
+              </div>
 
-            <aside className="space-y-5 border-t border-border/70 bg-muted/15 p-4 md:border-t-0 md:border-l sm:p-5">
-              <div className="space-y-1.5">
-                <p className="text-xs font-medium text-muted-foreground">
-                  Add to card
-                </p>
+              <Textarea
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                onBlur={saveTitle}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    event.currentTarget.blur();
+                  }
+                }}
+                rows={1}
+                maxLength={250}
+                placeholder="Card title"
+                className="field-sizing-content mt-0.5 min-h-8 max-h-32 resize-none rounded-md border-0 bg-transparent px-1 py-0.5 text-xl font-semibold tracking-tight shadow-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:ring-0 dark:bg-transparent"
+              />
 
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 <Popover open={labelsOpen} onOpenChange={setLabelsOpen}>
                   <PopoverTrigger asChild>
-                    <SidebarAction
-                      icon={Tag}
-                      label="Labels"
-                      value={
-                        card.labels.length
-                          ? card.labels.map((entry) => entry.label.name).join(", ")
-                          : undefined
-                      }
-                    />
+                    <button
+                      type="button"
+                      className={propertyChip}
+                      aria-label="Edit labels"
+                    >
+                      <Tag className="size-3.5 shrink-0 text-muted-foreground" />
+                      {card.labels.length === 0 ? (
+                        <span className="text-muted-foreground">Labels</span>
+                      ) : (
+                        <span className="flex items-center gap-1">
+                          <span className="flex -space-x-0.5">
+                            {card.labels.slice(0, 3).map(({ label }) => (
+                              <span
+                                key={label.id}
+                                className="size-2 rounded-full ring-1 ring-background"
+                                style={{ backgroundColor: label.color }}
+                              />
+                            ))}
+                          </span>
+                          <span>
+                            {card.labels.length === 1
+                              ? card.labels[0].label.name
+                              : `${card.labels.length} labels`}
+                          </span>
+                        </span>
+                      )}
+                      <ChevronDown className="size-3 text-muted-foreground/70" />
+                    </button>
                   </PopoverTrigger>
-                  <PopoverContent align="end" className="w-64">
+                  <PopoverContent align="start" className="w-64">
                     <p className="mb-2 text-xs font-medium text-muted-foreground">
                       Labels
                     </p>
@@ -863,7 +630,7 @@ export function CardDialog({
                             )}
                           >
                             <span
-                              className="size-3 rounded-sm"
+                              className="size-2.5 shrink-0 rounded-full"
                               style={{ backgroundColor: label.color }}
                             />
                             <span className="flex-1 truncate text-left">
@@ -896,20 +663,36 @@ export function CardDialog({
 
                 <Popover open={membersOpen} onOpenChange={setMembersOpen}>
                   <PopoverTrigger asChild>
-                    <SidebarAction
-                      icon={Users}
-                      label="Members"
-                      value={
-                        card.members.length
-                          ? card.members
-                              .map((entry) => entry.user.name)
-                              .filter(Boolean)
-                              .join(", ")
-                          : undefined
-                      }
-                    />
+                    <button
+                      type="button"
+                      className={propertyChip}
+                      aria-label="Edit assignees"
+                    >
+                      <Users className="size-3.5 shrink-0 text-muted-foreground" />
+                      {card.members.length === 0 ? (
+                        <span className="text-muted-foreground">Assign</span>
+                      ) : (
+                        <span className="flex -space-x-1">
+                          {card.members.slice(0, 3).map(({ user }) => (
+                            <UserAvatar
+                              key={user.id}
+                              name={user.name}
+                              image={user.image}
+                              size="sm"
+                              className="size-5 text-[8px] ring-2 ring-background"
+                            />
+                          ))}
+                          {card.members.length > 3 && (
+                            <span className="grid size-5 place-items-center rounded-full bg-muted text-[10px] font-medium text-muted-foreground ring-2 ring-background">
+                              +{card.members.length - 3}
+                            </span>
+                          )}
+                        </span>
+                      )}
+                      <ChevronDown className="size-3 text-muted-foreground/70" />
+                    </button>
                   </PopoverTrigger>
-                  <PopoverContent align="end" className="w-64">
+                  <PopoverContent align="start" className="w-64">
                     <p className="mb-2 text-xs font-medium text-muted-foreground">
                       Assign members
                     </p>
@@ -959,16 +742,36 @@ export function CardDialog({
 
                 <Popover open={dueOpen} onOpenChange={setDueOpen}>
                   <PopoverTrigger asChild>
-                    <SidebarAction
-                      icon={CalendarDays}
-                      label="Due date"
-                      value={dueDate ? formatDueDate(dueDate) : undefined}
-                      danger={
-                        dueDate ? isOverdue(dueDate) && !card.completed : false
-                      }
-                    />
+                    <button
+                      type="button"
+                      className={cn(
+                        propertyChip,
+                        dueDate &&
+                          isOverdue(dueDate) &&
+                          !card.completed &&
+                          "border-rose-500/30 bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 dark:text-rose-300",
+                      )}
+                      aria-label="Edit due date"
+                    >
+                      <CalendarDays
+                        className={cn(
+                          "size-3.5 shrink-0",
+                          dueDate &&
+                            isOverdue(dueDate) &&
+                            !card.completed
+                            ? "text-rose-600 dark:text-rose-300"
+                            : "text-muted-foreground",
+                        )}
+                      />
+                      {dueDate ? (
+                        formatDueDate(dueDate)
+                      ) : (
+                        <span className="text-muted-foreground">Due date</span>
+                      )}
+                      <ChevronDown className="size-3 text-muted-foreground/70" />
+                    </button>
                   </PopoverTrigger>
-                  <PopoverContent align="end" className="w-auto p-0">
+                  <PopoverContent align="start" className="w-auto p-0">
                     <Calendar
                       mode="single"
                       selected={dueDate}
@@ -993,119 +796,372 @@ export function CardDialog({
                   </PopoverContent>
                 </Popover>
 
-                <div className="flex items-center justify-between rounded-lg px-2 py-2 hover:bg-muted/60">
-                  <span className="flex items-center gap-2 text-sm">
-                    <CheckSquare className="size-4 text-muted-foreground" />
-                    Completed
+                {checklistTotal > 0 && (
+                  <span
+                    className="inline-flex h-7 items-center gap-1.5 px-1 text-[11px] text-muted-foreground"
+                    aria-label={`${checklistDone} of ${checklistTotal} checklist items complete`}
+                  >
+                    <CheckSquare className="size-3.5" />
+                    {checklistDone}/{checklistTotal}
                   </span>
-                  <Switch
-                    checked={card.completed}
-                    onCheckedChange={(checked) => {
-                      startTransition(async () => {
-                        const result = await updateCard({
-                          cardId: card.id,
-                          completed: checked,
-                        });
-                        if (!result.ok) toast.error(result.error);
-                        else router.refresh();
-                      });
-                    }}
-                    aria-label="Mark card complete"
-                  />
-                </div>
+                )}
 
-                <button
-                  type="button"
-                  onClick={toggleWatching}
-                  className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-sm transition-colors hover:bg-muted/60"
-                >
-                  <span className="flex items-center gap-2">
-                    {watching ? (
-                      <Eye className="size-4 text-muted-foreground" />
-                    ) : (
-                      <EyeOff className="size-4 text-muted-foreground" />
-                    )}
-                    {watching ? "Watching" : "Watch"}
+                {savedFlash === "title" && (
+                  <span className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                    Saved
                   </span>
-                  {watching && <Check className="size-3.5 text-emerald-700 dark:text-emerald-400" />}
-                </button>
+                )}
               </div>
+            </header>
 
-              <div className="space-y-1.5">
-                <p className="text-xs font-medium text-muted-foreground">
-                  Actions
-                </p>
-                <Button
-                  variant="ghost"
-                  className="w-full justify-start gap-2"
-                  onClick={() => {
-                    startTransition(async () => {
-                      const result = await duplicateCard(card.id);
-                      if (!result.ok) toast.error(result.error);
-                      else {
-                        toast.success("Card duplicated.");
-                        router.refresh();
-                      }
-                    });
-                  }}
-                  disabled={pending}
-                >
-                  <Copy className="size-4" />
-                  Duplicate
-                </Button>
-                <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-                  <AlertDialogTrigger asChild>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className="space-y-7 px-4 py-5 sm:px-6">
+                <section>
+                  <div className="mb-2 flex items-center justify-between">
+                    <h3 className="flex items-center gap-1.5 text-[13px] font-semibold">
+                      <FileText className="size-4 text-muted-foreground" />
+                      Description
+                    </h3>
+                    {savedFlash === "description" && (
+                      <span className="flex items-center gap-1 text-[11px] text-emerald-700 dark:text-emerald-400">
+                        <Check className="size-3" />
+                        Saved
+                      </span>
+                    )}
+                  </div>
+                  <Textarea
+                    value={description}
+                    onChange={(event) => setDescription(event.target.value)}
+                    onBlur={saveDescription}
+                    placeholder="Add a more detailed description…"
+                    rows={4}
+                    className="min-h-24 resize-y border-border/70 bg-muted/20 text-sm leading-relaxed"
+                  />
+                </section>
+
+                <section>
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="flex items-center gap-1.5 text-[13px] font-semibold">
+                      <CheckSquare className="size-4 text-muted-foreground" />
+                      Checklists
+                      {checklistTotal > 0 && (
+                        <span className="text-[11px] font-normal text-muted-foreground">
+                          {checklistDone}/{checklistTotal}
+                        </span>
+                      )}
+                    </h3>
+                    {!addingChecklist && (
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        className="gap-1"
+                        onClick={() => setAddingChecklist(true)}
+                      >
+                        <Plus className="size-3.5" />
+                        Add checklist
+                      </Button>
+                    )}
+                  </div>
+
+                  {checklistTotal > 0 && (
+                    <Progress
+                      value={Math.round(
+                        (checklistDone / Math.max(checklistTotal, 1)) * 100,
+                      )}
+                      className="mt-2 h-1.5"
+                    />
+                  )}
+
+                  {addingChecklist && (
+                    <div className="mt-2 flex gap-1.5">
+                      <Input
+                        value={checklistTitle}
+                        onChange={(event) => setChecklistTitle(event.target.value)}
+                        placeholder="Checklist title"
+                        maxLength={120}
+                        autoFocus
+                        className="h-8 text-xs"
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") addChecklist();
+                          if (event.key === "Escape") setAddingChecklist(false);
+                        }}
+                      />
+                      <Button
+                        size="sm"
+                        onClick={addChecklist}
+                        disabled={pending}
+                        aria-label="Add checklist"
+                      >
+                        Add
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setAddingChecklist(false)}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  )}
+
+                  <div className="mt-3 space-y-3">
+                    {card.checklists.map((checklist) => {
+                      const done = checklist.items.filter((item) => item.done).length;
+                      return (
+                        <div
+                          key={checklist.id}
+                          className="rounded-lg border border-border/60 bg-muted/15 p-3"
+                        >
+                          <div className="flex items-start gap-2">
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-medium">{checklist.title}</p>
+                              <p className="text-[11px] text-muted-foreground">
+                                {done} of {checklist.items.length} complete
+                              </p>
+                            </div>
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              aria-label="Delete checklist"
+                              onClick={() => removeChecklist(checklist.id)}
+                              disabled={pending}
+                            >
+                              <Trash2 className="size-3.5 text-muted-foreground" />
+                            </Button>
+                          </div>
+
+                          <Progress
+                            value={
+                              checklist.items.length === 0
+                                ? 0
+                                : (done / checklist.items.length) * 100
+                            }
+                            className="mt-2 h-1"
+                          />
+
+                          <div className="mt-1.5 space-y-1">
+                            {checklist.items.map((item) => (
+                              <div
+                                key={item.id}
+                                className="group flex items-center gap-2 rounded-md px-1 py-1 hover:bg-muted/50"
+                              >
+                                <Checkbox
+                                  checked={item.done}
+                                  onCheckedChange={(checked) =>
+                                    toggleItem(item.id, checked === true)
+                                  }
+                                  aria-label={item.content}
+                                />
+                                <span
+                                  className={cn(
+                                    "flex-1 text-sm",
+                                    item.done &&
+                                      "text-muted-foreground line-through",
+                                  )}
+                                >
+                                  {item.content}
+                                </span>
+                                <Button
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  className="opacity-0 group-hover:opacity-100"
+                                  aria-label="Delete item"
+                                  onClick={() => removeItem(item.id)}
+                                  disabled={pending}
+                                >
+                                  <X className="size-3.5" />
+                                </Button>
+                              </div>
+                            ))}
+                          </div>
+
+                          <div className="mt-2 flex gap-1.5">
+                            <Input
+                              value={itemDrafts[checklist.id] ?? ""}
+                              onChange={(event) =>
+                                setItemDrafts((current) => ({
+                                  ...current,
+                                  [checklist.id]: event.target.value,
+                                }))
+                              }
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter") addItem(checklist.id);
+                              }}
+                              placeholder="Add an item…"
+                              className="h-8 bg-background/70 text-xs"
+                            />
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => addItem(checklist.id)}
+                              disabled={pending}
+                              aria-label="Add item"
+                            >
+                              Add
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <section>
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="flex items-center gap-1.5 text-[13px] font-semibold">
+                      <Paperclip className="size-4 text-muted-foreground" />
+                      Attachments
+                      {attachments.length > 0 && (
+                        <span className="text-[11px] font-normal text-muted-foreground">
+                          {attachments.length}
+                        </span>
+                      )}
+                    </h3>
                     <Button
                       variant="ghost"
-                      className="w-full justify-start gap-2 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      size="xs"
+                      className="gap-1"
+                      onClick={() => dropzone.open()}
+                      disabled={uploading}
+                      aria-label="Add attachment"
                     >
-                      <Trash2 className="size-4" />
-                      Delete card
+                      <Plus className="size-3.5" />
+                      Add
                     </Button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>Delete this card?</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        This deletes the card, its checklists, and attachments.
-                        This cannot be undone.
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>Cancel</AlertDialogCancel>
-                      <AlertDialogAction onClick={removeCard} disabled={pending}>
-                        {pending && <Loader2 className="size-4 animate-spin" />}
-                        Delete card
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
-              </div>
-
-              {card.members.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-xs font-medium text-muted-foreground">
-                    Assigned
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {card.members.map(({ user }) => (
-                      <span
-                        key={user.id}
-                        className="flex items-center gap-1.5 rounded-full border border-border bg-background/60 py-0.5 pr-2 pl-0.5 text-[11px]"
-                      >
-                        <UserAvatar
-                          name={user.name}
-                          image={user.image}
-                          size="sm"
-                          className="size-5"
-                        />
-                        {user.name?.split(" ")[0]}
-                      </span>
-                    ))}
                   </div>
-                </div>
-              )}
-            </aside>
+
+                  {attachments.length > 0 && (
+                    <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      {attachments.map((attachment) => {
+                        const isImage = attachment.mimeType.startsWith("image/");
+                        const imageIndex = imageAttachments.findIndex(
+                          (item) => item.id === attachment.id,
+                        );
+                        return (
+                          <div
+                            key={attachment.id}
+                            className="group relative overflow-hidden rounded-lg border border-border/70 bg-muted/20"
+                          >
+                            <button
+                              type="button"
+                              className="block w-full text-left"
+                              onClick={() => {
+                                if (isImage) setLightboxIndex(imageIndex);
+                                else window.open(`/api/files/${attachment.id}`, "_blank");
+                              }}
+                            >
+                              {isImage ? (
+                                <span className="relative block h-24 w-full bg-black/20">
+                                  <Image
+                                    src={`/api/files/${attachment.id}?thumb=1`}
+                                    alt={attachment.fileName}
+                                    fill
+                                    sizes="200px"
+                                    unoptimized
+                                    className="object-cover"
+                                  />
+                                  {attachment.isCover && (
+                                    <span className="absolute top-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-medium text-white">
+                                      Cover
+                                    </span>
+                                  )}
+                                </span>
+                              ) : (
+                                <span className="flex h-24 items-center justify-center bg-muted/40">
+                                  <FileText className="size-8 text-muted-foreground" />
+                                </span>
+                              )}
+                            </button>
+                            <div className="flex items-center gap-1 px-2 py-1.5">
+                              <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+                                {attachment.fileName}
+                              </span>
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-xs"
+                                    aria-label="Attachment options"
+                                  >
+                                    <MoreHorizontal className="size-3.5" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-48">
+                                  {isImage && (
+                                    <DropdownMenuItem
+                                      onSelect={() =>
+                                        makeCover(
+                                          attachment.isCover
+                                            ? null
+                                            : attachment.id,
+                                        )
+                                      }
+                                    >
+                                      <ImagePlus className="size-4" />
+                                      {attachment.isCover
+                                        ? "Remove cover"
+                                        : "Set as cover"}
+                                    </DropdownMenuItem>
+                                  )}
+                                  <DropdownMenuItem asChild>
+                                    <a
+                                      href={`/api/files/${attachment.id}`}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                    >
+                                      <Download className="size-4" />
+                                      Download
+                                    </a>
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    variant="destructive"
+                                    onSelect={() => removeAttachment(attachment.id)}
+                                  >
+                                    <Trash2 className="size-4" />
+                                    Delete
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div
+                    {...dropzone.getRootProps()}
+                    className={cn(
+                      "mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-border/80 bg-muted/10 px-3 py-2.5 text-xs text-muted-foreground transition-colors",
+                      dropzone.isDragActive && "border-primary bg-primary/10",
+                      uploading && "opacity-70",
+                    )}
+                  >
+                    <input {...dropzone.getInputProps()} />
+                    <span className="flex items-center gap-1.5">
+                      <Upload className="size-3.5" />
+                      {uploading ? "Uploading…" : "Drop files or paste"}
+                    </span>
+                    <span className="hidden text-[11px] sm:inline">
+                      Images or PDF · 15 MB
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      className="ml-auto"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        dropzone.open();
+                      }}
+                      disabled={uploading}
+                    >
+                      Choose files
+                    </Button>
+                  </div>
+                </section>
+              </div>
+            </div>
           </div>
         </DialogContent>
       </Dialog>
@@ -1117,6 +1173,25 @@ export function CardDialog({
         onOpenChange={setManageLabelsOpen}
       />
 
+      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this card?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This deletes the card, its checklists, and attachments. This
+              cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={removeCard} disabled={pending}>
+              {pending && <Loader2 className="size-4 animate-spin" />}
+              Delete card
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <Lightbox
         open={lightboxIndex >= 0}
         index={Math.max(lightboxIndex, 0)}
@@ -1127,48 +1202,5 @@ export function CardDialog({
         }))}
       />
     </>
-  );
-}
-
-function SidebarAction({
-  icon: Icon,
-  label,
-  value,
-  danger = false,
-  className,
-  ref,
-  ...props
-}: React.ComponentProps<"button"> & {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  value?: string;
-  danger?: boolean;
-  ref?: React.Ref<HTMLButtonElement>;
-}) {
-  return (
-    <button
-      ref={ref}
-      type="button"
-      {...props}
-      className={cn(
-        "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors hover:bg-muted/60",
-        className,
-      )}
-    >
-      <Icon className="size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1">
-        <span className="block font-medium">{label}</span>
-        {value && (
-          <span
-            className={cn(
-              "block truncate text-[11px] text-muted-foreground",
-              danger && "text-rose-600 dark:text-rose-400",
-            )}
-          >
-            {value}
-          </span>
-        )}
-      </span>
-    </button>
   );
 }

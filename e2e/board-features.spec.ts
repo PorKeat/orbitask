@@ -97,13 +97,13 @@ test("board settings, labels, lists, and every card action", async ({ page }) =>
   await expect(dialog).toBeVisible();
 
   // Label
-  await dialog.getByRole("button", { name: /^Labels/ }).click();
+  await dialog.getByRole("button", { name: "Edit labels" }).click();
   await page.getByRole("button", { name: "QA Edited", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(dialog.getByText("QA Edited").first()).toBeVisible();
 
   // Assign current user
-  await dialog.getByRole("button", { name: /^Members/ }).click();
+  await dialog.getByRole("button", { name: "Edit assignees" }).click();
   const assignMe = page.getByRole("button", { name: "Assign to me" });
   if (await assignMe.count()) {
     await assignMe.click();
@@ -115,7 +115,7 @@ test("board settings, labels, lists, and every card action", async ({ page }) =>
   const target = new Date();
   target.setDate(target.getDate() + 4);
   const dayKey = `${target.getMonth() + 1}/${target.getDate()}/${target.getFullYear()}`;
-  await dialog.getByRole("button", { name: /^Due date/ }).click();
+  await dialog.getByRole("button", { name: "Edit due date" }).click();
   await page
     .locator(`[data-slot=popover-content] button[data-day="${dayKey}"]`)
     .click();
@@ -125,7 +125,7 @@ test("board settings, labels, lists, and every card action", async ({ page }) =>
   // Checklist: create, add item, toggle, delete
   await dialog.getByRole("button", { name: "Add checklist" }).click();
   await dialog.getByPlaceholder("Checklist title").fill("Checks");
-  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await dialog.getByRole("button", { name: "Add checklist" }).click();
   await expect(dialog.getByText("Checks", { exact: true })).toBeVisible();
   await dialog.getByPlaceholder("Add an item…").last().fill("Verify it works");
   await dialog.getByPlaceholder("Add an item…").last().press("Enter");
@@ -160,11 +160,14 @@ test("board settings, labels, lists, and every card action", async ({ page }) =>
   await expect(dialog.getByText("audit.png")).toHaveCount(0);
 
   // Watch, complete, duplicate
-  await dialog.getByRole("button", { name: "Watch" }).click();
-  await expect(dialog.getByText("Watching")).toBeVisible();
-  await dialog.getByRole("switch", { name: "Mark card complete" }).click();
+  await dialog.getByRole("button", { name: "Watch card" }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Stop watching card" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await dialog.getByRole("button", { name: "Mark card complete" }).click();
   await page.waitForTimeout(800);
-  await dialog.getByRole("button", { name: "Duplicate" }).click();
+  await dialog.getByRole("button", { name: "Card actions" }).click();
+  await page.getByRole("menuitem", { name: "Duplicate" }).click();
   await page.waitForTimeout(1200);
 
   await page.keyboard.press("Escape");
@@ -172,7 +175,8 @@ test("board settings, labels, lists, and every card action", async ({ page }) =>
   await page.getByText(`${cardName} (copy)`).click();
   await page.waitForTimeout(700);
   const copyDialog = page.getByRole("dialog");
-  await copyDialog.getByRole("button", { name: "Delete card" }).click();
+  await copyDialog.getByRole("button", { name: "Card actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete card" }).click();
   await page
     .getByRole("alertdialog")
     .getByRole("button", { name: "Delete card" })

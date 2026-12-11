@@ -12,6 +12,8 @@ This adapts the `true-black-flat` app style: elevation comes from a lightness st
 
 **Focus → My work.** Home opens with the cards assigned to you, ordered by due date and grouped in My work. It is the one element this product has that a generic dashboard does not.
 
+**One focused card editor.** Card detail is a single scrollable column with a compact property row (labels, assignees, due date), a clear title and description, then checklists and attachments. Actions live in the header; there is no empty activity panel or duplicated sidebar.
+
 ## Shell
 
 - 240px sidebar, 56px top bar, one ground, 1px rules.
