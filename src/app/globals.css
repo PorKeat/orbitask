@@ -288,6 +288,26 @@
     animation-delay: -9s;
     animation-duration: 32s;
   }
+  .auth-orb {
+    animation: auth-orb-float 18s ease-in-out infinite alternate;
+    will-change: transform;
+  }
+  .auth-star {
+    animation: auth-star-twinkle 7s ease-in-out infinite;
+  }
+  @keyframes auth-orb-float {
+    from { transform: translate(-50%, -50%) rotate(-1deg) scale(1); }
+    to { transform: translate(-50%, -51.5%) rotate(1.2deg) scale(1.02); }
+  }
+  @keyframes auth-star-twinkle {
+    0%, 100% { opacity: 0.35; transform: scale(0.9); }
+    50% { opacity: 0.85; transform: scale(1.1); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .auth-orb, .auth-star {
+      animation: none;
+    }
+  }
   @keyframes liquid-drift {
     from { transform: translate3d(-2%, -1%, 0) scale(1); }
     to { transform: translate3d(5%, 4%, 0) scale(1.12); }
