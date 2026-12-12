@@ -3,7 +3,14 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Role } from "@prisma/client";
-import { Loader2, MoreHorizontal, ShieldCheck, Trash2, UserCog } from "lucide-react";
+import {
+  Crown,
+  Loader2,
+  MoreHorizontal,
+  ShieldCheck,
+  Trash2,
+  UserCog,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -27,6 +34,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {
   removeWorkspaceMember,
+  transferWorkspaceOwnership,
   updateWorkspaceMemberRole,
 } from "@/features/workspaces/actions";
 
@@ -48,7 +56,10 @@ export function MemberActions({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [removeOpen, setRemoveOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
 
+  const canTransfer =
+    currentRole === "OWNER" && targetRole !== "OWNER" && !isSelf;
   const canChangeRole = currentRole === "OWNER" && targetRole !== "OWNER" && !isSelf;
   const canRemove =
     !isSelf &&
@@ -56,7 +67,23 @@ export function MemberActions({
     (currentRole === "OWNER" ||
       (currentRole === "ADMIN" && targetRole === "MEMBER"));
 
-  if (!canChangeRole && !canRemove) return null;
+  if (!canTransfer && !canChangeRole && !canRemove) return null;
+
+  function transferOwnership() {
+    startTransition(async () => {
+      const result = await transferWorkspaceOwnership({
+        workspaceId,
+        userId,
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Ownership transferred.");
+      setTransferOpen(false);
+      router.refresh();
+    });
+  }
 
   function changeRole(role: "ADMIN" | "MEMBER") {
     startTransition(async () => {
@@ -106,6 +133,15 @@ export function MemberActions({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
           <DropdownMenuLabel>Member actions</DropdownMenuLabel>
+          {canTransfer && (
+            <>
+              <DropdownMenuItem onSelect={() => setTransferOpen(true)}>
+                <Crown className="size-4" />
+                Make owner
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           {canChangeRole && (
             <>
               <DropdownMenuItem
@@ -136,6 +172,33 @@ export function MemberActions({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <AlertDialog open={transferOpen} onOpenChange={setTransferOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Make {memberName ?? "this member"} the owner?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              They will gain full control of this workspace, including
+              deleting it and managing every member. You will become an admin.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={pending}
+              onClick={(event) => {
+                event.preventDefault();
+                transferOwnership();
+              }}
+            >
+              {pending && <Loader2 className="size-4 animate-spin" />}
+              Transfer ownership
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={removeOpen} onOpenChange={setRemoveOpen}>
         <AlertDialogContent>

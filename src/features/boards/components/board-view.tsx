@@ -185,6 +185,32 @@ export function BoardView({
     setActiveList(null);
   }
 
+  function moveListTo(oldIndex: number, newIndex: number) {
+    if (
+      oldIndex === newIndex ||
+      oldIndex < 0 ||
+      newIndex < 0 ||
+      oldIndex >= lists.length ||
+      newIndex >= lists.length
+    ) {
+      return;
+    }
+
+    const movedList = lists[oldIndex];
+    const reordered = arrayMove(lists, oldIndex, newIndex);
+    const previous = reordered[newIndex - 1]?.position ?? null;
+    const next = reordered[newIndex + 1]?.position ?? null;
+    const position = generateKeyBetween(previous, next);
+    const updated = reordered.map((list) =>
+      list.id === movedList.id ? { ...list, position } : list,
+    );
+    setLists(updated);
+    void moveList({ listId: movedList.id, position }).then((result) => {
+      if (!result.ok) toast.error(result.error);
+      router.refresh();
+    });
+  }
+
   function onDragEnd(event: DragEndEvent) {
     const { active, over } = event;
     finishDrag();
@@ -295,18 +321,7 @@ export function BoardView({
       const newIndex = lists.findIndex((list) => list.id === targetListId);
       if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) return;
 
-      const reordered = arrayMove(lists, oldIndex, newIndex);
-      const previous = reordered[newIndex - 1]?.position ?? null;
-      const next = reordered[newIndex + 1]?.position ?? null;
-      const position = generateKeyBetween(previous, next);
-      const updated = reordered.map((list) =>
-        list.id === active.id ? { ...list, position } : list,
-      );
-      setLists(updated);
-      void moveList({ listId: String(active.id), position }).then((result) => {
-        if (!result.ok) toast.error(result.error);
-        router.refresh();
-      });
+      moveListTo(oldIndex, newIndex);
     }
   }
 
@@ -371,11 +386,14 @@ export function BoardView({
             items={lists.map((list) => list.id)}
             strategy={horizontalListSortingStrategy}
           >
-            {lists.map((list) => (
+            {lists.map((list, index) => (
               <SortableList
                 key={list.id}
                 list={list}
                 cards={filtered.get(list.id) ?? list.cards}
+                index={index}
+                total={lists.length}
+                onMove={moveListTo}
                 onOpenCard={setSelectedCardId}
               />
             ))}

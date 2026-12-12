@@ -236,6 +236,47 @@ export async function updateWorkspaceMemberRole(input: {
   });
 }
 
+export async function transferWorkspaceOwnership(input: {
+  workspaceId: string;
+  userId: string;
+}): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const data = memberSchema.parse(input);
+    const { user, membership } = await requireWorkspaceAccess(
+      data.workspaceId,
+      "OWNER",
+    );
+    if (data.userId === user.id) {
+      throw new Error("You already own this workspace.");
+    }
+
+    const target = await prisma.workspaceMember.findUnique({
+      where: {
+        workspaceId_userId: {
+          workspaceId: data.workspaceId,
+          userId: data.userId,
+        },
+      },
+    });
+    if (!target) throw new Error("Member not found.");
+
+    await prisma.$transaction([
+      prisma.workspaceMember.update({
+        where: { id: membership.id },
+        data: { role: "ADMIN" },
+      }),
+      prisma.workspaceMember.update({
+        where: { id: target.id },
+        data: { role: "OWNER" },
+      }),
+    ]);
+    await notifyWorkspace(data.workspaceId, user.id);
+    revalidatePath(`/w/${data.workspaceId}/members`);
+    revalidatePath(`/w/${data.workspaceId}/settings`);
+    return undefined;
+  });
+}
+
 export async function removeWorkspaceMember(input: {
   workspaceId: string;
   userId: string;

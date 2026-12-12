@@ -75,5 +75,17 @@ test("dragging reorders lists and moves cards between lists", async ({
       .getByText(cardName, { exact: true }),
   ).toBeVisible();
 
+  // Explicit list actions make reordering available without a drag handle.
+  await page.getByRole("button", { name: "To Do list menu" }).click();
+  await page.getByRole("menuitem", { name: "Move left" }).click();
+  await page.waitForTimeout(700);
+  await page.reload();
+  await page.waitForTimeout(600);
+  const menuOrder = await page
+    .locator(".kanban-list")
+    .allInnerTexts()
+    .then((items) => items.map((item) => item.split("\n")[0].trim()));
+  expect(menuOrder.indexOf("To Do")).toBeLessThan(menuOrder.indexOf("Done"));
+
   await deleteWorkspace(page, workspaceId);
 });

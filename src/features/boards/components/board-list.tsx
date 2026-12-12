@@ -11,6 +11,8 @@ import {
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
+  ArrowLeft,
+  ArrowRight,
   CalendarDays,
   CheckCircle2,
   Loader2,
@@ -59,10 +61,16 @@ import { cn } from "@/lib/utils";
 export const SortableList = memo(function SortableList({
   list,
   cards,
+  index,
+  total,
+  onMove,
   onOpenCard,
 }: {
   list: BoardList;
   cards: BoardCard[];
+  index: number;
+  total: number;
+  onMove: (from: number, to: number) => void;
   onOpenCard: (cardId: string) => void;
 }) {
   const router = useRouter();
@@ -193,6 +201,24 @@ export const SortableList = memo(function SortableList({
             <DropdownMenuItem onSelect={() => setEditing(true)}>
               Rename list
             </DropdownMenuItem>
+            {total > 1 && (
+              <>
+                <DropdownMenuItem
+                  disabled={index === 0}
+                  onSelect={() => onMove(index, index - 1)}
+                >
+                  <ArrowLeft className="size-4" />
+                  Move left
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={index === total - 1}
+                  onSelect={() => onMove(index, index + 1)}
+                >
+                  <ArrowRight className="size-4" />
+                  Move right
+                </DropdownMenuItem>
+              </>
+            )}
             <DropdownMenuItem
               variant="destructive"
               onSelect={() => setDeleteOpen(true)}
