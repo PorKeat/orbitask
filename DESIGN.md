@@ -19,7 +19,7 @@ This adapts the `true-black-flat` app style: elevation comes from a lightness st
 - 240px sidebar, 56px top bar, one ground, 1px rules.
 - Product mark + wordmark at the top bar; workspace scope in the sidebar and page headers.
 - Active navigation: neutral fill, no accent colour.
-- Content gutters: 16/24/32px; Home max 1240px; queue max 896px.
+- Content gutters: 16/24/32/40px and full-width app surfaces; readable text blocks stay constrained.
 - Right rail on Home: This week workload + Recently viewed. Sticky on desktop, stacked on mobile; omitted in the first-run empty state.
 - Board masthead is neutral with a small cover thumbnail and a 2px cover accent; the kanban canvas stays neutral. Columns and cards use 12px surfaces.
 
@@ -41,7 +41,7 @@ This adapts the `true-black-flat` app style: elevation comes from a lightness st
 
 - One family: Plus Jakarta Sans.
 - App h1: 26–28px / 600. Section title: 14–16px / 600. Body: 14px. Meta: 12px. Badge floor: 11px.
-- Radii: 12px cards, panels, columns and modals; 8px controls. The topbar Create action is the single brand-accent primary; local actions stay neutral.
+- Radii: 12px cards, panels, columns and modals; 8px controls. The onboarding New workspace CTA uses the brand accent; local actions stay neutral. Creation is contextual, with no global Create menu.
 - Shadows belong only to menus, dialogs, tooltips and the drag overlay.
 - Never use uppercase tracked micro-labels.
 

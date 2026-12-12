@@ -55,7 +55,7 @@ export default async function MyWorkPage() {
 
   return (
     <PageContainer>
-      <div className="max-w-4xl">
+      <div className="w-full">
         <PageHeader
           title="My work"
           description={

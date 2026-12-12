@@ -54,7 +54,7 @@ export default async function HomePage() {
       </div>
 
       {workspaces.length === 0 ? (
-        <div className="mx-auto mt-8 max-w-3xl">
+        <div className="mt-8">
           <EmptyWorkspaceState />
         </div>
       ) : (

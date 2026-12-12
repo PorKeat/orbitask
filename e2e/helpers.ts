@@ -20,8 +20,7 @@ export function uniqueName(prefix: string) {
 }
 
 export async function createWorkspace(page: Page, name: string) {
-  await page.getByRole("button", { name: "Create", exact: true }).click();
-  await page.getByRole("menuitem", { name: "New workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).click();
   await page.locator("#workspace-name").fill(name);
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page.waitForURL(/\/w\//, { timeout: 30_000 });

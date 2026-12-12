@@ -107,17 +107,6 @@ export function SidebarContent({
         </div>
 
         <div className="space-y-1 px-2 pb-4">
-          {workspaces.length === 0 && (
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className="mx-2 flex w-[calc(100%-1rem)] items-center gap-2 rounded-lg border border-dashed border-sidebar-border px-3 py-2.5 text-left text-xs text-sidebar-foreground/60 transition-colors hover:border-sidebar-foreground/30 hover:text-sidebar-accent-foreground"
-            >
-              <Plus className="size-3.5" />
-              Create your first workspace
-            </button>
-          )}
-
           {workspaces.map((workspace) => {
             const isOpen = open[workspace.id] ?? true;
             const workspaceActive =

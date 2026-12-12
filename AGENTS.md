@@ -33,11 +33,11 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 TaskFlow is an operate-first app. Follow the app-screen discipline:
 
-- Neutral chrome: the brand hue and status colors go on content, labels, data, and the logo. The single topbar Create action may use the brand accent; local primary controls stay near-black/near-white. Active nav may use the brand hue on its icon only.
+- Neutral chrome: the brand hue and status colors go on content, labels, data, and the logo. The onboarding New workspace CTA may use the brand accent; local primary controls stay near-black/near-white. Active nav may use the brand hue on its icon only.
 - Flat surfaces: separate surfaces with a 1px border or one tone step. Cards, panels and columns use 12px radii. Shadows only on floating menus, dialogs, tooltips, and the drag overlay.
 - No glass or backdrop blur in app chrome; no gradient washes, glows, icon tiles, or rows of identical feature cards.
 - One typeface (Plus Jakarta Sans). App h1s are 28–30px. Labels 12px, never uppercase tracked micro-labels. 11px floor for badges.
-- One primary action per screen. Navigation recedes; active nav is a neutral fill or brightness change.
+- One primary action per screen. Creation is contextual to the current page and workspace; do not add a duplicate global Create menu. Navigation recedes; active nav is a neutral fill or brightness change.
 - Motion is feedback only (hover, press, menu, drag). No entrance or scroll animations in app screens. Respect `prefers-reduced-motion`.
 - Home answers what needs the user first: Focus, counts, then workspaces. My work is the full assigned-card queue grouped by due date.
 - Card detail stays single-column and content-first: compact property chips, header actions, then description, checklists, and attachments. Never add empty activity/comment panels or a second column of duplicate controls.

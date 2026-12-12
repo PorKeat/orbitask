@@ -43,7 +43,6 @@ export function AppShell({
       </a>
       <TopBar
         user={user}
-        workspaces={workspaces}
         onOpenSidebar={() => setMobileOpen(true)}
       />
 
