@@ -1,5 +1,6 @@
 "use client";
 
+import type { ComponentProps } from "react";
 import { useFormStatus } from "react-dom";
 import { Loader2 } from "lucide-react";
 
@@ -10,10 +11,12 @@ export function SubmitButton({
   children,
   className,
   pendingLabel = "Signing in…",
+  variant,
 }: {
   children: React.ReactNode;
   className?: string;
   pendingLabel?: string;
+  variant?: ComponentProps<typeof Button>["variant"];
 }) {
   const { pending } = useFormStatus();
 
@@ -23,6 +26,7 @@ export function SubmitButton({
       disabled={pending}
       className={cn("w-full", className)}
       size="lg"
+      variant={variant}
     >
       {pending ? (
         <>

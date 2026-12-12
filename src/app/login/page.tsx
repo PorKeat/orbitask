@@ -33,7 +33,7 @@ export default async function LoginPage({
 
       <form action={signInWithKeycloak} className="mt-6">
         <input type="hidden" name="next" value={safeNext} />
-        <SubmitButton className="gap-2">
+        <SubmitButton variant="brand" className="gap-2">
           <KeycloakMark />
           Continue with Keycloak
           <ArrowRight className="ml-auto size-4" />

@@ -37,7 +37,7 @@ This adapts the `true-black-flat` app style: elevation comes from a lightness st
 | Primary label | `#FBFBF8` | `#0A0B0C` |
 | Destructive | `#C4242A` | `#E5566F` |
 | Positive | `#247B50` | `#3FC07A` |
-| Brand | `#635BFF` | `#7C6FFF` |
+| Brand | `#2840FF` | `#4F6BFF` |
 
 - One family: Plus Jakarta Sans.
 - App h1: 26–28px / 600. Section title: 14–16px / 600. Body: 14px. Meta: 12px. Badge floor: 11px.

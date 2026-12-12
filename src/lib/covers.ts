@@ -42,7 +42,7 @@ export function coverStyle(preset: string) {
 }
 
 export const WORKSPACE_COLORS = [
-  "#6366F1",
+  "#2840FF",
   "#EC4899",
   "#0EA5E9",
   "#14B8A6",

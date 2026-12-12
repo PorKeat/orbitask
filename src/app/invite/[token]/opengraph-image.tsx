@@ -26,7 +26,7 @@ export default async function Image({
   const color =
     valid && /^#[0-9a-f]{6}$/i.test(invite!.workspace.color)
       ? invite!.workspace.color
-      : "#635BFF";
+      : "#2840FF";
   const inviter = valid
     ? (invite!.createdBy.name ?? "A workspace admin")
     : "TaskFlow";
