@@ -2,38 +2,38 @@ export function AuthOrbBackground() {
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute inset-0 overflow-hidden bg-[#070b14]"
+      className="pointer-events-none absolute inset-0 overflow-hidden bg-background"
     >
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_20%_10%,rgba(37,99,235,0.28),transparent_55%),radial-gradient(ellipse_at_85%_0%,rgba(34,211,238,0.14),transparent_45%),radial-gradient(ellipse_at_50%_100%,rgba(29,78,216,0.18),transparent_55%)]" />
-      <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(7,11,20,0)_0%,rgba(7,11,20,0.25)_60%,rgba(7,11,20,0.75)_100%)]" />
+      <div className="auth-orb-bg absolute inset-0" />
+      <div className="auth-orb-fade absolute inset-0" />
 
       <div className="auth-orb absolute top-1/2 left-1/2 w-[125vmin] max-w-[1400px]">
         <svg
           viewBox="0 0 1200 800"
           fill="none"
-          className="h-auto w-full drop-shadow-[0_40px_120px_rgba(37,99,235,0.35)]"
+          className="h-auto w-full drop-shadow-[0_40px_120px_rgba(37,99,235,0.22)] dark:drop-shadow-[0_40px_120px_rgba(37,99,235,0.35)]"
         >
           <defs>
             <radialGradient id="orb-glow" cx="0" cy="0" r="1" gradientTransform="translate(600 410) rotate(90) scale(430 620)" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#2563EB" stopOpacity="0.30" />
-              <stop offset="0.55" stopColor="#0B1B33" stopOpacity="0.18" />
-              <stop offset="1" stopColor="#070B14" stopOpacity="0" />
+              <stop stopColor="var(--auth-orb-glow)" stopOpacity="0.30" />
+              <stop offset="0.55" stopColor="var(--auth-orb-glow-2)" stopOpacity="0.18" />
+              <stop offset="1" stopColor="var(--auth-orb-glow-3)" stopOpacity="0" />
             </radialGradient>
             <linearGradient id="orb-ring" x1="250" y1="520" x2="930" y2="280" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#93C5FD" stopOpacity="0.75" />
+              <stop stopColor="var(--auth-orb-ring-1)" stopOpacity="0.75" />
               <stop offset="0.42" stopColor="#FFFFFF" stopOpacity="0.7" />
-              <stop offset="0.72" stopColor="#BAE6FD" stopOpacity="0.55" />
-              <stop offset="1" stopColor="#22D3EE" stopOpacity="0.35" />
+              <stop offset="0.72" stopColor="var(--auth-orb-ring-2)" stopOpacity="0.55" />
+              <stop offset="1" stopColor="var(--auth-orb-ring-3)" stopOpacity="0.35" />
             </linearGradient>
             <linearGradient id="orb-ring-soft" x1="280" y1="270" x2="920" y2="560" gradientUnits="userSpaceOnUse">
               <stop stopColor="#FFFFFF" stopOpacity="0.16" />
               <stop offset="0.5" stopColor="#FFFFFF" stopOpacity="0.32" />
-              <stop offset="1" stopColor="#93C5FD" stopOpacity="0.08" />
+              <stop offset="1" stopColor="var(--auth-orb-ring-1)" stopOpacity="0.08" />
             </linearGradient>
             <radialGradient id="orb-core" cx="0" cy="0" r="1" gradientTransform="translate(600 410) rotate(90) scale(210 90)" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#0E1A2B" stopOpacity="0.95" />
-              <stop offset="0.7" stopColor="#08111F" stopOpacity="0.9" />
-              <stop offset="1" stopColor="#070B14" stopOpacity="0.4" />
+              <stop stopColor="var(--auth-orb-core-1)" stopOpacity="0.95" />
+              <stop offset="0.7" stopColor="var(--auth-orb-core-2)" stopOpacity="0.9" />
+              <stop offset="1" stopColor="var(--auth-orb-glow-3)" stopOpacity="0.4" />
             </radialGradient>
             <filter id="orb-blur" x="-20%" y="-40%" width="140%" height="180%">
               <feGaussianBlur stdDeviation="22" />
@@ -51,10 +51,10 @@ export function AuthOrbBackground() {
         </svg>
       </div>
 
-      <div className="auth-star absolute top-[12%] left-[28%] size-1.5 rounded-full bg-white/70 blur-[1px]" />
-      <div className="auth-star absolute top-[16%] right-[20%] size-1 rounded-full bg-white/60 blur-[1px] [animation-delay:-3s]" />
-      <div className="auth-star absolute bottom-[20%] left-[18%] size-1 rounded-full bg-white/40 blur-[1px] [animation-delay:-6s]" />
-      <div className="auth-star absolute right-[32%] bottom-[14%] size-2 rounded-full bg-white/60 blur-[1px] [animation-delay:-9s]" />
+      <div className="auth-star absolute top-[12%] left-[28%] size-1.5 rounded-full bg-[var(--auth-star)] blur-[1px]" />
+      <div className="auth-star absolute top-[16%] right-[20%] size-1 rounded-full bg-[var(--auth-star)] blur-[1px] [animation-delay:-3s]" />
+      <div className="auth-star absolute bottom-[20%] left-[18%] size-1 rounded-full bg-[var(--auth-star)] blur-[1px] [animation-delay:-6s]" />
+      <div className="auth-star absolute right-[32%] bottom-[14%] size-2 rounded-full bg-[var(--auth-star)] blur-[1px] [animation-delay:-9s]" />
     </div>
   );
 }

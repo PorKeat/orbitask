@@ -8,7 +8,7 @@ test("Orbitask brand shell renders the new mark", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Orbitask home" })).toBeVisible();
 
   const darkLogo = page
-    .locator('img[src="/brand/orbitask-logo-dark.svg"]')
+    .locator('img[src*="orbitask-logo-dark"]')
     .first();
   await expect(darkLogo).toBeVisible();
   expect(
@@ -24,7 +24,7 @@ test("Orbitask brand shell renders the new mark", async ({ page }) => {
   await page.getByRole("button", { name: "Switch to light mode" }).click();
   await expect(page.locator("html")).toHaveClass(/light/);
   await expect(
-    page.locator('img[src="/brand/orbitask-logo-light.svg"]').first(),
+    page.locator('img[src*="orbitask-logo-light"]').first(),
   ).toBeVisible();
   await page.getByRole("button", { name: "Switch to dark mode" }).click();
   await expect(page.locator("html")).toHaveClass(/dark/);

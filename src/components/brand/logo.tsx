@@ -60,24 +60,26 @@ export function Logo({
             )}
           >
             <Image
-              src="/brand/orbitask-logo-light.svg"
+              src="/brand/orbitask-logo-light.png"
               alt=""
-              width={1060}
-              height={300}
-              unoptimized
+              width={2000}
+              height={668}
               priority
+              quality={95}
+              sizes="180px"
               className={cn(
                 "w-auto transition-transform duration-300 group-hover:scale-[1.015] dark:hidden",
                 wideClass,
               )}
             />
             <Image
-              src="/brand/orbitask-logo-dark.svg"
+              src="/brand/orbitask-logo-dark.png"
               alt=""
-              width={1060}
-              height={300}
-              unoptimized
+              width={2000}
+              height={689}
               priority
+              quality={95}
+              sizes="180px"
               className={cn(
                 "hidden w-auto transition-transform duration-300 group-hover:scale-[1.015] dark:block",
                 wideClass,
