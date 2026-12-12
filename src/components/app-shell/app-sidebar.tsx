@@ -30,6 +30,32 @@ import { CreateWorkspaceDialog } from "@/features/workspaces/components/create-w
 import type { SidebarWorkspace } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+function SidebarLabel({
+  name,
+  className,
+}: {
+  name: string;
+  className?: string;
+}) {
+  const label = (
+    <span className={cn("block min-w-0 truncate", className)}>
+      {name}
+    </span>
+  );
+
+  // The sidebar is narrow; long labels are the only ones that need a tooltip.
+  if (name.length <= 20) return label;
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{label}</TooltipTrigger>
+      <TooltipContent side="right" align="center">
+        {name}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 export function SidebarContent({
   workspaces,
   myWorkCount = 0,
@@ -55,19 +81,22 @@ export function SidebarContent({
   ];
 
   return (
-    <div className="liquid-chrome flex h-full min-h-0 flex-col text-sidebar-foreground">
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="space-y-1 p-3">
+    <div className="liquid-chrome flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-sidebar-foreground">
+      <ScrollArea className="min-h-0 min-w-0 flex-1">
+        <div className="min-w-0 space-y-1 p-3">
           {navigation.map((item) => {
             const active =
-              item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+              item.href === "/"
+                ? pathname === "/"
+                : pathname.startsWith(item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 onClick={onNavigate}
+                aria-current={active ? "page" : undefined}
                 className={cn(
-                  "group flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors",
+                  "group flex h-9 min-w-0 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors duration-150",
                   navFocus,
                   active
                     ? "bg-sidebar-accent text-sidebar-accent-foreground"
@@ -76,11 +105,11 @@ export function SidebarContent({
               >
                 <item.icon
                   className={cn(
-                    "size-4",
+                    "size-4 shrink-0",
                     active ? "text-brand" : "opacity-60",
                   )}
                 />
-                <span className="truncate">{item.label}</span>
+                <span className="min-w-0 truncate">{item.label}</span>
                 {item.count > 0 && (
                   <span
                     className={cn(
@@ -99,35 +128,34 @@ export function SidebarContent({
         </div>
 
         {recentBoards.length > 0 && (
-          <div className="mt-2">
+          <div className="min-w-0">
             <div className="px-4 pb-1">
               <span className="text-xs font-medium text-sidebar-foreground/70">
                 Recent
               </span>
             </div>
-            <div className="space-y-0.5 px-2">
-              {recentBoards.map((board) => (
-                <Tooltip key={board.id}>
-                  <TooltipTrigger asChild>
-                    <Link
-                      href={`/b/${board.id}`}
-                      onClick={onNavigate}
-                      className={cn(
-                        "flex h-7 min-w-0 items-center gap-2 rounded-md px-2 text-[13px] text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
-                        pathname === `/b/${board.id}` &&
-                          "bg-sidebar-accent text-sidebar-accent-foreground",
-                        navFocus,
-                      )}
-                    >
-                      <span className="size-1.5 shrink-0 rounded-full bg-brand/70" />
-                      <span className="min-w-0 truncate">{board.name}</span>
-                    </Link>
-                  </TooltipTrigger>
-                  <TooltipContent side="right" align="center" className="max-w-72">
-                    {board.name}
-                  </TooltipContent>
-                </Tooltip>
-              ))}
+            <div className="min-w-0 space-y-0.5 px-2">
+              {recentBoards.map((board) => {
+                const active = pathname === `/b/${board.id}`;
+                return (
+                  <Link
+                    key={board.id}
+                    href={`/b/${board.id}`}
+                    onClick={onNavigate}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex h-7 min-w-0 items-center gap-2 rounded-md px-2 text-[13px] transition-colors duration-150",
+                      active
+                        ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                        : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+                      navFocus,
+                    )}
+                  >
+                    <span className="size-1.5 shrink-0 rounded-full bg-brand/70" />
+                    <SidebarLabel name={board.name} />
+                  </Link>
+                );
+              })}
             </div>
           </div>
         )}
@@ -147,7 +175,7 @@ export function SidebarContent({
           </Button>
         </div>
 
-        <div className="space-y-1 px-2 pb-4">
+        <div className="min-w-0 space-y-1 px-2 pb-4">
           {workspaces.map((workspace) => {
             const isOpen = open[workspace.id] ?? true;
             const workspaceActive =
@@ -163,44 +191,34 @@ export function SidebarContent({
               >
                 <div
                   className={cn(
-                    "group flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-sidebar-accent/60",
+                    "group flex min-w-0 max-w-full items-center gap-2 rounded-lg px-2 py-1.5 transition-colors duration-150 hover:bg-sidebar-accent/60",
                     workspaceActive && "bg-sidebar-accent/40",
                   )}
                 >
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Link
-                        href={`/w/${workspace.id}`}
-                        onClick={onNavigate}
-                        className={cn(
-                          "flex min-w-0 flex-1 items-center gap-2.5 rounded-md",
-                          navFocus,
-                        )}
-                      >
-                        <WorkspaceAvatar
-                          name={workspace.name}
-                          color={workspace.color}
-                          className="size-7 rounded-md text-[11px]"
-                        />
-                        <span className="block min-w-0 truncate text-sm font-medium">
-                          {workspace.name}
-                        </span>
-                      </Link>
-                    </TooltipTrigger>
-                    <TooltipContent
-                      side="right"
-                      align="center"
-                      className="max-w-72"
-                    >
-                      {workspace.name}
-                    </TooltipContent>
-                  </Tooltip>
+                  <Link
+                    href={`/w/${workspace.id}`}
+                    onClick={onNavigate}
+                    className={cn(
+                      "flex min-w-0 flex-1 items-center gap-2.5 rounded-md",
+                      navFocus,
+                    )}
+                  >
+                    <WorkspaceAvatar
+                      name={workspace.name}
+                      color={workspace.color}
+                      className="size-7 shrink-0 rounded-md text-[11px]"
+                    />
+                    <SidebarLabel
+                      name={workspace.name}
+                      className="text-sm font-medium"
+                    />
+                  </Link>
                   <CollapsibleTrigger asChild>
                     <Button
                       variant="ghost"
                       size="icon-xs"
                       aria-label={isOpen ? "Collapse workspace" : "Expand workspace"}
-                      className="text-sidebar-foreground/50 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                      className="shrink-0 text-sidebar-foreground/50 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                     >
                       <ChevronRight
                         className={cn(
@@ -212,48 +230,37 @@ export function SidebarContent({
                   </CollapsibleTrigger>
                 </div>
 
-                <CollapsibleContent className="overflow-hidden">
-                  <div className="ml-4 space-y-0.5 border-l border-sidebar-border/70 py-1 pl-3">
+                <CollapsibleContent className="sidebar-collapsible overflow-hidden">
+                  <div className="ml-4 min-w-0 space-y-0.5 border-l border-sidebar-border/70 py-1 pl-3">
                     {workspace.boards.length === 0 && (
-                      <p className="py-1 text-xs text-sidebar-foreground/40">
+                      <p className="py-1 text-xs text-sidebar-foreground/45">
                         No boards yet
                       </p>
                     )}
                     {workspace.boards.map((board) => {
                       const active = pathname === `/b/${board.id}`;
                       return (
-                        <Tooltip key={board.id}>
-                          <TooltipTrigger asChild>
-                            <Link
-                              href={`/b/${board.id}`}
-                              onClick={onNavigate}
-                              className={cn(
-                                "flex h-7 min-w-0 items-center gap-2 rounded-md px-2 text-[13px] transition-colors",
-                                navFocus,
-                                active
-                                  ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                                  : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
-                              )}
-                            >
-                              <span
-                                className={cn(
-                                  "size-1.5 shrink-0 rounded-full",
-                                  active ? "bg-brand" : "bg-current opacity-50",
-                                )}
-                              />
-                              <span className="min-w-0 truncate">
-                                {board.name}
-                              </span>
-                            </Link>
-                          </TooltipTrigger>
-                          <TooltipContent
-                            side="right"
-                            align="center"
-                            className="max-w-72"
-                          >
-                            {board.name}
-                          </TooltipContent>
-                        </Tooltip>
+                        <Link
+                          key={board.id}
+                          href={`/b/${board.id}`}
+                          onClick={onNavigate}
+                          aria-current={active ? "page" : undefined}
+                          className={cn(
+                            "flex h-7 min-w-0 items-center gap-2 rounded-md px-2 text-[13px] transition-colors duration-150",
+                            navFocus,
+                            active
+                              ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                              : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              "size-1.5 shrink-0 rounded-full",
+                              active ? "bg-brand" : "bg-current opacity-50",
+                            )}
+                          />
+                          <SidebarLabel name={board.name} />
+                        </Link>
                       );
                     })}
                     <div className="flex items-center gap-1 pt-1">
@@ -261,17 +268,17 @@ export function SidebarContent({
                         href={`/w/${workspace.id}/members`}
                         onClick={onNavigate}
                         className={cn(
-                          "flex h-7 flex-1 items-center gap-2 rounded-md px-2 text-xs text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+                          "flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-xs text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
                           navFocus,
                         )}
                       >
-                        <Users className="size-3.5" />
-                        Members
+                        <Users className="size-3.5 shrink-0" />
+                        <span className="truncate">Members</span>
                       </Link>
                       <Link
                         href={`/w/${workspace.id}/settings`}
                         onClick={onNavigate}
-                        className="flex size-7 items-center justify-center rounded-md text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
+                        className="flex size-7 shrink-0 items-center justify-center rounded-md text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
                         aria-label={`${workspace.name} settings`}
                       >
                         <Settings className="size-3.5" />

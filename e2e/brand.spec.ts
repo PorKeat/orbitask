@@ -21,11 +21,13 @@ test("Orbitask brand shell renders the new mark", async ({ page }) => {
   expect(body).toContain("Orbitask");
   expect(body).not.toContain("TrelloKhmer");
 
-  await page.getByRole("button", { name: "Switch to light mode" }).click();
+  await page.getByRole("button", { name: "Open account menu" }).click();
+  await page.getByRole("menuitem", { name: "Light" }).click();
   await expect(page.locator("html")).toHaveClass(/light/);
   await expect(
     page.locator('img[src*="orbitask-logo-light"]').first(),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await page.getByRole("button", { name: "Open account menu" }).click();
+  await page.getByRole("menuitem", { name: "Dark" }).click();
   await expect(page.locator("html")).toHaveClass(/dark/);
 });

@@ -259,15 +259,16 @@ export default async function HomePage() {
                       color={workspace.color}
                       className="size-8 rounded-md text-[11px]"
                     />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    <div className="min-w-0 flex-1 overflow-hidden">
+                      <div className="flex min-w-0 items-baseline gap-x-2">
                         <Link
                           href={`/w/${workspace.id}`}
-                          className="truncate text-sm font-medium hover:underline"
+                          title={workspace.name}
+                          className="block min-w-0 max-w-[420px] truncate text-sm font-medium hover:underline"
                         >
                           {workspace.name}
                         </Link>
-                        <span className="text-xs text-muted-foreground">
+                        <span className="shrink-0 text-xs text-muted-foreground">
                           {workspace.boards.length}{" "}
                           {workspace.boards.length === 1 ? "board" : "boards"} ·{" "}
                           {workspace.members.length}{" "}

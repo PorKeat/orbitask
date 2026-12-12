@@ -13,7 +13,8 @@ test("light and dark mode switch, apply to boards, and persist", async ({
   await signIn(page);
   await expect(page.locator("html")).toHaveClass(/dark/);
 
-  await page.getByRole("button", { name: "Switch to light mode" }).click();
+  await page.getByRole("button", { name: "Open account menu" }).click();
+  await page.getByRole("menuitem", { name: "Light" }).click();
   await expect(page.locator("html")).toHaveClass(/light/);
   expect(
     await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
@@ -50,7 +51,7 @@ test("light and dark mode switch, apply to boards, and persist", async ({
 
   // Toggle from the user menu as well (mobile path).
   await page.getByRole("button", { name: "Open account menu" }).click();
-  await page.getByRole("menuitem", { name: "Switch to dark mode" }).click();
+  await page.getByRole("menuitem", { name: "Dark" }).click();
   await expect(page.locator("html")).toHaveClass(/dark/);
 
   await page.reload();

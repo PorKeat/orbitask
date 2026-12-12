@@ -32,3 +32,16 @@ export type KeycloakCandidate = {
   name: string;
   status: "available" | "member" | "invited";
 };
+
+
+export type MentionNotification = {
+  id: string;
+  body: string;
+  createdAt: string;
+  author: { name: string | null; image: string | null };
+  card: {
+    id: string;
+    title: string;
+    board: { id: string; name: string };
+  };
+};

@@ -25,18 +25,29 @@ export function AppShell({
   workspaces,
   myWorkCount = 0,
   recentBoards = [],
+  notifications = [],
+  accountUrl,
   children,
 }: {
   user: CurrentUser;
   workspaces: SidebarWorkspace[];
   myWorkCount?: number;
   recentBoards?: Array<{ id: string; name: string; workspace: { name: string } }>;
+  notifications?: import("@/lib/types").MentionNotification[];
+  accountUrl?: string;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
   const router = useRouter();
   const isBoard = pathname.startsWith("/b/");
   const [mobileOpen, setMobileOpen] = useState(false);
+  const boardId = pathname.match(/^\/b\/([^/]+)/)?.[1];
+  const workspaceId = pathname.match(/^\/w\/([^/]+)/)?.[1];
+  const activeWorkspaceId =
+    workspaceId ??
+    workspaces.find((workspace) =>
+      workspace.boards.some((board) => board.id === boardId),
+    )?.id;
 
   useAppRealtime({
     currentUserId: user.id,
@@ -60,6 +71,9 @@ export function AppShell({
         <TopBar
           user={user}
           onOpenSidebar={() => setMobileOpen(true)}
+          notifications={notifications}
+          accountUrl={accountUrl}
+          activeWorkspaceId={activeWorkspaceId}
         />
 
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>

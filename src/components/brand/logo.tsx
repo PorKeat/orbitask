@@ -65,7 +65,6 @@ export function Logo({
               width={2000}
               height={668}
               priority
-              quality={95}
               sizes="180px"
               className={cn(
                 "w-auto transition-transform duration-300 group-hover:scale-[1.015] dark:hidden",
@@ -78,7 +77,6 @@ export function Logo({
               width={2000}
               height={689}
               priority
-              quality={95}
               sizes="180px"
               className={cn(
                 "hidden w-auto transition-transform duration-300 group-hover:scale-[1.015] dark:block",
