@@ -28,10 +28,12 @@ import { cn } from "@/lib/utils";
 export function SidebarContent({
   workspaces,
   myWorkCount = 0,
+  recentBoards = [],
   onNavigate,
 }: {
   workspaces: SidebarWorkspace[];
   myWorkCount?: number;
+  recentBoards?: Array<{ id: string; name: string; workspace: { name: string } }>;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
@@ -91,7 +93,35 @@ export function SidebarContent({
           })}
         </div>
 
-        <div className="mt-2 flex items-center justify-between px-4 pb-1">
+        {recentBoards.length > 0 && (
+          <div className="mt-2">
+            <div className="px-4 pb-1">
+              <span className="text-xs font-medium text-sidebar-foreground/55">
+                Recent
+              </span>
+            </div>
+            <div className="space-y-0.5 px-2">
+              {recentBoards.map((board) => (
+                <Link
+                  key={board.id}
+                  href={`/b/${board.id}`}
+                  onClick={onNavigate}
+                  className={cn(
+                    "flex h-7 items-center gap-2 rounded-md px-2 text-[13px] text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+                    pathname === `/b/${board.id}` &&
+                      "bg-sidebar-accent text-sidebar-accent-foreground",
+                    navFocus,
+                  )}
+                >
+                  <span className="size-1.5 shrink-0 rounded-full bg-brand/70" />
+                  <span className="truncate">{board.name}</span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="mt-3 flex items-center justify-between px-4 pb-1">
           <span className="text-xs font-medium text-sidebar-foreground/55">
             Workspaces
           </span>
@@ -179,7 +209,12 @@ export function SidebarContent({
                               : "text-sidebar-foreground/65 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
                           )}
                         >
-                          <span className="size-1.5 shrink-0 rounded-full bg-current opacity-50" />
+                          <span
+                            className={cn(
+                              "size-1.5 shrink-0 rounded-full",
+                              active ? "bg-brand" : "bg-current opacity-50",
+                            )}
+                          />
                           <span className="truncate">{board.name}</span>
                         </Link>
                       );

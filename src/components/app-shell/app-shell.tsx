@@ -24,11 +24,13 @@ export function AppShell({
   user,
   workspaces,
   myWorkCount = 0,
+  recentBoards = [],
   children,
 }: {
   user: CurrentUser;
   workspaces: SidebarWorkspace[];
   myWorkCount?: number;
+  recentBoards?: Array<{ id: string; name: string; workspace: { name: string } }>;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -91,7 +93,11 @@ export function AppShell({
 
         <div className="flex min-h-0 flex-1">
           <aside className="hidden w-[240px] shrink-0 border-r border-sidebar-border lg:block">
-            <SidebarContent workspaces={workspaces} myWorkCount={myWorkCount} />
+            <SidebarContent
+            workspaces={workspaces}
+            myWorkCount={myWorkCount}
+            recentBoards={recentBoards}
+          />
           </aside>
           <main
             id="main-content"

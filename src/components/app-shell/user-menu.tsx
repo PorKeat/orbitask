@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { LogOut, Moon, Sun } from "lucide-react";
+import { Check, LogOut, Monitor, Moon, Rows3, Sun } from "lucide-react";
+import { useDensity } from "@/components/density-provider";
 import { useTheme } from "@/components/theme-provider";
 
 import { setThemeWithTransition } from "@/lib/theme";
@@ -20,7 +21,8 @@ import type { CurrentUser } from "@/lib/types";
 
 export function UserMenu({ user }: { user: CurrentUser }) {
   const [pending, startTransition] = useTransition();
-  const { resolvedTheme, setTheme } = useTheme();
+  const { theme, resolvedTheme, setTheme } = useTheme();
+  const { density, toggleDensity } = useDensity();
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => setMounted(true), []);
@@ -61,6 +63,22 @@ export function UserMenu({ user }: { user: CurrentUser }) {
               ? "Switch to light mode"
               : "Switch to dark mode"
             : "Toggle theme"}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => setTheme("system")}>
+          <Monitor className="size-4" />
+          <span className="flex-1">Use system theme</span>
+          {mounted && theme === "system" && (
+            <Check className="size-3.5 text-muted-foreground" />
+          )}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={toggleDensity}>
+          <Rows3 className="size-4" />
+          <span className="flex-1">
+            {density === "compact" ? "Comfortable density" : "Compact density"}
+          </span>
+          {mounted && density === "compact" && (
+            <Check className="size-3.5 text-muted-foreground" />
+          )}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem

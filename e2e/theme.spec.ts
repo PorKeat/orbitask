@@ -17,7 +17,7 @@ test("light and dark mode switch, apply to boards, and persist", async ({
   await expect(page.locator("html")).toHaveClass(/light/);
   expect(
     await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
-  ).toBe("rgb(247, 247, 245)");
+  ).toBe("rgb(246, 247, 249)");
   await page.screenshot({ path: "test-results/theme-home-light.png" });
 
   const workspaceId = await createWorkspace(
@@ -38,7 +38,7 @@ test("light and dark mode switch, apply to boards, and persist", async ({
       .locator(".kanban-list")
       .first()
       .evaluate((node) => getComputedStyle(node).backgroundColor),
-  ).toBe("rgba(255, 255, 255, 0.95)");
+  ).toBe("rgb(251, 251, 253)");
 
   await page.getByRole("button", { name: "Add a card" }).first().click();
   const composer = page.getByPlaceholder("Enter a title…").first();

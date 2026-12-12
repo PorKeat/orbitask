@@ -52,7 +52,7 @@ export function MapView({
         zoomControl: true,
       });
       leaflet
-        .tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        .tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
           attribution: "© OpenStreetMap contributors",
           maxZoom: 19,
         })
@@ -95,7 +95,7 @@ export function MapView({
               ? "#f43f5e"
               : card.priority === "HIGH"
                 ? "#f97316"
-                : "#2840ff",
+                : "#3355ff",
           fillOpacity: 1,
         });
         marker.bindTooltip(

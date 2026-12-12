@@ -103,7 +103,7 @@ export function TableView({
             setAscending(true);
           }
         }}
-        className="inline-flex items-center gap-1 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
+        className="inline-flex items-center gap-1 text-left text-xs font-medium text-muted-foreground"
       >
         {label}
         {active &&
@@ -136,7 +136,7 @@ export function TableView({
 
       <div className="min-h-0 flex-1 overflow-auto">
         <table className="w-full min-w-[980px] border-collapse text-sm">
-          <thead className="sticky top-0 z-10 bg-muted/70 backdrop-blur-sm">
+          <thead className="sticky top-0 z-10 bg-muted">
             <tr className="border-b border-border/70">
               <th className="w-8 px-3 py-2" />
               <th className="px-3 py-2">{header("title", "Card")}</th>

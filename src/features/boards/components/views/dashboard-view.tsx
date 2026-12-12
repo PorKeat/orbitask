@@ -76,7 +76,7 @@ function Stat({
 }) {
   return (
     <div className="rounded-xl border border-border/70 bg-card p-4">
-      <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+      <p className="text-xs font-medium text-muted-foreground">
         {label}
       </p>
       <p

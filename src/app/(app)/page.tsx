@@ -159,9 +159,9 @@ export default async function HomePage() {
                               className={cn(
                                 "w-full rounded-sm",
                                 day.count > 0
-                                  ? "bg-foreground/70"
+                                  ? "bg-brand/75"
                                   : "bg-border",
-                                day.label === "Today" && "bg-foreground",
+                                day.label === "Today" && "bg-brand",
                               )}
                               style={{ height: `${height}%` }}
                             />

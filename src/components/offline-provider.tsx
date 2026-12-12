@@ -68,7 +68,7 @@ export function OfflineProvider({ userId }: { userId: string }) {
   return (
     <div
       role="status"
-      className="fixed inset-x-0 top-0 z-[100] flex items-center justify-center gap-2 border-b border-amber-500/30 bg-amber-500/15 px-4 py-1.5 text-xs font-medium text-amber-800 backdrop-blur-sm dark:text-amber-200"
+      className="fixed inset-x-0 top-0 z-[100] flex items-center justify-center gap-2 border-b border-amber-500/30 bg-amber-500/15 px-4 py-1.5 text-xs font-medium text-amber-800 dark:text-amber-200"
     >
       <CloudOff className="size-3.5" />
       You&apos;re offline. Recently visited pages stay available; changes are

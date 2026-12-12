@@ -134,6 +134,7 @@ export function BoardHeader({
   onOpenCard,
   selecting,
   onToggleSelecting,
+  showSelection = true,
 }: {
   board: HeaderBoard;
   role: Role;
@@ -147,6 +148,7 @@ export function BoardHeader({
   onOpenCard: (cardId: string) => void;
   selecting: boolean;
   onToggleSelecting: () => void;
+  showSelection?: boolean;
 }) {
   const router = useRouter();
   const [starPending, startStarTransition] = useTransition();
@@ -439,25 +441,6 @@ export function BoardHeader({
             </TooltipContent>
           </Tooltip>
 
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant={selecting ? "secondary" : "ghost"}
-                className="gap-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                onClick={onToggleSelecting}
-                aria-pressed={selecting}
-              >
-                <CheckSquare className="size-4" />
-                <span className="hidden sm:inline">
-                  {selecting ? "Done" : "Select"}
-                </span>
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              {selecting ? "Exit selection" : "Select cards for bulk actions"}
-            </TooltipContent>
-          </Tooltip>
-
           <Popover open={filterOpen} onOpenChange={setFilterOpen}>
             <PopoverTrigger asChild>
               <Button
@@ -699,6 +682,12 @@ export function BoardHeader({
                 <ArrowRightLeft className="size-4" />
                 Switch board
               </DropdownMenuItem>
+              {showSelection && (
+                <DropdownMenuItem onSelect={onToggleSelecting}>
+                  <CheckSquare className="size-4" />
+                  {selecting ? "Exit selection" : "Select cards"}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 disabled={!canManage}

@@ -16,7 +16,6 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
-  Flag,
   Hash,
   Loader2,
   MessageSquare,
@@ -525,7 +524,6 @@ function SortableCard({
     Boolean(due) ||
     card.priority !== "NONE" ||
     card.storyPoints !== null ||
-    Boolean(card.sprint) ||
     checklistTotal > 0 ||
     card.attachments.length > 0 ||
     card._count.comments > 0 ||
@@ -576,7 +574,7 @@ function SortableCard({
           </span>
         )}
 
-        <span className="block p-3.5">
+        <span className="block p-3.5" data-card-body>
           <span className="flex items-start gap-2">
             <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-medium text-foreground">
               {card.title}
@@ -593,23 +591,18 @@ function SortableCard({
           )}
 
           {card.labels.length > 0 && (
-            <span className="mt-2 flex flex-wrap gap-1">
-              {card.labels.slice(0, 2).map(({ label }) => (
+            <span className="mt-2 flex flex-wrap items-center gap-1">
+              {card.labels.slice(0, 5).map(({ label }) => (
                 <span
                   key={label.id}
                   title={label.name}
-                  className="inline-flex max-w-full items-center gap-1 rounded-full bg-muted/50 px-1.5 py-0.5 text-[11px] font-medium text-foreground/75 ring-1 ring-border/50"
-                >
-                  <span
-                    className="size-1.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: label.color }}
-                  />
-                  <span className="truncate">{label.name}</span>
-                </span>
+                  className="h-1.5 w-7 rounded-full"
+                  style={{ backgroundColor: label.color }}
+                />
               ))}
-              {card.labels.length > 2 && (
-                <span className="rounded-full bg-muted/50 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground ring-1 ring-border/50">
-                  +{card.labels.length - 2}
+              {card.labels.length > 5 && (
+                <span className="text-[10px] font-medium text-muted-foreground">
+                  +{card.labels.length - 5}
                 </span>
               )}
             </span>
@@ -618,14 +611,21 @@ function SortableCard({
           {hasMeta && (
             <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
               {card.priority !== "NONE" && (
-                <span
-                  className={cn(
-                    "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5",
-                    priorityMeta(card.priority).chip,
-                  )}
-                >
-                  <Flag className="size-3" />
-                  {priorityMeta(card.priority).label}
+                <span className="inline-flex items-center gap-1">
+                  <span
+                    className={cn(
+                      "size-1.5 shrink-0 rounded-full",
+                      priorityMeta(card.priority).dot,
+                    )}
+                  />
+                  <span
+                    className={cn(
+                      card.priority === "URGENT" &&
+                        "text-rose-600 dark:text-rose-400",
+                    )}
+                  >
+                    {priorityMeta(card.priority).label}
+                  </span>
                 </span>
               )}
               {card.storyPoints !== null && (
@@ -634,18 +634,13 @@ function SortableCard({
                   {card.storyPoints}
                 </span>
               )}
-              {card.sprint && (
-                <span className="inline-flex max-w-[120px] items-center gap-1 rounded-full bg-muted/60 px-1.5 py-0.5">
-                  <span className="truncate">{card.sprint.name}</span>
-                </span>
-              )}
               {due && (
                 <span
                   className={cn(
-                    "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5",
+                    "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5",
                     overdue
-                      ? "bg-rose-500/12 text-rose-700 dark:text-rose-300"
-                      : "bg-muted/60",
+                      ? "bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                      : "bg-muted/50",
                   )}
                 >
                   <CalendarDays className="size-3" />
@@ -678,7 +673,7 @@ function SortableCard({
                       name={user.name}
                       image={user.image}
                       size="sm"
-                      className="size-5 text-[8px] ring-2 ring-background"
+                      className="size-5 text-[8px] ring-2 ring-card"
                     />
                   ))}
                 </span>

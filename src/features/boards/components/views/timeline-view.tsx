@@ -116,8 +116,8 @@ export function TimelineView({
           className="relative"
           style={{ width: 220 + totalDays * DAY_WIDTH }}
         >
-          <div className="sticky top-0 z-10 flex border-b border-border/70 bg-muted/60 backdrop-blur-sm">
-            <div className="w-[220px] shrink-0 border-r border-border/60 px-3 py-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+          <div className="sticky top-0 z-10 flex border-b border-border/70 bg-muted">
+            <div className="w-[220px] shrink-0 border-r border-border/60 px-3 py-2 text-xs font-medium text-muted-foreground">
               Card
             </div>
             <div className="flex">
@@ -193,12 +193,13 @@ export function TimelineView({
                       }}
                       title={`${card.title} · ${format(range.start, "MMM d")} – ${format(range.end, "MMM d")}`}
                     >
-                      {card.storyPoints !== null && (
+                      {card.storyPoints !== null ? (
                         <span className="shrink-0 tabular-nums">
-                          {card.storyPoints}
+                          {card.storyPoints} pts
                         </span>
+                      ) : (
+                        <span className="truncate">{card.title}</span>
                       )}
-                      <span className="truncate">{card.title}</span>
                     </button>
                   </div>
                 </div>
@@ -215,7 +216,7 @@ export function TimelineView({
 
         {unscheduled.length > 0 && (
           <div className="border-t border-border/70 bg-muted/20 px-3 py-3">
-            <p className="mb-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+            <p className="mb-2 text-xs font-medium text-muted-foreground">
               Unscheduled
             </p>
             <div className="flex flex-wrap gap-1.5">

@@ -214,6 +214,29 @@ const myCardsWhere = (userId: string) => ({
   },
 });
 
+export async function getRecentBoards(userId: string, limit = 5) {
+  return prisma.boardView.findMany({
+    where: {
+      userId,
+      board: {
+        archivedAt: null,
+        workspace: { members: { some: { userId } } },
+      },
+    },
+    orderBy: { viewedAt: "desc" },
+    take: limit,
+    select: {
+      board: {
+        select: {
+          id: true,
+          name: true,
+          workspace: { select: { name: true } },
+        },
+      },
+    },
+  });
+}
+
 export async function getHomeData(userId: string) {
   const now = new Date();
   const startToday = startOfDay(now);

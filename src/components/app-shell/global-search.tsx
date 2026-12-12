@@ -140,7 +140,7 @@ export function GlobalSearch({ compact = false }: { compact?: boolean }) {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="group flex h-9 w-full items-center gap-2.5 rounded-lg border border-border/70 bg-muted/35 px-3 text-sm text-muted-foreground transition-colors hover:border-border hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="group flex h-9 w-full items-center gap-2.5 rounded-lg border border-border/80 bg-card px-3 text-sm text-muted-foreground transition-colors hover:border-foreground/20 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           aria-label="Search boards, cards, comments, and files"
         >
           <Search className="size-4 shrink-0 opacity-70" />

@@ -31,7 +31,7 @@ Built with Next.js 16, PostgreSQL, Keycloak SSO, Prisma, shadcn/ui, dnd-kit, and
 - **Offline mode** — installable PWA with an offline shell and cached reads of recently visited pages
 - **Search** — boards, cards, comments, and files across every workspace you belong to
 - **Security** — Keycloak SSO, database sessions, hashed single-use invite links, authorization on every action
-- **UI** — neutral near-black / warm-light chrome, flat surfaces, color only where it carries meaning, light + dark themes, Plus Jakarta Sans
+- **UI** — refined graphite and cool-neutral palette, compact metadata, recent boards, light / dark / system themes, compact density, Plus Jakarta Sans
 
 ## Methodologies and views
 
@@ -240,6 +240,6 @@ It deletes its workspace when finished. Do not run it against a database you car
 ## Development notes
 
 - `next.config.ts` intentionally disables Cache Components; this is a fully authenticated, mutation-heavy app and every board read is request-scoped.
-- Theme: dark-first with a smooth view-transition crossfade when switching light/dark; the toggle is in the top bar and account menu. The board cover is a compact header band and the kanban canvas stays neutral.
+- Theme: dark-first with a smooth view-transition crossfade when switching light/dark. The account menu also offers **Use system theme** and **Compact density**, both persisted locally. The board cover is a compact header band and the kanban canvas stays neutral.
 - Project conventions and hard rules live in [`AGENTS.md`](./AGENTS.md).
 - Brand usage, asset map, and colors live in [`BRAND.md`](./BRAND.md). Rebuild brand assets with `pnpm brand:assets`.

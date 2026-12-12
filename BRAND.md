@@ -28,20 +28,20 @@ Use the wide mark in the UI with the wordmark. Use the square version for favico
 - Font: Plus Jakarta Sans, 700
 - **Task** in the theme foreground color
 - **Flow** in a gradient:
-  - Light: `#0891B2 → #1D4ED8 → #6D28D9`
-  - Dark: `#09D8FF → #2840FF → #7C3AED`
+  - Light: `#0EA5C6 → #3355FF → #7C5CFF`
+  - Dark: `#22D3EE → #5B7CFF → #A78BFA`
 - Never apply the gradient to body copy.
 
 ## Colors
 
 | Role | Value |
 |---|---|
-| Brand blue | `#2840FF` |
-| Cyan accent | `#09D8FF` |
-| Violet accent | `#6308F5` |
+| Brand blue | `#3355FF` light · `#5B7CFF` dark |
+| Cyan accent | `#22D3EE` |
+| Violet accent | `#7C5CFF` |
 | App icon background | `#050814` |
-| Dark canvas | `#0B1220` |
-| Light canvas | `#F8FAFC` |
+| Dark canvas | `#0A0B0E` |
+| Light canvas | `#F6F7F9` |
 
 ## App icon
 

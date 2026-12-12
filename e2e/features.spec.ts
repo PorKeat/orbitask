@@ -66,7 +66,8 @@ test("priorities, recurrence, fields, comments, bulk actions, archive, audit, an
   await page.keyboard.press("Escape");
 
   // Bulk select and prioritize.
-  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByRole("button", { name: "Board menu" }).click();
+  await page.getByRole("menuitem", { name: "Select cards" }).click();
   await page.getByText(cardName, { exact: true }).click();
   await expect(page.getByText("1 selected")).toBeVisible();
   await page
@@ -78,7 +79,8 @@ test("priorities, recurrence, fields, comments, bulk actions, archive, audit, an
   });
 
   // Bulk move to another list.
-  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByRole("button", { name: "Board menu" }).click();
+  await page.getByRole("menuitem", { name: "Select cards" }).click();
   await page.getByText(cardName, { exact: true }).click();
   await page
     .getByRole("combobox", { name: "Move selected cards to a list" })

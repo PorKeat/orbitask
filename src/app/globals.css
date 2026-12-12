@@ -54,85 +54,85 @@
 
 :root {
   color-scheme: light;
-  --background: #f7f7f5;
-  --foreground: #121315;
+  --background: #f6f7f9;
+  --foreground: #0f1115;
   --card: #ffffff;
-  --card-foreground: #121315;
+  --card-foreground: #0f1115;
   --popover: #ffffff;
-  --popover-foreground: #121315;
-  --primary: #141517;
-  --primary-foreground: #fbfbf8;
-  --secondary: #efefeb;
-  --secondary-foreground: #1a1b1d;
-  --muted: #efefeb;
-  --muted-foreground: #5d6066;
-  --accent: #ecece7;
-  --accent-foreground: #151618;
-  --destructive: #c4242a;
-  --border: #e5e4df;
-  --input: #d9d8d3;
-  --ring: #141517;
-  --chart-1: #2840ff;
-  --chart-2: #247b50;
-  --chart-3: #f2b33d;
-  --chart-4: #7c3aed;
-  --chart-5: #c4242a;
+  --popover-foreground: #0f1115;
+  --primary: #111318;
+  --primary-foreground: #fafaf9;
+  --secondary: #eef0f4;
+  --secondary-foreground: #171a20;
+  --muted: #f0f2f5;
+  --muted-foreground: #5b6270;
+  --accent: #eaedf2;
+  --accent-foreground: #15181e;
+  --destructive: #c62f45;
+  --border: #e3e6eb;
+  --input: #d7dbe2;
+  --ring: #111318;
+  --chart-1: #3355ff;
+  --chart-2: #1f8a5b;
+  --chart-3: #d99a20;
+  --chart-4: #7c5cff;
+  --chart-5: #d1435b;
   --radius: 0.5rem;
-  --brand: #2840ff;
-  --brand-strong: #1d2fcc;
-  --brand-cyan: #09d8ff;
-  --brand-violet: #7c3aed;
-  --positive: #247b50;
-  --warning: #92400e;
-  --sidebar: #f2f2ef;
-  --sidebar-foreground: #1b1c1e;
-  --sidebar-primary: #141517;
+  --brand: #3355ff;
+  --brand-strong: #2444e0;
+  --brand-cyan: #09b8e8;
+  --brand-violet: #7c5cff;
+  --positive: #1f8a5b;
+  --warning: #9a6700;
+  --sidebar: #f1f3f6;
+  --sidebar-foreground: #15171b;
+  --sidebar-primary: #111318;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e7e7e2;
-  --sidebar-accent-foreground: #111214;
-  --sidebar-border: #e2e1dc;
-  --sidebar-ring: #141517;
+  --sidebar-accent: #e6e9ef;
+  --sidebar-accent-foreground: #111318;
+  --sidebar-border: #dfe3e9;
+  --sidebar-ring: #111318;
 }
 
 .dark {
   color-scheme: dark;
-  --background: #08090a;
-  --foreground: #f4f4f2;
-  --card: #111214;
-  --card-foreground: #f4f4f2;
-  --popover: #15171a;
-  --popover-foreground: #f4f4f2;
-  --primary: #f4f4f2;
-  --primary-foreground: #0a0b0c;
-  --secondary: #1a1c1f;
-  --secondary-foreground: #e5e5e2;
-  --muted: #191b1e;
-  --muted-foreground: #b4b6bb;
-  --accent: #1d2024;
-  --accent-foreground: #f4f4f2;
-  --destructive: #e5566f;
-  --border: #232529;
-  --input: #2c2f34;
-  --ring: #f4f4f2;
-  --chart-1: #2840ff;
+  --background: #0a0b0e;
+  --foreground: #f2f4f7;
+  --card: #111318;
+  --card-foreground: #f2f4f7;
+  --popover: #15181d;
+  --popover-foreground: #f2f4f7;
+  --primary: #f2f4f7;
+  --primary-foreground: #0a0b0e;
+  --secondary: #1a1d23;
+  --secondary-foreground: #e7eaf0;
+  --muted: #191c22;
+  --muted-foreground: #a4aab6;
+  --accent: #21252d;
+  --accent-foreground: #f2f4f7;
+  --destructive: #ef6b84;
+  --border: #242830;
+  --input: #2c313a;
+  --ring: #f2f4f7;
+  --chart-1: #6e8bff;
   --chart-2: #3fc07a;
   --chart-3: #f2b33d;
-  --chart-4: #9b7cff;
-  --chart-5: #e5566f;
-  --brand: #4f6bff;
-  --brand-strong: #3f5ae6;
-  --brand-cyan: #09d8ff;
-  --brand-violet: #7c3aed;
+  --chart-4: #a78bfa;
+  --chart-5: #f0718a;
+  --brand: #5b7cff;
+  --brand-strong: #4766f0;
+  --brand-cyan: #22d3ee;
+  --brand-violet: #a78bfa;
   --positive: #3fc07a;
   --warning: #f2b33d;
-  --sidebar: #060708;
-  --sidebar-foreground: #c7c9ce;
-  --sidebar-primary: #f4f4f2;
-  --sidebar-primary-foreground: #0a0b0c;
-  --sidebar-accent: #141619;
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: #1b1d21;
-  --sidebar-ring: #f4f4f2;
+  --sidebar: #08090b;
+  --sidebar-foreground: #b9bec8;
+  --sidebar-primary: #f2f4f7;
+  --sidebar-primary-foreground: #0a0b0e;
+  --sidebar-accent: #15181d;
+  --sidebar-accent-foreground: #f2f4f7;
+  --sidebar-border: #1d2128;
+  --sidebar-ring: #f2f4f7;
 }
 
 @layer base {
@@ -148,6 +148,8 @@
   }
   html {
     @apply font-sans;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    letter-spacing: -0.006em;
   }
   ::selection {
     background: color-mix(in srgb, var(--primary) 35%, transparent);
@@ -170,20 +172,45 @@
 
 @layer utilities {
   .kanban-list {
-    background-color: rgba(255, 255, 255, 0.95);
-    border: 1px solid rgba(15, 23, 42, 0.09);
+    background-color: #fbfbfd;
+    border: 1px solid #e5e8ee;
   }
   .dark .kanban-list {
-    background-color: rgba(17, 18, 20, 0.95);
-    border-color: rgba(255, 255, 255, 0.08);
+    background-color: #0f1115;
+    border-color: #1e2229;
   }
   .kanban-card {
     background-color: #ffffff;
-    border: 1px solid rgba(15, 23, 42, 0.07);
+    border: 1px solid #e7e9ef;
   }
   .dark .kanban-card {
-    background-color: #17191c;
-    border-color: rgba(255, 255, 255, 0.07);
+    background-color: #16191f;
+    border-color: #23272f;
+  }
+  .dark .leaflet-tile {
+    filter: brightness(0.62) contrast(1.08) saturate(0.7);
+  }
+  .dark .leaflet-container {
+    background: #0a0b0e;
+  }
+  .dark .leaflet-control-attribution {
+    background: rgba(10, 11, 14, 0.8);
+    color: #8b919c;
+  }
+  .dark .leaflet-control-attribution a {
+    color: #a4aab6;
+  }
+  html[data-density="compact"] [data-card-body] {
+    padding: 0.625rem 0.75rem;
+  }
+  html[data-density="compact"] [data-backlog-row] {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+  html[data-density="compact"] table th,
+  html[data-density="compact"] table td {
+    padding-top: 0.375rem;
+    padding-bottom: 0.375rem;
   }
   .scrollbar-none {
     scrollbar-width: none;
@@ -193,13 +220,13 @@
     display: none;
   }
   .brand-flow {
-    background-image: linear-gradient(90deg, #0891b2 0%, #1d4ed8 45%, #6d28d9 100%);
+    background-image: linear-gradient(90deg, #0ea5c6 0%, #3355ff 48%, #7c5cff 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
   }
   .dark .brand-flow {
-    background-image: linear-gradient(90deg, #09d8ff 0%, #2840ff 45%, #7c3aed 100%);
+    background-image: linear-gradient(90deg, #22d3ee 0%, #5b7cff 48%, #a78bfa 100%);
   }
 }
 

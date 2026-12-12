@@ -49,30 +49,32 @@ export function ViewSwitcher({
   return (
     <nav
       aria-label="Board views"
-      className="flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-border/70 bg-background px-2 py-1.5 sm:px-3"
+      className="flex shrink-0 items-center gap-3 overflow-x-auto border-b border-border/70 bg-background px-2 py-2 sm:px-3"
     >
-      {VIEWS.map((view) => {
-        const Icon = view.icon;
-        const selected = view.value === active;
-        return (
-          <Link
-            key={view.value}
-            href={`/b/${boardId}?view=${view.value}`}
-            aria-current={selected ? "page" : undefined}
-            className={cn(
-              "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-              selected
-                ? "bg-muted text-foreground"
-                : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-            )}
-          >
-            <Icon className="size-3.5" />
-            {view.label}
-          </Link>
-        );
-      })}
+      <div className="flex items-center gap-0.5 rounded-lg border border-border/60 bg-muted/35 p-0.5">
+        {VIEWS.map((view) => {
+          const Icon = view.icon;
+          const selected = view.value === active;
+          return (
+            <Link
+              key={view.value}
+              href={`/b/${boardId}?view=${view.value}`}
+              aria-current={selected ? "page" : undefined}
+              className={cn(
+                "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                selected
+                  ? "bg-card text-foreground ring-1 ring-border/70"
+                  : "text-muted-foreground hover:bg-background/60 hover:text-foreground",
+              )}
+            >
+              <Icon className="size-3.5" />
+              {view.label}
+            </Link>
+          );
+        })}
+      </div>
       {methodology && (
-        <span className="ml-auto hidden shrink-0 rounded-full border border-border/70 bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline">
+        <span className="ml-auto hidden shrink-0 rounded-md border border-border/60 bg-muted/30 px-2 py-1 text-[11px] font-medium text-muted-foreground sm:inline">
           {METHODOLOGY_LABELS[methodology] ?? methodology}
         </span>
       )}
