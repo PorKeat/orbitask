@@ -671,12 +671,12 @@ export function CardDialog({
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent
           showCloseButton={false}
-          className="max-h-[92dvh] w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0 sm:max-w-3xl"
+          className="h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0 sm:h-[min(92dvh,900px)] sm:max-w-[1120px]"
           onPaste={handlePaste}
         >
           <DialogTitle className="sr-only">{card.title}</DialogTitle>
 
-          <div className="flex max-h-[92dvh] flex-col">
+          <div className="flex h-full min-h-0 flex-col">
             {cover && (
               <button
                 type="button"
@@ -746,6 +746,26 @@ export function CardDialog({
                     ) : (
                       <EyeOff className="size-4" />
                     )}
+                  </Button>
+
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="lg:hidden"
+                    aria-label="Jump to comments"
+                    onClick={() => {
+                      const reduced = window.matchMedia(
+                        "(prefers-reduced-motion: reduce)",
+                      ).matches;
+                      document
+                        .getElementById("card-comments-panel")
+                        ?.scrollIntoView({
+                          behavior: reduced ? "auto" : "smooth",
+                          block: "start",
+                        });
+                    }}
+                  >
+                    <MessageSquare className="size-4" />
                   </Button>
 
                   <DropdownMenu>
@@ -1332,8 +1352,9 @@ export function CardDialog({
               </div>
             </header>
 
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              <div className="space-y-7 px-4 py-5 sm:px-6">
+            <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_360px] lg:overflow-hidden">
+              <div className="lg:min-h-0 lg:overflow-y-auto">
+                <div className="space-y-7 px-4 py-5 sm:px-6">
                 <section>
                   <div className="mb-2 flex items-center justify-between">
                     <h3 className="flex items-center gap-1.5 text-[13px] font-semibold">
@@ -2009,17 +2030,119 @@ export function CardDialog({
                     </div>
                   )}
 
-                  <div className="mt-4 flex items-center justify-between gap-3 border-t border-border/60 pt-4">
-                    <h3 className="flex items-center gap-1.5 text-[13px] font-semibold">
-                      <MessageSquare className="size-4 text-muted-foreground" />
-                      Comments
-                      {(details?.comments.length ?? card._count.comments) >
-                        0 && (
-                        <span className="text-[11px] font-normal text-muted-foreground">
-                          {details?.comments.length ?? card._count.comments}
-                        </span>
-                      )}
+                  <div
+                    {...dropzone.getRootProps()}
+                    className={cn(
+                      "mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-border/80 bg-muted/10 px-3 py-2.5 text-xs text-muted-foreground transition-colors",
+                      dropzone.isDragActive && "border-primary bg-primary/10",
+                      uploading && "opacity-70",
+                    )}
+                  >
+                    <input {...dropzone.getInputProps()} />
+                    <span className="flex items-center gap-1.5">
+                      <Upload className="size-3.5" />
+                      {uploading ? "Uploading…" : "Drop files or paste"}
+                    </span>
+                    <span className="hidden text-[11px] sm:inline">
+                      Images or PDF · 15 MB
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      className="ml-auto"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        dropzone.open();
+                      }}
+                      disabled={uploading}
+                    >
+                      Choose files
+                    </Button>
+                  </div>
+                </section>
+                </div>
+              </div>
+              <aside
+                id="card-comments-panel"
+                className="border-t border-border/70 bg-muted/10 lg:min-h-0 lg:overflow-y-auto lg:border-t-0 lg:border-l"
+              >
+                <div className="space-y-5 px-4 py-5 sm:px-5">
+                  <div className="flex items-center gap-2">
+                    <MessageSquare className="size-4 text-muted-foreground" />
+                    <h3 className="text-[13px] font-semibold">
+                      Comments &amp; activity
                     </h3>
+                    {(details?.comments.length ?? card._count.comments) > 0 && (
+                      <span className="text-[11px] font-normal text-muted-foreground">
+                        {details?.comments.length ?? card._count.comments}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="mt-3 space-y-2">
+                    <Textarea
+                      value={commentBody}
+                      onChange={(event) => setCommentBody(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                          event.preventDefault();
+                          submitComment();
+                        }
+                      }}
+                      placeholder="Write a comment… Use @ to mention a member."
+                      rows={2}
+                      maxLength={5000}
+                      className="min-h-16 w-full resize-y border-border/70 bg-muted/20 text-sm"
+                    />
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Popover open={mentionOpen} onOpenChange={setMentionOpen}>
+                        <PopoverTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon-sm"
+                            aria-label="Mention a member"
+                          >
+                            @
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent align="end" className="w-56 p-1">
+                          {members.map((member) => (
+                            <button
+                              key={member.userId}
+                              type="button"
+                              onClick={() => insertMention(member.user.name ?? "")}
+                              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted"
+                            >
+                              <UserAvatar
+                                name={member.user.name}
+                                image={member.user.image}
+                                className="size-6 rounded-full text-[10px]"
+                              />
+                              <span className="truncate">
+                                {member.user.name ?? "Member"}
+                              </span>
+                            </button>
+                          ))}
+                        </PopoverContent>
+                      </Popover>
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="gap-1.5"
+                        aria-label="Post comment"
+                        onClick={submitComment}
+                        disabled={pending || !commentBody.trim()}
+                      >
+                        {pending ? (
+                          <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                          <Send className="size-3.5" />
+                        )}
+                        Post
+                      </Button>
+                    </div>
                   </div>
 
                   {detailsLoading && !details && (
@@ -2089,69 +2212,6 @@ export function CardDialog({
                     </div>
                   )}
 
-                  <div className="mt-3 flex gap-2">
-                    <Textarea
-                      value={commentBody}
-                      onChange={(event) => setCommentBody(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                          event.preventDefault();
-                          submitComment();
-                        }
-                      }}
-                      placeholder="Write a comment… Use @ to mention a member."
-                      rows={2}
-                      maxLength={5000}
-                      className="min-h-16 resize-y border-border/70 bg-muted/20 text-sm"
-                    />
-                    <div className="flex flex-col gap-1.5">
-                      <Popover open={mentionOpen} onOpenChange={setMentionOpen}>
-                        <PopoverTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon-sm"
-                            aria-label="Mention a member"
-                          >
-                            @
-                          </Button>
-                        </PopoverTrigger>
-                        <PopoverContent align="end" className="w-56 p-1">
-                          {members.map((member) => (
-                            <button
-                              key={member.userId}
-                              type="button"
-                              onClick={() => insertMention(member.user.name ?? "")}
-                              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted"
-                            >
-                              <UserAvatar
-                                name={member.user.name}
-                                image={member.user.image}
-                                className="size-6 rounded-full text-[10px]"
-                              />
-                              <span className="truncate">
-                                {member.user.name ?? "Member"}
-                              </span>
-                            </button>
-                          ))}
-                        </PopoverContent>
-                      </Popover>
-                      <Button
-                        type="button"
-                        size="icon-sm"
-                        aria-label="Post comment"
-                        onClick={submitComment}
-                        disabled={pending || !commentBody.trim()}
-                      >
-                        {pending ? (
-                          <Loader2 className="size-3.5 animate-spin" />
-                        ) : (
-                          <Send className="size-3.5" />
-                        )}
-                      </Button>
-                    </div>
-                  </div>
-
                   {details && details.activity.length > 0 && (
                     <div className="mt-5 border-t border-border/60 pt-4">
                       <h3 className="text-[13px] font-semibold">Activity</h3>
@@ -2181,39 +2241,8 @@ export function CardDialog({
                       </ul>
                     </div>
                   )}
-
-                  <div
-                    {...dropzone.getRootProps()}
-                    className={cn(
-                      "mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-border/80 bg-muted/10 px-3 py-2.5 text-xs text-muted-foreground transition-colors",
-                      dropzone.isDragActive && "border-primary bg-primary/10",
-                      uploading && "opacity-70",
-                    )}
-                  >
-                    <input {...dropzone.getInputProps()} />
-                    <span className="flex items-center gap-1.5">
-                      <Upload className="size-3.5" />
-                      {uploading ? "Uploading…" : "Drop files or paste"}
-                    </span>
-                    <span className="hidden text-[11px] sm:inline">
-                      Images or PDF · 15 MB
-                    </span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      className="ml-auto"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        dropzone.open();
-                      }}
-                      disabled={uploading}
-                    >
-                      Choose files
-                    </Button>
-                  </div>
-                </section>
-              </div>
+                </div>
+              </aside>
             </div>
           </div>
         </DialogContent>

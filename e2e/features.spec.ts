@@ -62,7 +62,9 @@ test("priorities, recurrence, fields, comments, bulk actions, archive, audit, an
   await expect(
     cardDialog.getByText("Searchable widget note for the team."),
   ).toBeVisible();
-  await expect(cardDialog.getByText("Activity")).toBeVisible();
+  await expect(
+    cardDialog.getByText("Activity", { exact: true }),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
 
   // Bulk select and prioritize.
