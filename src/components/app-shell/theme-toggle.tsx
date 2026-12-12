@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
+
+import { setThemeWithTransition } from "@/lib/theme";
 import { Moon, Sun } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -32,7 +34,9 @@ export function ThemeToggle({ className }: { className?: string }) {
           size="icon"
           className={className}
           aria-label={label}
-          onClick={() => setTheme(isDark ? "light" : "dark")}
+          onClick={() =>
+            setThemeWithTransition(setTheme, isDark ? "light" : "dark")
+          }
         >
           {mounted && !isDark ? (
             <Moon className="size-4.5" />

@@ -210,3 +210,50 @@
     scroll-behavior: auto !important;
   }
 }
+
+
+/* Theme switching: view-transition crossfade with a CSS fallback. */
+::view-transition-old(root) {
+  animation: theme-fade-out 180ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+::view-transition-new(root) {
+  animation: theme-fade-in 260ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+@keyframes theme-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes theme-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.theme-transition,
+.theme-transition *,
+.theme-transition *::before,
+.theme-transition *::after {
+  transition:
+    background-color 250ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 250ms cubic-bezier(0.2, 0, 0, 1),
+    color 250ms cubic-bezier(0.2, 0, 0, 1),
+    fill 250ms cubic-bezier(0.2, 0, 0, 1),
+    stroke 250ms cubic-bezier(0.2, 0, 0, 1) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
+
+  .theme-transition,
+  .theme-transition *,
+  .theme-transition *::before,
+  .theme-transition *::after {
+    transition: none !important;
+  }
+}

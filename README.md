@@ -157,6 +157,6 @@ Playwright expects the Docker services, `pnpm dev`, and `pnpm realtime` to be ru
 ## Development notes
 
 - `next.config.ts` intentionally disables Cache Components; this is a fully authenticated, mutation-heavy app and every board read is request-scoped.
-- Theme: dark-first with a light theme toggle in the top bar (also available in the account menu); the board cover is a compact header band and the kanban canvas stays neutral.
+- Theme: dark-first with a smooth view-transition crossfade when switching light/dark; the toggle is in the top bar and account menu. The board cover is a compact header band and the kanban canvas stays neutral.
 - Project conventions and hard rules live in [`AGENTS.md`](./AGENTS.md).
 - Brand usage, asset map, and colors live in [`BRAND.md`](./BRAND.md). Rebuild brand assets with `pnpm brand:assets`.

@@ -4,6 +4,8 @@ import { useEffect, useState, useTransition } from "react";
 import { LogOut, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 
+import { setThemeWithTransition } from "@/lib/theme";
+
 import { signOutAction } from "@/app/actions/auth";
 import { UserAvatar } from "@/components/user-avatar";
 import {
@@ -45,7 +47,9 @@ export function UserMenu({ user }: { user: CurrentUser }) {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem
-          onSelect={() => setTheme(isDark ? "light" : "dark")}
+          onSelect={() =>
+            setThemeWithTransition(setTheme, isDark ? "light" : "dark")
+          }
         >
           {mounted && !isDark ? (
             <Moon className="size-4" />
