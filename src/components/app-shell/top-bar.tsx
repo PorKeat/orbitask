@@ -20,13 +20,11 @@ export function TopBar({
   user,
   onOpenSidebar,
   notifications = [],
-  accountUrl,
   activeWorkspaceId,
 }: {
   user: CurrentUser;
   onOpenSidebar: () => void;
   notifications?: MentionNotification[];
-  accountUrl?: string;
   activeWorkspaceId?: string;
 }) {
   const [helpOpen, setHelpOpen] = useState(false);
@@ -89,17 +87,12 @@ export function TopBar({
           <NotificationBell notifications={notifications} />
           <UserMenu
             user={user}
-            accountUrl={accountUrl}
             activeWorkspaceId={activeWorkspaceId}
             onOpenHelp={() => setHelpOpen(true)}
           />
         </div>
       </header>
-      <HelpDialog
-        open={helpOpen}
-        onOpenChange={setHelpOpen}
-        accountUrl={accountUrl}
-      />
+      <HelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
     </>
   );
 }

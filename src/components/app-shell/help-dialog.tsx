@@ -19,11 +19,9 @@ const SHORTCUTS = [
 export function HelpDialog({
   open,
   onOpenChange,
-  accountUrl,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  accountUrl?: string;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -80,17 +78,6 @@ export function HelpDialog({
               Contact support
               <ExternalLink className="size-3" />
             </a>
-            {accountUrl && (
-              <a
-                href={accountUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border/70 bg-background px-2.5 text-xs font-medium transition-colors hover:bg-muted"
-              >
-                Manage account
-                <ExternalLink className="size-3" />
-              </a>
-            )}
           </div>
         </section>
       </DialogContent>

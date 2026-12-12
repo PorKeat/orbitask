@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   Activity,
   Check,
-  ExternalLink,
   HelpCircle,
   Keyboard,
   ListChecks,
@@ -37,12 +36,10 @@ import type { CurrentUser } from "@/lib/types";
 
 export function UserMenu({
   user,
-  accountUrl,
   activeWorkspaceId,
   onOpenHelp,
 }: {
   user: CurrentUser;
-  accountUrl?: string;
   activeWorkspaceId?: string;
   onOpenHelp: () => void;
 }) {
@@ -77,18 +74,6 @@ export function UserMenu({
               </span>
             </span>
           </DropdownMenuLabel>
-
-          {accountUrl && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem asChild>
-                <a href={accountUrl} target="_blank" rel="noreferrer">
-                  <ExternalLink className="size-4" />
-                  Manage account
-                </a>
-              </DropdownMenuItem>
-            </>
-          )}
 
           <DropdownMenuSeparator />
           <DropdownMenuItem asChild>

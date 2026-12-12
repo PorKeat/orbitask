@@ -27,10 +27,6 @@ export default async function AppLayout({
     getRecentMentions(user.id),
   ]);
 
-  const issuer = process.env.AUTH_KEYCLOAK_ISSUER;
-  const accountUrl = issuer
-    ? `${issuer.replace(/\/$/, "")}/account`
-    : undefined;
   const notifications = mentions.map((mention) => ({
     id: mention.commentId,
     body: mention.comment.body,
@@ -51,7 +47,6 @@ export default async function AppLayout({
       myWorkCount={myWorkCount}
       recentBoards={recentBoards.map((entry) => entry.board)}
       notifications={notifications}
-      accountUrl={accountUrl}
     >
       {children}
     </AppShell>
