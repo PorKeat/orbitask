@@ -12,7 +12,9 @@ A ringed planet with a white orbital swoosh and a four-point sparkle. The mark r
 
 | File | Use |
 |---|---|
-| `public/brand/orbitask-mark.svg` | Top bar, login, invite page |
+| `public/brand/orbitask-logo-light.svg` | Full logo on light surfaces |
+| `public/brand/orbitask-logo-dark.svg` | Full logo on dark surfaces |
+| `public/brand/orbitask-mark.svg` | Compact mark, top bar, invite page |
 | `public/brand/orbitask-mark-square.svg` | Square/padded version for icons |
 | `public/brand/orbitask-mark.png` | 1200 px wide transparent master |
 | `public/brand/orbitask-mark-square.png` | 1024 px square transparent mark |
@@ -26,8 +28,9 @@ Use the mark beside the wordmark in the UI. Use the square version for favicons,
 ## Wordmark
 
 - Font: Plus Jakarta Sans, 700
-- **Orbitask** in the theme foreground color
+- **Orbitask** in `#0B1020` on light surfaces and `#F7F4FF` on dark surfaces
 - A violet four-point sparkle sits above the **i**
+- Use the supplied light/dark logo SVGs instead of recoloring the wordmark by hand
 - Never apply a gradient to body copy
 
 ## Colors
@@ -35,6 +38,8 @@ Use the mark beside the wordmark in the UI. Use the square version for favicons,
 | Role | Value |
 |---|---|
 | Orbit blue | `#3355FF` light · `#5B7CFF` dark |
+| Orbit lavender | `#DDD6FE` |
+| Orbit violet | `#7C3AED` light · `#A78BFA` dark |
 | Electric cyan | `#22A6FF` |
 | Deep violet | `#7C3AED` |
 | Magenta | `#D946EF` |
