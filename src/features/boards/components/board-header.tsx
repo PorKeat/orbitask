@@ -547,7 +547,11 @@ export function BoardHeader({
                       onFiltersChange({ ...filters, sprint: value })
                     }
                   >
-                    <SelectTrigger size="sm" className="w-full">
+                    <SelectTrigger
+                      size="sm"
+                      className="w-full"
+                      aria-label="Filter by sprint"
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

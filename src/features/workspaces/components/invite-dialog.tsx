@@ -184,7 +184,10 @@ export function InviteDialog({
             value={role}
             onValueChange={(value) => setRole(value as "MEMBER" | "ADMIN")}
           >
-            <SelectTrigger className="h-7 w-[240px]">
+            <SelectTrigger
+              className="h-7 w-[240px]"
+              aria-label="Invite role"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

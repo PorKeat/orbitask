@@ -508,9 +508,11 @@ function SprintSection({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="space-y-2">
-            <Label>Move unfinished cards to</Label>
+            <Label htmlFor="sprint-destination">
+              Move unfinished cards to
+            </Label>
             <Select value={destination} onValueChange={setDestination}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger id="sprint-destination" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

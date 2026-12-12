@@ -130,9 +130,9 @@ export function CreateBoardDialog({
           </div>
 
           <div className="space-y-2">
-            <Label>Workspace</Label>
+            <Label htmlFor="board-workspace">Workspace</Label>
             <Select value={workspaceId} onValueChange={setWorkspaceId}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger id="board-workspace" className="w-full">
                 <SelectValue placeholder="Choose a workspace" />
               </SelectTrigger>
               <SelectContent>

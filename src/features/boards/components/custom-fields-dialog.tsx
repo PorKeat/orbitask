@@ -121,14 +121,14 @@ export function ManageCustomFieldsDialog({
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label>Type</Label>
+              <Label htmlFor="custom-field-type">Type</Label>
               <Select
                 value={type}
                 onValueChange={(value) =>
                   setType(value as "TEXT" | "NUMBER" | "SELECT")
                 }
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger id="custom-field-type" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

@@ -8,7 +8,7 @@
   A focused, real-time kanban workspace for small teams.
 </p>
 
-Built with Next.js 16, PostgreSQL, Keycloak SSO, Prisma, shadcn/ui, dnd-kit, and Socket.IO.
+Built with Next.js 16, PostgreSQL, Keycloak SSO, Prisma, shadcn/ui, React Bits GlideSelect, dnd-kit, and Socket.IO.
 
 ![Stack](https://img.shields.io/badge/Next.js-16.5-black) ![React](https://img.shields.io/badge/React-19-61dafb) ![Postgres](https://img.shields.io/badge/PostgreSQL-17-336791) ![Keycloak](https://img.shields.io/badge/Keycloak-OIDC-4d9c3f)
 
@@ -31,7 +31,7 @@ Built with Next.js 16, PostgreSQL, Keycloak SSO, Prisma, shadcn/ui, dnd-kit, and
 - **Offline mode** — installable PWA with an offline shell and cached reads of recently visited pages
 - **Search** — boards, cards, comments, and files across every workspace you belong to
 - **Security** — Keycloak SSO, database sessions, hashed single-use invite links, authorization on every action
-- **UI** — violet-forward liquid-glass palette with a fluid ambient background, compact metadata, recent boards, mention notifications, help/shortcut dialog, account menu with theme and workspace actions, light / dark / system themes, compact density, Plus Jakarta Sans
+- **UI** — blue-forward liquid-glass palette with a fluid ambient background, GlideSelect dropdowns, compact metadata, recent boards, mention notifications, help/shortcut dialog, account menu with theme and workspace actions, light / dark / system themes, compact density, Plus Jakarta Sans
 
 ## Methodologies and views
 
@@ -74,7 +74,7 @@ Built as an **operate-first app**, not a marketing template:
 | Layer | Technology |
 | --- | --- |
 | App | Next.js 16 (App Router), React 19, TypeScript |
-| UI | Tailwind CSS 4, shadcn/ui, Radix, Lucide, dnd-kit, GSAP |
+| UI | Tailwind CSS 4, shadcn/ui, Radix, React Bits GlideSelect, Lucide, dnd-kit, GSAP |
 | Data | PostgreSQL 17, Prisma 6 |
 | Auth | Auth.js v5 + Keycloak (OIDC) |
 | Realtime | Socket.IO service + Postgres `LISTEN/NOTIFY` |

@@ -494,9 +494,9 @@ export function BoardMethodologyDialog({
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-2">
-            <Label>Methodology</Label>
+            <Label htmlFor="board-methodology-setting">Methodology</Label>
             <Select value={value} onValueChange={setValue}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger id="board-methodology-setting" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
