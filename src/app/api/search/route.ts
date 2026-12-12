@@ -10,13 +10,14 @@ export async function GET(request: NextRequest) {
 
   const query = request.nextUrl.searchParams.get("q")?.trim() ?? "";
   if (query.length < 2) {
-    return Response.json({ boards: [], cards: [] });
+    return Response.json({ boards: [], cards: [], comments: [], files: [] });
   }
 
-  const [boards, cards] = await Promise.all([
+  const [boards, cards, comments, files] = await Promise.all([
     prisma.board.findMany({
       where: {
         workspace: { members: { some: { userId } } },
+        archivedAt: null,
         name: { contains: query, mode: "insensitive" },
       },
       take: 5,
@@ -31,7 +32,10 @@ export async function GET(request: NextRequest) {
     }),
     prisma.card.findMany({
       where: {
-        board: { workspace: { members: { some: { userId } } } },
+        board: {
+          archivedAt: null,
+          workspace: { members: { some: { userId } } },
+        },
         OR: [
           { title: { contains: query, mode: "insensitive" } },
           { description: { contains: query, mode: "insensitive" } },
@@ -45,7 +49,56 @@ export async function GET(request: NextRequest) {
         board: { select: { id: true, name: true } },
       },
     }),
+    prisma.comment.findMany({
+      where: {
+        body: { contains: query, mode: "insensitive" },
+        card: {
+          board: {
+            archivedAt: null,
+            workspace: { members: { some: { userId } } },
+          },
+        },
+      },
+      take: 5,
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        body: true,
+        author: { select: { name: true } },
+        card: {
+          select: {
+            id: true,
+            title: true,
+            board: { select: { id: true, name: true } },
+          },
+        },
+      },
+    }),
+    prisma.attachment.findMany({
+      where: {
+        fileName: { contains: query, mode: "insensitive" },
+        card: {
+          board: {
+            archivedAt: null,
+            workspace: { members: { some: { userId } } },
+          },
+        },
+      },
+      take: 5,
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        fileName: true,
+        card: {
+          select: {
+            id: true,
+            title: true,
+            board: { select: { id: true, name: true } },
+          },
+        },
+      },
+    }),
   ]);
 
-  return Response.json({ boards, cards });
+  return Response.json({ boards, cards, comments, files });
 }

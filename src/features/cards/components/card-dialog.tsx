@@ -21,11 +21,16 @@ import {
   Eye,
   EyeOff,
   FileText,
+  Flag,
   ImagePlus,
   Loader2,
+  MessageSquare,
   MoreHorizontal,
   Paperclip,
   Plus,
+  Repeat,
+  Send,
+  SlidersHorizontal,
   Tag,
   Trash2,
   Upload,
@@ -63,12 +68,20 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Progress } from "@/components/ui/progress";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
   ManageLabelsDialog,
@@ -80,6 +93,7 @@ import type {
   PresenceUser,
 } from "@/features/boards/types";
 import { deleteAttachment } from "@/features/attachments/actions";
+import { setCardCustomField } from "@/features/custom-fields/actions";
 import {
   addChecklistItem,
   createChecklist,
@@ -96,7 +110,10 @@ import {
 } from "@/features/cards/actions";
 import { UserAvatar } from "@/components/user-avatar";
 import { readableOn } from "@/lib/covers";
+import { formatDistanceToNow } from "date-fns";
+import { addComment, deleteComment } from "@/features/comments/actions";
 import { formatDueDate, isOverdue } from "@/lib/format";
+import { PRIORITY_OPTIONS, priorityMeta } from "@/lib/priorities";
 import { cn } from "@/lib/utils";
 
 export function CardDialog({
@@ -106,6 +123,7 @@ export function CardDialog({
   listName,
   boardId,
   labels,
+  customFields,
   members,
   currentUser,
 }: {
@@ -115,6 +133,12 @@ export function CardDialog({
   listName: string;
   boardId: string;
   labels: BoardLabel[];
+  customFields: Array<{
+    id: string;
+    name: string;
+    type: "TEXT" | "NUMBER" | "SELECT";
+    options: string[];
+  }>;
   members: BoardMember[];
   currentUser: PresenceUser;
 }) {
@@ -130,11 +154,15 @@ export function CardDialog({
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   const [dueOpen, setDueOpen] = useState(false);
+  const [priorityOpen, setPriorityOpen] = useState(false);
+  const [repeatOpen, setRepeatOpen] = useState(false);
   const [manageLabelsOpen, setManageLabelsOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [addingChecklist, setAddingChecklist] = useState(false);
   const [checklistTitle, setChecklistTitle] = useState("");
   const [itemDrafts, setItemDrafts] = useState<Record<string, string>>({});
+  const [commentBody, setCommentBody] = useState("");
+  const [mentionOpen, setMentionOpen] = useState(false);
 
   useEffect(() => {
     setTitle(card.title);
@@ -258,6 +286,78 @@ export function CardDialog({
       if (!result.ok) toast.error(result.error);
       else router.refresh();
     });
+  }
+
+  function setPriority(priority: (typeof PRIORITY_OPTIONS)[number]["value"]) {
+    setPriorityOpen(false);
+    startTransition(async () => {
+      const result = await updateCard({ cardId: card.id, priority });
+      if (!result.ok) toast.error(result.error);
+      else router.refresh();
+    });
+  }
+
+  function saveCustomField(fieldId: string, value: string) {
+    startTransition(async () => {
+      const result = await setCardCustomField({
+        cardId: card.id,
+        fieldId,
+        value,
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      router.refresh();
+    });
+  }
+
+  const RECURRENCE_OPTIONS = [
+    { value: "NONE", label: "Does not repeat" },
+    { value: "DAILY", label: "Every day" },
+    { value: "WEEKLY", label: "Every week" },
+    { value: "MONTHLY", label: "Every month" },
+  ] as const;
+
+  function setRecurrence(recurrence: (typeof RECURRENCE_OPTIONS)[number]["value"]) {
+    setRepeatOpen(false);
+    startTransition(async () => {
+      const result = await updateCard({ cardId: card.id, recurrence });
+      if (!result.ok) toast.error(result.error);
+      else router.refresh();
+    });
+  }
+
+  function submitComment() {
+    const body = commentBody.trim();
+    if (!body) return;
+    startTransition(async () => {
+      const result = await addComment({ cardId: card.id, body });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      setCommentBody("");
+      router.refresh();
+    });
+  }
+
+  function removeComment(commentId: string) {
+    startTransition(async () => {
+      const result = await deleteComment(commentId);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      router.refresh();
+    });
+  }
+
+  function insertMention(name: string) {
+    setCommentBody((current) =>
+      `${current}${current && !current.endsWith(" ") ? " " : ""}@${name} `,
+    );
+    setMentionOpen(false);
   }
 
   function toggleLabel(labelId: string) {
@@ -740,6 +840,62 @@ export function CardDialog({
                   </PopoverContent>
                 </Popover>
 
+                <Popover open={priorityOpen} onOpenChange={setPriorityOpen}>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      className={propertyChip}
+                      aria-label="Edit priority"
+                    >
+                      <Flag className="size-3.5 shrink-0 text-muted-foreground" />
+                      {card.priority !== "NONE" && (
+                        <span
+                          className={cn(
+                            "size-2 shrink-0 rounded-full",
+                            priorityMeta(card.priority).dot,
+                          )}
+                        />
+                      )}
+                      <span
+                        className={cn(
+                          card.priority === "NONE" && "text-muted-foreground",
+                        )}
+                      >
+                        {card.priority === "NONE"
+                          ? "Priority"
+                          : priorityMeta(card.priority).label}
+                      </span>
+                      <ChevronDown className="size-3 text-muted-foreground/70" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-48 p-1">
+                    {PRIORITY_OPTIONS.map((priority) => (
+                      <button
+                        key={priority.value}
+                        type="button"
+                        onClick={() => setPriority(priority.value)}
+                        className={cn(
+                          "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted",
+                          card.priority === priority.value && "bg-muted",
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "size-2 shrink-0 rounded-full",
+                            priority.dot,
+                          )}
+                        />
+                        <span className="flex-1 text-left">
+                          {priority.label}
+                        </span>
+                        {card.priority === priority.value && (
+                          <Check className="size-3.5" />
+                        )}
+                      </button>
+                    ))}
+                  </PopoverContent>
+                </Popover>
+
                 <Popover open={dueOpen} onOpenChange={setDueOpen}>
                   <PopoverTrigger asChild>
                     <button
@@ -796,6 +952,50 @@ export function CardDialog({
                   </PopoverContent>
                 </Popover>
 
+                <Popover open={repeatOpen} onOpenChange={setRepeatOpen}>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      className={propertyChip}
+                      aria-label="Edit recurrence"
+                    >
+                      <Repeat className="size-3.5 shrink-0 text-muted-foreground" />
+                      <span
+                        className={cn(
+                          card.recurrence === "NONE" && "text-muted-foreground",
+                        )}
+                      >
+                        {card.recurrence === "NONE"
+                          ? "Repeat"
+                          : card.recurrence === "DAILY"
+                            ? "Daily"
+                            : card.recurrence === "WEEKLY"
+                              ? "Weekly"
+                              : "Monthly"}
+                      </span>
+                      <ChevronDown className="size-3 text-muted-foreground/70" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-52 p-1">
+                    {RECURRENCE_OPTIONS.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        onClick={() => setRecurrence(option.value)}
+                        className={cn(
+                          "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted",
+                          card.recurrence === option.value && "bg-muted",
+                        )}
+                      >
+                        <span className="flex-1 text-left">{option.label}</span>
+                        {card.recurrence === option.value && (
+                          <Check className="size-3.5" />
+                        )}
+                      </button>
+                    ))}
+                  </PopoverContent>
+                </Popover>
+
                 {checklistTotal > 0 && (
                   <span
                     className="inline-flex h-7 items-center gap-1.5 px-1 text-[11px] text-muted-foreground"
@@ -838,6 +1038,82 @@ export function CardDialog({
                     className="min-h-24 resize-y border-border/70 bg-muted/20 text-sm leading-relaxed"
                   />
                 </section>
+
+                {customFields.length > 0 && (
+                  <section>
+                    <h3 className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold">
+                      <SlidersHorizontal className="size-4 text-muted-foreground" />
+                      Fields
+                    </h3>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {customFields.map((field) => {
+                        const value =
+                          card.customFields.find(
+                            (entry) => entry.fieldId === field.id,
+                          )?.value ?? "";
+                        return (
+                          <div key={field.id} className="space-y-1.5">
+                            <Label
+                              htmlFor={`field-${field.id}`}
+                              className="text-xs text-muted-foreground"
+                            >
+                              {field.name}
+                            </Label>
+                            {field.type === "SELECT" ? (
+                              <Select
+                                value={value || "__none"}
+                                onValueChange={(next) =>
+                                  saveCustomField(
+                                    field.id,
+                                    next === "__none" ? "" : next,
+                                  )
+                                }
+                              >
+                                <SelectTrigger
+                                  id={`field-${field.id}`}
+                                  className="h-8 w-full"
+                                >
+                                  <SelectValue placeholder="Choose…" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="__none">None</SelectItem>
+                                  {field.options.map((option) => (
+                                    <SelectItem key={option} value={option}>
+                                      {option}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            ) : (
+                              <Input
+                                id={`field-${field.id}`}
+                                type={
+                                  field.type === "NUMBER" ? "number" : "text"
+                                }
+                                defaultValue={value}
+                                placeholder={
+                                  field.type === "NUMBER" ? "0" : "Empty"
+                                }
+                                className="h-8"
+                                onBlur={(event) =>
+                                  saveCustomField(
+                                    field.id,
+                                    event.currentTarget.value,
+                                  )
+                                }
+                                onKeyDown={(event) => {
+                                  if (event.key === "Enter") {
+                                    event.currentTarget.blur();
+                                  }
+                                }}
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
 
                 <section>
                   <div className="flex items-center justify-between gap-3">
@@ -1126,6 +1402,171 @@ export function CardDialog({
                           </div>
                         );
                       })}
+                    </div>
+                  )}
+
+                  <div className="mt-4 flex items-center justify-between gap-3 border-t border-border/60 pt-4">
+                    <h3 className="flex items-center gap-1.5 text-[13px] font-semibold">
+                      <MessageSquare className="size-4 text-muted-foreground" />
+                      Comments
+                      {card.comments.length > 0 && (
+                        <span className="text-[11px] font-normal text-muted-foreground">
+                          {card.comments.length}
+                        </span>
+                      )}
+                    </h3>
+                  </div>
+
+                  {card.comments.length > 0 && (
+                    <div className="mt-3 space-y-4">
+                      {card.comments.map((comment) => {
+                        const canDelete =
+                          comment.author.id === currentUser.id ||
+                          members.some(
+                            (member) =>
+                              member.userId === currentUser.id &&
+                              member.role !== "MEMBER",
+                          );
+                        return (
+                          <div key={comment.id} className="flex gap-2.5">
+                            <UserAvatar
+                              name={comment.author.name}
+                              image={comment.author.image}
+                              className="size-7 shrink-0 rounded-full text-[10px]"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2">
+                                <span className="truncate text-xs font-semibold">
+                                  {comment.author.name ?? "Member"}
+                                </span>
+                                <span className="shrink-0 text-[11px] text-muted-foreground">
+                                  {formatDistanceToNow(
+                                    new Date(comment.createdAt),
+                                    { addSuffix: true },
+                                  )}
+                                </span>
+                                {canDelete && (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-xs"
+                                    className="ml-auto"
+                                    aria-label="Delete comment"
+                                    onClick={() => removeComment(comment.id)}
+                                    disabled={pending}
+                                  >
+                                    <Trash2 className="size-3 text-muted-foreground" />
+                                  </Button>
+                                )}
+                              </div>
+                              <p className="mt-0.5 text-sm leading-relaxed whitespace-pre-wrap break-words">
+                                {comment.body}
+                              </p>
+                              {comment.mentions.length > 0 && (
+                                <p className="mt-1 text-[11px] text-muted-foreground">
+                                  Mentioned{" "}
+                                  {comment.mentions
+                                    .map((mention) => mention.user.name)
+                                    .filter(Boolean)
+                                    .join(", ")}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="mt-3 flex gap-2">
+                    <Textarea
+                      value={commentBody}
+                      onChange={(event) => setCommentBody(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                          event.preventDefault();
+                          submitComment();
+                        }
+                      }}
+                      placeholder="Write a comment… Use @ to mention a member."
+                      rows={2}
+                      maxLength={5000}
+                      className="min-h-16 resize-y border-border/70 bg-muted/20 text-sm"
+                    />
+                    <div className="flex flex-col gap-1.5">
+                      <Popover open={mentionOpen} onOpenChange={setMentionOpen}>
+                        <PopoverTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon-sm"
+                            aria-label="Mention a member"
+                          >
+                            @
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent align="end" className="w-56 p-1">
+                          {members.map((member) => (
+                            <button
+                              key={member.userId}
+                              type="button"
+                              onClick={() => insertMention(member.user.name ?? "")}
+                              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted"
+                            >
+                              <UserAvatar
+                                name={member.user.name}
+                                image={member.user.image}
+                                className="size-6 rounded-full text-[10px]"
+                              />
+                              <span className="truncate">
+                                {member.user.name ?? "Member"}
+                              </span>
+                            </button>
+                          ))}
+                        </PopoverContent>
+                      </Popover>
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        aria-label="Post comment"
+                        onClick={submitComment}
+                        disabled={pending || !commentBody.trim()}
+                      >
+                        {pending ? (
+                          <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                          <Send className="size-3.5" />
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+
+                  {card.auditEvents.length > 0 && (
+                    <div className="mt-5 border-t border-border/60 pt-4">
+                      <h3 className="text-[13px] font-semibold">Activity</h3>
+                      <ul className="mt-2 space-y-2">
+                        {card.auditEvents.slice(0, 8).map((event) => (
+                          <li
+                            key={event.id}
+                            className="flex items-start gap-2 text-xs text-muted-foreground"
+                          >
+                            <span className="mt-1 size-1.5 shrink-0 rounded-full bg-muted-foreground/40" />
+                            <span className="min-w-0 flex-1">
+                              <span className="font-medium text-foreground">
+                                {event.actor?.name ?? "Someone"}
+                              </span>{" "}
+                              {event.summary.replace(
+                                /^Updated /,
+                                "updated ",
+                              ).replace(/^Created /, "created ").replace(/^Deleted /, "deleted ").replace(/^Completed /, "completed ").replace(/^Reopened /, "reopened ").replace(/^Archived /, "archived ").replace(/^Restored /, "restored ").replace(/^Commented /, "commented ").replace(/^Deleted a comment /, "deleted a comment ")}
+                            </span>
+                            <span className="shrink-0 text-[11px]">
+                              {formatDistanceToNow(new Date(event.createdAt), {
+                                addSuffix: true,
+                              })}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
                     </div>
                   )}
 

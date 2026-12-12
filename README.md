@@ -17,11 +17,15 @@ Built with Next.js 16, PostgreSQL, Keycloak SSO, Prisma, shadcn/ui, dnd-kit, and
 - **Home dashboard** — real metrics, a 7-day workload view, personal focus queue, workspace board grids, and recently viewed
 - **My work** — every card assigned to you, grouped by overdue, today, next 7 days, later, and no date
 - **Workspaces** — roles (owner/admin/member), Keycloak user search, direct invites, copy-link invites, member management and settings
-- **Boards** — gradient or uploaded covers, per-user stars, rename/delete, board switching
-- **Kanban** — drag & drop cards and full lists (mouse + keyboard), GSAP drag lift, inline card composer, filters, ⌘K search
-- **Rich cards** — labels, assignments, due dates, checklists, attachments, full-bleed covers, completed/watch toggles
-- **Collaboration** — live board updates and presence avatars over Socket.IO + Postgres `LISTEN/NOTIFY`
-- **Files** — drop, choose, or paste images/PDFs; sharp-powered WebP previews; private authenticated file routes
+- **Boards** — gradient or uploaded covers, per-user stars, rename, archive/restore, delete, board switching
+- **Kanban** — drag & drop cards and full lists (mouse + keyboard + menu move actions), GSAP drag lift, inline card composer, filters, ⌘K search
+- **Rich cards** — labels, assignments, priorities, due dates, recurrence, custom fields, checklists, attachments, full-bleed covers, completed/watch toggles
+- **Bulk actions** — select cards on a board to move, prioritize, label, or delete them in one pass
+- **Collaboration** — live board updates, app-wide Home/My Work refresh, presence avatars, comments with @mentions, and per-card activity
+- **Audit log** — workspace Activity tab covering boards, cards, comments, invites, and member changes
+- **Files** — drop, choose, or paste images/PDFs; sharp-powered WebP previews; private authenticated file routes; filename search
+- **Offline mode** — installable PWA with an offline shell and cached reads of recently visited pages
+- **Search** — boards, cards, comments, and files across every workspace you belong to
 - **Security** — Keycloak SSO, database sessions, hashed single-use invite links, authorization on every action
 - **UI** — neutral near-black / warm-light chrome, flat surfaces, color only where it carries meaning, light + dark themes, Plus Jakarta Sans
 
@@ -115,7 +119,7 @@ src/
       page.tsx            Home dashboard: focus + workspaces
       my-work/            Assigned cards grouped by due date
       boards/             All boards
-      w/[workspaceId]/    Workspace: boards, members, settings
+      w/[workspaceId]/    Workspace: boards, members, activity, settings
       b/[boardId]/        Kanban board
     api/                  Auth, uploads, files, search, realtime ticket
     invite/[token]/       Branded invite page + dynamic OpenGraph image
@@ -132,18 +136,19 @@ docker/                   Postgres init + Keycloak realm import
 ### Data flow
 
 1. Server actions validate input with Zod, resolve the current user, and re-check workspace/board access on every call.
-2. Mutations write to Postgres, then publish a lightweight `pg_notify('board_events', …)` event.
-3. `services/realtime` listens on that channel and fans events out to Socket.IO rooms keyed by board.
-4. Clients subscribe using a short-lived signed ticket and refresh their server data when another teammate changes the board. Board, list, card, label, attachment, membership, and workspace changes are published; presence avatars are tracked per room.
+2. Mutations write to Postgres, then publish lightweight `pg_notify` events on `board_events` and `workspace_events`.
+3. `services/realtime` fans board events out to board rooms and user rooms; workspace events go to every member's user room.
+4. Clients subscribe using a short-lived signed ticket. Board pages use the board room for presence and refresh; the app shell uses the user room so Home and My Work refresh while idle. Board, list, card, comment, label, attachment, membership, archive, and workspace changes are published.
 
 ### Authorization model
 
 - Membership lives at the **workspace** level; all workspace members can access its boards.
-- Roles: `OWNER` (delete/transfer), `ADMIN` (invite, manage members, board settings), `MEMBER` (edit content).
+- Roles: `OWNER` (delete, transfer ownership, manage every member), `ADMIN` (invite, manage members, board settings), `MEMBER` (edit content).
 - Keycloak invites: admins search the Keycloak directory and select a user. Existing TaskFlow users join immediately; new users get a pending email-targeted invite and join on their next sign-in.
 - Invite links: 32-byte random token, only a SHA-256 hash stored, 7-day expiry, single-use, revocable, and email-enforced when targeted.
 - File access: uploads are validated by magic bytes, processed with `sharp` (EXIF stripped, SVG rejected), and served only through `/api/files/[id]` after a board membership check.
 - Uploads are limited to 15 MB and stored outside `public/` in `uploads/`.
+- Audit events are best-effort and never roll back the mutation that produced them.
 
 ## Testing
 

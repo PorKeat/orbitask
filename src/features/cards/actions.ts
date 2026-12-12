@@ -4,6 +4,7 @@ import { generateKeyBetween } from "fractional-indexing";
 import { z } from "zod";
 
 import { safeAction } from "@/lib/actions";
+import { recordAudit } from "@/lib/audit";
 import type { ActionResult } from "@/lib/action-state";
 import { requireBoardAccess } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -27,10 +28,21 @@ async function loadCard(cardId: string) {
       description: true,
       dueAt: true,
       completed: true,
+      priority: true,
+      recurrence: true,
+      board: { select: { workspaceId: true } },
     },
   });
   if (!card) throw new Error("Card not found.");
   return card;
+}
+
+function nextRecurrence(date: Date, recurrence: "DAILY" | "WEEKLY" | "MONTHLY") {
+  const next = new Date(date);
+  if (recurrence === "DAILY") next.setDate(next.getDate() + 1);
+  if (recurrence === "WEEKLY") next.setDate(next.getDate() + 7);
+  if (recurrence === "MONTHLY") next.setMonth(next.getMonth() + 1);
+  return next;
 }
 
 const createCardSchema = z.object({
@@ -38,12 +50,24 @@ const createCardSchema = z.object({
   title: cardTitle,
 });
 
+const prioritySchema = z.enum([
+  "NONE",
+  "LOW",
+  "MEDIUM",
+  "HIGH",
+  "URGENT",
+]);
+
+const recurrenceSchema = z.enum(["NONE", "DAILY", "WEEKLY", "MONTHLY"]);
+
 const updateCardSchema = z.object({
   cardId: z.string().min(1),
   title: cardTitle.optional(),
   description: z.string().max(10_000, "Description is too long").optional(),
   dueAt: z.string().nullable().optional(),
   completed: z.boolean().optional(),
+  priority: prioritySchema.optional(),
+  recurrence: recurrenceSchema.optional(),
 });
 
 const moveCardSchema = z.object({
@@ -60,7 +84,11 @@ export async function createCard(input: {
     const data = createCardSchema.parse(input);
     const list = await prisma.list.findUnique({
       where: { id: data.listId },
-      select: { id: true, boardId: true },
+      select: {
+        id: true,
+        boardId: true,
+        board: { select: { workspaceId: true } },
+      },
     });
     if (!list) throw new Error("List not found.");
     const { user } = await requireBoardAccess(list.boardId);
@@ -80,6 +108,16 @@ export async function createCard(input: {
         createdById: user.id,
       },
     });
+    await recordAudit({
+      workspaceId: list.board.workspaceId,
+      boardId: list.boardId,
+      cardId: card.id,
+      actorId: user.id,
+      action: "card.created",
+      entityType: "card",
+      entityId: card.id,
+      summary: `Created card “${data.title}”`,
+    });
     await notifyBoard(list.boardId, user.id);
     return { cardId: card.id };
   });
@@ -91,6 +129,8 @@ export async function updateCard(input: {
   description?: string;
   dueAt?: string | null;
   completed?: boolean;
+  priority?: z.infer<typeof prioritySchema>;
+  recurrence?: z.infer<typeof recurrenceSchema>;
 }): Promise<ActionResult<undefined>> {
   return safeAction(async () => {
     const data = updateCardSchema.parse(input);
@@ -108,14 +148,49 @@ export async function updateCard(input: {
       throw new Error("Invalid due date.");
     }
 
+    const recurrence = data.recurrence ?? card.recurrence;
+    const completing = data.completed === true && !card.completed;
+    let nextDueAt = dueAt;
+
+    // Recurring cards roll forward instead of closing: completing one advances
+    // its due date and leaves it open for the next cycle.
+    if (completing && recurrence !== "NONE") {
+      const base = (dueAt ?? card.dueAt) ?? new Date();
+      nextDueAt = nextRecurrence(base, recurrence);
+    }
+
     await prisma.card.update({
       where: { id: card.id },
       data: {
         ...(data.title ? { title: data.title } : {}),
         ...(data.description !== undefined ? { description: data.description } : {}),
-        ...(dueAt !== undefined ? { dueAt } : {}),
-        ...(data.completed !== undefined ? { completed: data.completed } : {}),
+        ...(nextDueAt !== undefined ? { dueAt: nextDueAt } : {}),
+        ...(data.completed !== undefined
+          ? { completed: completing && recurrence !== "NONE" ? false : data.completed }
+          : {}),
+        ...(data.priority !== undefined ? { priority: data.priority } : {}),
+        ...(data.recurrence !== undefined ? { recurrence: data.recurrence } : {}),
       },
+    });
+    await recordAudit({
+      workspaceId: card.board.workspaceId,
+      boardId: card.boardId,
+      cardId: card.id,
+      actorId: user.id,
+      action:
+        data.completed === true && !card.completed
+          ? "card.completed"
+          : data.completed === false && card.completed
+            ? "card.reopened"
+            : "card.updated",
+      entityType: "card",
+      entityId: card.id,
+      summary:
+        data.completed === true && !card.completed
+          ? `Completed “${card.title}”`
+          : data.completed === false && card.completed
+            ? `Reopened “${card.title}”`
+            : `Updated “${card.title}”`,
     });
     await notifyBoard(card.boardId, user.id);
     return undefined;
@@ -154,6 +229,15 @@ export async function deleteCard(cardId: string): Promise<ActionResult<undefined
     const card = await loadCard(cardId);
     const { user } = await requireBoardAccess(card.boardId);
     await prisma.card.delete({ where: { id: cardId } });
+    await recordAudit({
+      workspaceId: card.board.workspaceId,
+      boardId: card.boardId,
+      actorId: user.id,
+      action: "card.deleted",
+      entityType: "card",
+      entityId: card.id,
+      summary: `Deleted card “${card.title}”`,
+    });
     await notifyBoard(card.boardId, user.id);
     return undefined;
   });
@@ -187,6 +271,8 @@ export async function duplicateCard(
         listId: card.listId,
         title: `${card.title} (copy)`,
         description: card.description,
+        priority: card.priority,
+        recurrence: card.recurrence,
         position,
         createdById: user.id,
         labels: {
@@ -476,6 +562,148 @@ export async function deleteChecklistItem(
     const { user } = await requireBoardAccess(item.checklist.card.boardId);
     await prisma.checklistItem.delete({ where: { id: item.id } });
     await notifyBoard(item.checklist.card.boardId, user.id);
+    return undefined;
+  });
+}
+
+const bulkSchema = z.object({
+  cardIds: z.array(z.string().min(1)).min(1).max(200),
+  listId: z.string().min(1).optional(),
+  priority: prioritySchema.optional(),
+  addLabelId: z.string().min(1).optional(),
+  removeLabelId: z.string().min(1).optional(),
+});
+
+export async function bulkUpdateCards(input: {
+  cardIds: string[];
+  listId?: string;
+  priority?: z.infer<typeof prioritySchema>;
+  addLabelId?: string;
+  removeLabelId?: string;
+}): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const data = bulkSchema.parse(input);
+    const cards = await prisma.card.findMany({
+      where: { id: { in: data.cardIds } },
+      select: {
+        id: true,
+        listId: true,
+        boardId: true,
+        position: true,
+        board: { select: { workspaceId: true } },
+      },
+    });
+    if (cards.length !== data.cardIds.length) {
+      throw new Error("Some selected cards no longer exist.");
+    }
+    const boardIds = new Set(cards.map((card) => card.boardId));
+    if (boardIds.size !== 1) {
+      throw new Error("Select cards from a single board.");
+    }
+    const boardId = cards[0].boardId;
+    const { user } = await requireBoardAccess(boardId);
+
+    if (data.listId) {
+      const list = await prisma.list.findUnique({
+        where: { id: data.listId },
+        select: { boardId: true },
+      });
+      if (!list || list.boardId !== boardId) {
+        throw new Error("Choose a list on this board.");
+      }
+      const last = await prisma.card.findFirst({
+        where: { listId: data.listId },
+        orderBy: { position: "desc" },
+        select: { position: true },
+      });
+      let position = last?.position ?? null;
+      for (const card of cards) {
+        position = generateKeyBetween(position, null);
+        await prisma.card.update({
+          where: { id: card.id },
+          data: { listId: data.listId, position },
+        });
+      }
+    }
+
+    if (data.priority) {
+      await prisma.card.updateMany({
+        where: { id: { in: data.cardIds } },
+        data: { priority: data.priority },
+      });
+    }
+
+    if (data.addLabelId) {
+      const label = await prisma.label.findUnique({
+        where: { id: data.addLabelId },
+        select: { boardId: true },
+      });
+      if (!label || label.boardId !== boardId) {
+        throw new Error("Choose a label on this board.");
+      }
+      await prisma.cardLabel.createMany({
+        data: data.cardIds.map((cardId) => ({
+          cardId,
+          labelId: data.addLabelId as string,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
+    if (data.removeLabelId) {
+      await prisma.cardLabel.deleteMany({
+        where: {
+          cardId: { in: data.cardIds },
+          labelId: data.removeLabelId,
+        },
+      });
+    }
+
+    await recordAudit({
+      workspaceId: cards[0].board.workspaceId,
+      boardId,
+      actorId: user.id,
+      action: "card.bulk_updated",
+      entityType: "card",
+      summary: `Bulk updated ${cards.length} ${cards.length === 1 ? "card" : "cards"}`,
+    });
+    await notifyBoard(boardId, user.id);
+    return undefined;
+  });
+}
+
+export async function bulkDeleteCards(
+  cardIds: string[],
+): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const data = z.array(z.string().min(1)).min(1).max(200).parse(cardIds);
+    const cards = await prisma.card.findMany({
+      where: { id: { in: data } },
+      select: {
+        id: true,
+        title: true,
+        boardId: true,
+        board: { select: { workspaceId: true } },
+      },
+    });
+    if (cards.length === 0) throw new Error("No cards selected.");
+    const boardIds = new Set(cards.map((card) => card.boardId));
+    if (boardIds.size !== 1) {
+      throw new Error("Select cards from a single board.");
+    }
+    const boardId = cards[0].boardId;
+    const { user } = await requireBoardAccess(boardId);
+
+    await prisma.card.deleteMany({ where: { id: { in: data } } });
+    await recordAudit({
+      workspaceId: cards[0].board.workspaceId,
+      boardId,
+      actorId: user.id,
+      action: "card.bulk_deleted",
+      entityType: "card",
+      summary: `Bulk deleted ${cards.length} ${cards.length === 1 ? "card" : "cards"}`,
+    });
+    await notifyBoard(boardId, user.id);
     return undefined;
   });
 }

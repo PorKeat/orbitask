@@ -6,12 +6,16 @@ import { PageContainer } from "@/components/page-container";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { FocusCardRow } from "@/features/boards/components/focus-card-row";
+import { UserAvatar } from "@/components/user-avatar";
 import { requireUser } from "@/lib/auth";
-import { getMyWorkCards } from "@/lib/queries";
+import { getMyWorkCards, getRecentMentions } from "@/lib/queries";
 
 export default async function MyWorkPage() {
   const user = await requireUser();
-  const cards = await getMyWorkCards(user.id);
+  const [cards, mentions] = await Promise.all([
+    getMyWorkCards(user.id),
+    getRecentMentions(user.id),
+  ]);
 
   const now = new Date();
   const startToday = startOfDay(now);
@@ -64,6 +68,44 @@ export default async function MyWorkPage() {
               : "Cards assigned to you across every board."
           }
         />
+
+        {mentions.length > 0 && (
+          <section className="mb-6 rounded-xl border border-border/70 bg-card p-4">
+            <h2 className="text-sm font-semibold tracking-tight">Mentions</h2>
+            <ul className="mt-2 divide-y divide-border/60">
+              {mentions.map((mention) => (
+                <li key={mention.commentId}>
+                  <Link
+                    href={`/b/${mention.comment.card.board.id}?card=${mention.comment.card.id}`}
+                    className="flex items-start gap-2.5 py-2.5 transition-colors hover:bg-muted/40"
+                  >
+                    <UserAvatar
+                      name={mention.comment.author.name}
+                      image={mention.comment.author.image}
+                      className="mt-0.5 size-6 shrink-0 rounded-full text-[10px]"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm">
+                        <span className="font-medium">
+                          {mention.comment.author.name ?? "Member"}
+                        </span>{" "}
+                        <span className="text-muted-foreground">
+                          mentioned you on {mention.comment.card.title}
+                        </span>
+                      </span>
+                      <span className="mt-0.5 line-clamp-1 block text-xs text-muted-foreground">
+                        {mention.comment.body}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-[11px] text-muted-foreground">
+                      {mention.comment.card.board.name}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {cards.length === 0 ? (
           <EmptyState

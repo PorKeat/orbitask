@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useDropzone } from "react-dropzone";
 import {
+  Archive,
   Loader2,
   Pencil,
   Plus,
@@ -33,7 +34,11 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { deleteBoard, updateBoard } from "@/features/boards/actions";
+import {
+  archiveBoard,
+  deleteBoard,
+  updateBoard,
+} from "@/features/boards/actions";
 import { createLabel, deleteLabel, updateLabel } from "@/features/labels/actions";
 import type { BoardLabel } from "@/features/boards/types";
 import { BOARD_COVERS, LABEL_COLORS } from "@/lib/covers";
@@ -162,6 +167,60 @@ export function BoardCoverDialog({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+export function ArchiveBoardDialog({
+  boardId,
+  boardName,
+  workspaceId,
+  open,
+  onOpenChange,
+}: {
+  boardId: string;
+  boardName: string;
+  workspaceId: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Archive “{boardName}”?</AlertDialogTitle>
+          <AlertDialogDescription>
+            The board disappears from the sidebar, Home, and search. You can
+            restore it later from workspace settings.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={pending}
+            onClick={(event) => {
+              event.preventDefault();
+              startTransition(async () => {
+                const result = await archiveBoard(boardId);
+                if (!result.ok) {
+                  toast.error(result.error);
+                  return;
+                }
+                toast.success("Board archived.");
+                onOpenChange(false);
+                router.push(`/w/${workspaceId}`);
+                router.refresh();
+              });
+            }}
+          >
+            {pending && <Loader2 className="size-4 animate-spin" />}
+            Archive board
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 

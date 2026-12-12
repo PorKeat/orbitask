@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTransition } from "react";
 import type { Role } from "@prisma/client";
 import {
   DndContext,
@@ -23,17 +24,46 @@ import {
 import { generateKeyBetween } from "fractional-indexing";
 import { gsap } from "gsap";
 import {
+  ArrowRightLeft,
   CalendarDays,
   CheckCircle2,
+  Flag,
   Loader2,
   MoreHorizontal,
   Paperclip,
   Plus,
   SquareCheckBig,
+  Tag,
+  Trash2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { UserAvatar } from "@/components/user-avatar";
 import { BoardHeader } from "@/features/boards/components/board-header";
 import { SortableList } from "@/features/boards/components/board-list";
@@ -47,11 +77,16 @@ import {
   type BoardList,
   type PresenceUser,
 } from "@/features/boards/types";
-import { moveCard } from "@/features/cards/actions";
+import {
+  bulkDeleteCards,
+  bulkUpdateCards,
+  moveCard,
+} from "@/features/cards/actions";
 import { createList, moveList } from "@/features/lists/actions";
 import type { BoardData } from "@/lib/queries";
 import { coverStyle } from "@/lib/covers";
 import { formatDueDate, isOverdue } from "@/lib/format";
+import { priorityMeta } from "@/lib/priorities";
 import { cn } from "@/lib/utils";
 
 type WorkspaceBoard = {
@@ -86,6 +121,10 @@ export function BoardView({
   const [addingList, setAddingList] = useState(false);
   const [listTitle, setListTitle] = useState("");
   const [creatingList, setCreatingList] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkPending, startBulkTransition] = useTransition();
   const overlayRef = useRef<HTMLDivElement>(null);
 
   const { presence, connected } = useBoardRealtime({
@@ -325,6 +364,67 @@ export function BoardView({
     }
   }
 
+  function toggleSelecting() {
+    setSelecting((current) => {
+      if (current) setSelectedIds(new Set());
+      return !current;
+    });
+  }
+
+  function toggleSelected(cardId: string) {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (next.has(cardId)) next.delete(cardId);
+      else next.add(cardId);
+      return next;
+    });
+  }
+
+  function clearSelection() {
+    setSelectedIds(new Set());
+    setSelecting(false);
+  }
+
+  function runBulkUpdate(input: {
+    listId?: string;
+    priority?: "NONE" | "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+    addLabelId?: string;
+  }) {
+    if (selectedIds.size === 0) return;
+    startBulkTransition(async () => {
+      const result = await bulkUpdateCards({
+        cardIds: [...selectedIds],
+        ...input,
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(
+        `${selectedIds.size} ${selectedIds.size === 1 ? "card" : "cards"} updated.`,
+      );
+      clearSelection();
+      router.refresh();
+    });
+  }
+
+  function runBulkDelete() {
+    if (selectedIds.size === 0) return;
+    startBulkTransition(async () => {
+      const result = await bulkDeleteCards([...selectedIds]);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(
+        `${selectedIds.size} ${selectedIds.size === 1 ? "card" : "cards"} deleted.`,
+      );
+      setBulkDeleteOpen(false);
+      clearSelection();
+      router.refresh();
+    });
+  }
+
   function addList() {
     if (!listTitle.trim()) {
       setAddingList(false);
@@ -370,6 +470,8 @@ export function BoardView({
           filters={filters}
           onFiltersChange={setFilters}
           onOpenCard={setSelectedCardId}
+          selecting={selecting}
+          onToggleSelecting={toggleSelecting}
         />
       </div>
 
@@ -395,6 +497,9 @@ export function BoardView({
                 total={lists.length}
                 onMove={moveListTo}
                 onOpenCard={setSelectedCardId}
+                selecting={selecting}
+                selectedIds={selectedIds}
+                onToggleSelect={toggleSelected}
               />
             ))}
           </SortableContext>
@@ -479,6 +584,143 @@ export function BoardView({
         </DragOverlay>
       </DndContext>
 
+      {selecting && (
+        <div className="pointer-events-none absolute inset-x-3 bottom-3 z-30 flex justify-center">
+          <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-xl border border-border bg-card px-2 py-1.5 shadow-lg shadow-black/10">
+            <span className="px-1.5 text-xs font-medium tabular-nums">
+              {selectedIds.size} selected
+            </span>
+            <span className="hidden h-4 w-px bg-border sm:block" />
+            <Select
+              value=""
+              onValueChange={(value) => runBulkUpdate({ listId: value })}
+              disabled={bulkPending || selectedIds.size === 0}
+            >
+              <SelectTrigger
+                size="sm"
+                className="h-7 w-auto gap-1 border-0 bg-transparent px-2 text-xs shadow-none"
+                aria-label="Move selected cards to a list"
+              >
+                <ArrowRightLeft className="size-3.5" />
+                <SelectValue placeholder="Move to" />
+              </SelectTrigger>
+              <SelectContent>
+                {lists.map((list) => (
+                  <SelectItem key={list.id} value={list.id}>
+                    {list.title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value=""
+              onValueChange={(value) =>
+                runBulkUpdate({
+                  priority: value as "NONE" | "LOW" | "MEDIUM" | "HIGH" | "URGENT",
+                })
+              }
+              disabled={bulkPending || selectedIds.size === 0}
+            >
+              <SelectTrigger
+                size="sm"
+                className="h-7 w-auto gap-1 border-0 bg-transparent px-2 text-xs shadow-none"
+                aria-label="Set priority for selected cards"
+              >
+                <Flag className="size-3.5" />
+                <SelectValue placeholder="Priority" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="NONE">No priority</SelectItem>
+                <SelectItem value="LOW">Low</SelectItem>
+                <SelectItem value="MEDIUM">Medium</SelectItem>
+                <SelectItem value="HIGH">High</SelectItem>
+                <SelectItem value="URGENT">Urgent</SelectItem>
+              </SelectContent>
+            </Select>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1 px-2 text-xs"
+                  disabled={bulkPending || selectedIds.size === 0}
+                >
+                  <Tag className="size-3.5" />
+                  Label
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuLabel>Add label</DropdownMenuLabel>
+                {board.labels.length === 0 ? (
+                  <DropdownMenuItem disabled>No labels yet</DropdownMenuItem>
+                ) : (
+                  board.labels.map((label) => (
+                    <DropdownMenuItem
+                      key={label.id}
+                      onSelect={() =>
+                        runBulkUpdate({ addLabelId: label.id })
+                      }
+                    >
+                      <span
+                        className="size-2 rounded-full"
+                        style={{ backgroundColor: label.color }}
+                      />
+                      <span className="truncate">{label.name}</span>
+                    </DropdownMenuItem>
+                  ))
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1 px-2 text-xs text-destructive hover:text-destructive"
+              onClick={() => setBulkDeleteOpen(true)}
+              disabled={bulkPending || selectedIds.size === 0}
+            >
+              <Trash2 className="size-3.5" />
+              Delete
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Clear selection"
+              onClick={clearSelection}
+            >
+              <X className="size-3.5" />
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <AlertDialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Delete {selectedIds.size}{" "}
+              {selectedIds.size === 1 ? "card" : "cards"}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes the selected cards, their checklists, comments, and
+              attachments. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={bulkPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={bulkPending}
+              onClick={(event) => {
+                event.preventDefault();
+                runBulkDelete();
+              }}
+            >
+              {bulkPending && <Loader2 className="size-4 animate-spin" />}
+              Delete cards
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {selectedCard && (
         <CardDialog
           open={Boolean(selectedCard)}
@@ -492,6 +734,7 @@ export function BoardView({
           }
           boardId={board.id}
           labels={board.labels}
+          customFields={board.customFields}
           members={board.workspace.members}
           currentUser={currentUser}
         />
@@ -521,6 +764,7 @@ function CardDragPreview({
   const overdue = due ? isOverdue(due) && !card.completed : false;
   const hasMeta =
     Boolean(due) ||
+    card.priority !== "NONE" ||
     checklistTotal > 0 ||
     card.attachments.length > 0 ||
     card.members.length > 0;
@@ -567,6 +811,17 @@ function CardDragPreview({
 
         {hasMeta && (
           <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+            {card.priority !== "NONE" && (
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5",
+                  priorityMeta(card.priority).chip,
+                )}
+              >
+                <Flag className="size-3" />
+                {priorityMeta(card.priority).label}
+              </span>
+            )}
             {due && (
               <span
                 className={cn(

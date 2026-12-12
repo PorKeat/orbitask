@@ -17,6 +17,17 @@ export async function notifyBoard(boardId: string, actorId: string) {
 
 /** Publish a change to every board room in a workspace. */
 export async function notifyWorkspace(workspaceId: string, actorId: string) {
+  const payload = JSON.stringify({
+    workspaceId,
+    actorId,
+    at: Date.now(),
+  });
+  try {
+    await prisma.$executeRaw`SELECT pg_notify('workspace_events', ${payload})`;
+  } catch (error) {
+    console.error("Failed to publish workspace event", error);
+  }
+
   const boards = await prisma.board.findMany({
     where: { workspaceId },
     select: { id: true },

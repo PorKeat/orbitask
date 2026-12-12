@@ -5,6 +5,7 @@ import { generateKeyBetween } from "fractional-indexing";
 import { z } from "zod";
 
 import { safeAction } from "@/lib/actions";
+import { recordAudit } from "@/lib/audit";
 import type { ActionResult } from "@/lib/action-state";
 import { requireBoardAccess, requireWorkspaceAccess } from "@/lib/auth";
 import { isCoverPreset } from "@/lib/covers";
@@ -64,6 +65,15 @@ export async function createBoard(input: {
       return created;
     });
 
+    await recordAudit({
+      workspaceId: data.workspaceId,
+      boardId: board.id,
+      actorId: user.id,
+      action: "board.created",
+      entityType: "board",
+      entityId: board.id,
+      summary: `Created board “${board.name}”`,
+    });
     await notifyWorkspace(data.workspaceId, user.id);
     revalidatePath("/");
     revalidatePath("/boards");
@@ -96,9 +106,72 @@ export async function updateBoard(input: {
           : {}),
       },
     });
+    await recordAudit({
+      workspaceId: board.workspaceId,
+      boardId: board.id,
+      actorId: user.id,
+      action: "board.updated",
+      entityType: "board",
+      entityId: board.id,
+      summary: `Updated board “${board.name}”`,
+    });
     await notifyWorkspace(board.workspaceId, user.id);
     revalidatePath("/");
     revalidatePath(`/b/${board.id}`);
+    return undefined;
+  });
+}
+
+export async function archiveBoard(
+  boardId: string,
+): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const { user, board } = await requireBoardAccess(boardId, "ADMIN");
+    await prisma.board.update({
+      where: { id: board.id },
+      data: { archivedAt: new Date() },
+    });
+    await recordAudit({
+      workspaceId: board.workspaceId,
+      boardId: board.id,
+      actorId: user.id,
+      action: "board.archived",
+      entityType: "board",
+      entityId: board.id,
+      summary: `Archived board “${board.name}”`,
+    });
+    await notifyWorkspace(board.workspaceId, user.id);
+    revalidatePath("/");
+    revalidatePath("/boards");
+    revalidatePath(`/w/${board.workspaceId}`);
+    revalidatePath(`/w/${board.workspaceId}/settings`);
+    return undefined;
+  });
+}
+
+export async function restoreBoard(
+  boardId: string,
+): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const { user, board } = await requireBoardAccess(boardId, "ADMIN");
+    await prisma.board.update({
+      where: { id: board.id },
+      data: { archivedAt: null },
+    });
+    await recordAudit({
+      workspaceId: board.workspaceId,
+      boardId: board.id,
+      actorId: user.id,
+      action: "board.restored",
+      entityType: "board",
+      entityId: board.id,
+      summary: `Restored board “${board.name}”`,
+    });
+    await notifyWorkspace(board.workspaceId, user.id);
+    revalidatePath("/");
+    revalidatePath("/boards");
+    revalidatePath(`/w/${board.workspaceId}`);
+    revalidatePath(`/w/${board.workspaceId}/settings`);
     return undefined;
   });
 }

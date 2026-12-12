@@ -66,6 +66,7 @@ export function UserMenu({ user }: { user: CurrentUser }) {
         <DropdownMenuItem
           disabled={pending}
           onSelect={() => {
+            navigator.serviceWorker?.controller?.postMessage({ type: "clear" });
             startTransition(async () => {
               await signOutAction();
             });

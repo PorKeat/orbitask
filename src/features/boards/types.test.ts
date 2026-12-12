@@ -13,11 +13,13 @@ function card(overrides: {
   userId?: string;
   completed?: boolean;
   dueAt?: Date | null;
+  priority?: string;
 }) {
   return {
     id: overrides.id,
     completed: overrides.completed ?? false,
     dueAt: overrides.dueAt ?? null,
+    priority: overrides.priority ?? "NONE",
     labels: overrides.labelId ? [{ labelId: overrides.labelId }] : [],
     members: overrides.userId ? [{ userId: overrides.userId }] : [],
   } as unknown as BoardCard;
@@ -25,8 +27,14 @@ function card(overrides: {
 
 describe("board filters", () => {
   const cards = [
-    card({ id: "a", labelId: "design", userId: "alice" }),
-    card({ id: "b", labelId: "bug", userId: "bob", completed: true }),
+    card({ id: "a", labelId: "design", userId: "alice", priority: "HIGH" }),
+    card({
+      id: "b",
+      labelId: "bug",
+      userId: "bob",
+      completed: true,
+      priority: "LOW",
+    }),
     card({
       id: "c",
       labelId: "design",
@@ -61,6 +69,14 @@ describe("board filters", () => {
       "b",
       "c",
     ]);
+  });
+
+  it("filters by priority", () => {
+    const filters = { ...emptyFilters(), priorities: ["HIGH"] };
+    expect(applyFilters(cards, filters).map((entry) => entry.id)).toEqual([
+      "a",
+    ]);
+    expect(activeFilterCount(filters)).toBe(1);
   });
 
   it("filters completed and open cards", () => {

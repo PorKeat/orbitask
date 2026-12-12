@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { safeAction } from "@/lib/actions";
+import { recordAudit } from "@/lib/audit";
 import type { ActionResult } from "@/lib/action-state";
 import { requireUser, requireWorkspaceAccess } from "@/lib/auth";
 import { WORKSPACE_COLORS } from "@/lib/covers";
@@ -80,6 +81,14 @@ export async function updateWorkspace(input: {
         ...(data.color ? { color: data.color } : {}),
       },
     });
+    await recordAudit({
+      workspaceId: data.workspaceId,
+      actorId: user.id,
+      action: "workspace.updated",
+      entityType: "workspace",
+      entityId: data.workspaceId,
+      summary: "Updated workspace settings",
+    });
     await notifyWorkspace(data.workspaceId, user.id);
     revalidatePath("/");
     revalidatePath(`/w/${data.workspaceId}`);
@@ -132,6 +141,14 @@ export async function createWorkspaceInvite(input: {
       },
     });
 
+    await recordAudit({
+      workspaceId: data.workspaceId,
+      actorId: user.id,
+      action: "invite.created",
+      entityType: "invite",
+      entityId: invite.id,
+      summary: `Created a ${data.role.toLowerCase()} invite link`,
+    });
     revalidatePath(`/w/${data.workspaceId}/members`);
     return {
       token,
@@ -150,8 +167,16 @@ export async function revokeWorkspaceInvite(
       select: { workspaceId: true },
     });
     if (!invite) throw new Error("Invite not found.");
-    await requireWorkspaceAccess(invite.workspaceId, "ADMIN");
+    const { user } = await requireWorkspaceAccess(invite.workspaceId, "ADMIN");
     await prisma.workspaceInvite.delete({ where: { id: inviteId } });
+    await recordAudit({
+      workspaceId: invite.workspaceId,
+      actorId: user.id,
+      action: "invite.revoked",
+      entityType: "invite",
+      entityId: inviteId,
+      summary: "Revoked an invite link",
+    });
     revalidatePath(`/w/${invite.workspaceId}/members`);
     return undefined;
   });
@@ -200,6 +225,14 @@ export async function acceptWorkspaceInvite(
       }),
     ]);
 
+    await recordAudit({
+      workspaceId: invite.workspaceId,
+      actorId: user.id,
+      action: "member.joined",
+      entityType: "member",
+      entityId: user.id,
+      summary: `${user.name ?? user.email ?? "A new member"} joined the workspace`,
+    });
     await notifyWorkspace(invite.workspaceId, user.id);
     revalidatePath("/");
     revalidatePath("/boards");
@@ -229,6 +262,18 @@ export async function updateWorkspaceMemberRole(input: {
     await prisma.workspaceMember.update({
       where: { id: target.id },
       data: { role: data.role },
+    });
+    const targetUser = await prisma.user.findUnique({
+      where: { id: data.userId },
+      select: { name: true, email: true },
+    });
+    await recordAudit({
+      workspaceId: data.workspaceId,
+      actorId: user.id,
+      action: "member.role_changed",
+      entityType: "member",
+      entityId: data.userId,
+      summary: `Changed ${targetUser?.name ?? targetUser?.email ?? "a member"} to ${data.role.toLowerCase()}`,
     });
     await notifyWorkspace(data.workspaceId, user.id);
     revalidatePath(`/w/${data.workspaceId}/members`);
@@ -270,6 +315,18 @@ export async function transferWorkspaceOwnership(input: {
         data: { role: "OWNER" },
       }),
     ]);
+    const targetUser = await prisma.user.findUnique({
+      where: { id: data.userId },
+      select: { name: true, email: true },
+    });
+    await recordAudit({
+      workspaceId: data.workspaceId,
+      actorId: user.id,
+      action: "member.ownership_transferred",
+      entityType: "member",
+      entityId: data.userId,
+      summary: `Transferred ownership to ${targetUser?.name ?? targetUser?.email ?? "a member"}`,
+    });
     await notifyWorkspace(data.workspaceId, user.id);
     revalidatePath(`/w/${data.workspaceId}/members`);
     revalidatePath(`/w/${data.workspaceId}/settings`);
@@ -299,6 +356,18 @@ export async function removeWorkspaceMember(input: {
     }
 
     await prisma.workspaceMember.delete({ where: { id: target.id } });
+    const targetUser = await prisma.user.findUnique({
+      where: { id: data.userId },
+      select: { name: true, email: true },
+    });
+    await recordAudit({
+      workspaceId: data.workspaceId,
+      actorId: user.id,
+      action: "member.removed",
+      entityType: "member",
+      entityId: data.userId,
+      summary: `Removed ${targetUser?.name ?? targetUser?.email ?? "a member"} from the workspace`,
+    });
     await notifyWorkspace(data.workspaceId, user.id);
     revalidatePath(`/w/${data.workspaceId}/members`);
     return undefined;

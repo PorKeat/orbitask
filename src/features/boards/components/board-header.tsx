@@ -5,9 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Role } from "@prisma/client";
 import {
+  Archive,
   ArrowRightLeft,
   CheckCircle2,
+  CheckSquare,
   Filter,
+  Flag,
   Layers,
   Loader2,
   MoreHorizontal,
@@ -15,6 +18,7 @@ import {
   Pencil,
   Search,
   Share2,
+  SlidersHorizontal,
   Star,
   Tag,
   Trash2,
@@ -63,7 +67,9 @@ import {
 } from "@/components/ui/tooltip";
 import { InviteDialog } from "@/features/workspaces/components/invite-dialog";
 import { toggleBoardStar, updateBoard } from "@/features/boards/actions";
+import { ManageCustomFieldsDialog } from "@/features/boards/components/custom-fields-dialog";
 import {
+  ArchiveBoardDialog,
   BoardCoverDialog,
   DeleteBoardDialog,
   ManageLabelsDialog,
@@ -76,6 +82,7 @@ import {
   type BoardMember,
   type PresenceUser,
 } from "@/features/boards/types";
+import { PRIORITY_OPTIONS } from "@/lib/priorities";
 import { cn } from "@/lib/utils";
 
 type HeaderBoard = {
@@ -85,6 +92,12 @@ type HeaderBoard = {
   coverPreset: string;
   coverImagePath: string | null;
   labels: BoardLabel[];
+  customFields: Array<{
+    id: string;
+    name: string;
+    type: "TEXT" | "NUMBER" | "SELECT";
+    options: string[];
+  }>;
   stars: Array<{ boardId: string }>;
   workspace: {
     id: string;
@@ -105,6 +118,8 @@ export function BoardHeader({
   filters,
   onFiltersChange,
   onOpenCard,
+  selecting,
+  onToggleSelecting,
 }: {
   board: HeaderBoard;
   role: Role;
@@ -116,6 +131,8 @@ export function BoardHeader({
   filters: BoardFilters;
   onFiltersChange: (filters: BoardFilters) => void;
   onOpenCard: (cardId: string) => void;
+  selecting: boolean;
+  onToggleSelecting: () => void;
 }) {
   const router = useRouter();
   const [starPending, startStarTransition] = useTransition();
@@ -130,6 +147,8 @@ export function BoardHeader({
   const nameInputRef = useRef<HTMLInputElement>(null);
   const [coverOpen, setCoverOpen] = useState(false);
   const [labelsOpen, setLabelsOpen] = useState(false);
+  const [fieldsOpen, setFieldsOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -405,6 +424,25 @@ export function BoardHeader({
             </TooltipContent>
           </Tooltip>
 
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant={selecting ? "secondary" : "ghost"}
+                className="gap-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                onClick={onToggleSelecting}
+                aria-pressed={selecting}
+              >
+                <CheckSquare className="size-4" />
+                <span className="hidden sm:inline">
+                  {selecting ? "Done" : "Select"}
+                </span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {selecting ? "Exit selection" : "Select cards for bulk actions"}
+            </TooltipContent>
+          </Tooltip>
+
           <Popover open={filterOpen} onOpenChange={setFilterOpen}>
             <PopoverTrigger asChild>
               <Button
@@ -428,7 +466,16 @@ export function BoardHeader({
                     variant="ghost"
                     size="xs"
                     className="gap-1"
-                    onClick={() => onFiltersChange({ ...filters, labelIds: [], memberIds: [], due: "any", completed: "all" })}
+                    onClick={() =>
+                      onFiltersChange({
+                        ...filters,
+                        labelIds: [],
+                        memberIds: [],
+                        priorities: [],
+                        due: "any",
+                        completed: "all",
+                      })
+                    }
                   >
                     <X className="size-3" />
                     Clear
@@ -495,6 +542,36 @@ export function BoardHeader({
                           ? "You"
                           : member.user.name}
                       </span>
+                    </label>
+                  ))}
+                </FilterSection>
+
+                <FilterSection title="Priority" icon={Flag}>
+                  {PRIORITY_OPTIONS.map((priority) => (
+                    <label
+                      key={priority.value}
+                      className="flex cursor-pointer items-center gap-2 text-sm"
+                    >
+                      <Checkbox
+                        checked={filters.priorities.includes(priority.value)}
+                        onCheckedChange={(checked) =>
+                          onFiltersChange({
+                            ...filters,
+                            priorities: checked
+                              ? [...filters.priorities, priority.value]
+                              : filters.priorities.filter(
+                                  (value) => value !== priority.value,
+                                ),
+                          })
+                        }
+                      />
+                      <span
+                        className={cn(
+                          "size-2.5 rounded-full",
+                          priority.dot,
+                        )}
+                      />
+                      <span className="truncate">{priority.label}</span>
                     </label>
                   ))}
                 </FilterSection>
@@ -604,7 +681,21 @@ export function BoardHeader({
                 <Tag className="size-4" />
                 Manage labels
               </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!canManage}
+                onSelect={() => setFieldsOpen(true)}
+              >
+                <SlidersHorizontal className="size-4" />
+                Manage fields
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
+              <DropdownMenuItem
+                disabled={!canManage}
+                onSelect={() => setArchiveOpen(true)}
+              >
+                <Archive className="size-4" />
+                Archive board
+              </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={!canManage}
                 variant="destructive"
@@ -635,6 +726,12 @@ export function BoardHeader({
         labels={board.labels}
         open={labelsOpen}
         onOpenChange={setLabelsOpen}
+      />
+      <ManageCustomFieldsDialog
+        boardId={board.id}
+        fields={board.customFields}
+        open={fieldsOpen}
+        onOpenChange={setFieldsOpen}
       />
 
       <Dialog open={switchOpen} onOpenChange={setSwitchOpen}>
@@ -672,6 +769,13 @@ export function BoardHeader({
           </div>
         </DialogContent>
       </Dialog>
+      <ArchiveBoardDialog
+        boardId={board.id}
+        boardName={board.name}
+        workspaceId={board.workspace.id}
+        open={archiveOpen}
+        onOpenChange={setArchiveOpen}
+      />
       <DeleteBoardDialog
         boardId={board.id}
         boardName={board.name}

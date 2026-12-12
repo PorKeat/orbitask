@@ -26,6 +26,9 @@ model User {
   boardViews      BoardView[]
   cardMemberships CardMember[]
   cardWatches     CardWatcher[]
+  comments        Comment[]
+  commentMentions CommentMention[]
+  auditEvents     AuditEvent[]
 }
 
 model Account {
@@ -80,9 +83,10 @@ model Workspace {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  members WorkspaceMember[]
-  invites WorkspaceInvite[]
-  boards  Board[]
+  members     WorkspaceMember[]
+  invites     WorkspaceInvite[]
+  boards      Board[]
+  auditEvents AuditEvent[]
 }
 
 model WorkspaceMember {
@@ -126,6 +130,27 @@ enum CoverType {
   IMAGE
 }
 
+enum Priority {
+  NONE
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum Recurrence {
+  NONE
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+enum CustomFieldType {
+  TEXT
+  NUMBER
+  SELECT
+}
+
 model Board {
   id             String    @id @default(cuid())
   workspaceId    String
@@ -133,17 +158,21 @@ model Board {
   coverType      CoverType @default(GRADIENT)
   coverPreset    String    @default("ocean")
   coverImagePath String?
+  archivedAt     DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  lists     List[]
-  cards     Card[]
-  labels    Label[]
-  stars     BoardStar[]
-  views     BoardView[]
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  lists        List[]
+  cards        Card[]
+  labels       Label[]
+  customFields CustomField[]
+  stars        BoardStar[]
+  views        BoardView[]
+  auditEvents  AuditEvent[]
 
   @@index([workspaceId])
+  @@index([workspaceId, archivedAt])
 }
 
 model BoardStar {
@@ -186,26 +215,31 @@ model List {
 // ────────────────────────────── Cards ─────────────────────────────
 
 model Card {
-  id          String   @id @default(cuid())
+  id          String     @id @default(cuid())
   boardId     String
   listId      String
   title       String
-  description String   @default("")
+  description String     @default("")
   position    String
   dueAt       DateTime?
-  completed   Boolean  @default(false)
+  completed   Boolean    @default(false)
+  priority    Priority   @default(NONE)
+  recurrence  Recurrence @default(NONE)
   createdById String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
 
-  board     Board           @relation(fields: [boardId], references: [id], onDelete: Cascade)
-  list      List            @relation(fields: [listId], references: [id], onDelete: Cascade)
-  createdBy User?           @relation(fields: [createdById], references: [id], onDelete: SetNull)
-  labels    CardLabel[]
-  members   CardMember[]
-  watchers  CardWatcher[]
-  checklists Checklist[]
-  attachments Attachment[]
+  board        Board             @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  list         List              @relation(fields: [listId], references: [id], onDelete: Cascade)
+  createdBy    User?             @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  labels       CardLabel[]
+  members      CardMember[]
+  watchers     CardWatcher[]
+  checklists   Checklist[]
+  attachments  Attachment[]
+  customFields CardCustomField[]
+  comments     Comment[]
+  auditEvents  AuditEvent[]
 
   @@index([listId, position])
   @@index([boardId])
@@ -296,4 +330,79 @@ model Attachment {
   card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
 
   @@index([cardId])
+}
+
+model CustomField {
+  id        String          @id @default(cuid())
+  boardId   String
+  name      String
+  type      CustomFieldType
+  options   String[]        @default([])
+  position  String
+  createdAt DateTime        @default(now())
+
+  board  Board             @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  values CardCustomField[]
+
+  @@index([boardId, position])
+}
+
+model CardCustomField {
+  cardId  String
+  fieldId String
+  value   String
+
+  card  Card        @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  field CustomField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@id([cardId, fieldId])
+  @@index([fieldId])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  cardId    String
+  authorId  String
+  body      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  card     Card             @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  author   User             @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  mentions CommentMention[]
+
+  @@index([cardId, createdAt])
+}
+
+model CommentMention {
+  commentId String
+  userId    String
+
+  comment Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([commentId, userId])
+  @@index([userId])
+}
+
+model AuditEvent {
+  id          String   @id @default(cuid())
+  workspaceId String
+  boardId     String?
+  cardId      String?
+  actorId     String?
+  action      String
+  entityType  String
+  entityId    String?
+  summary     String
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  board     Board?    @relation(fields: [boardId], references: [id], onDelete: SetNull)
+  card      Card?     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  actor     User?     @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@index([boardId, createdAt])
+  @@index([cardId, createdAt])
 }

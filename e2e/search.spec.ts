@@ -28,14 +28,14 @@ test("global search opens boards and cards", async ({ page }) => {
   await expect(page.getByText(cardName, { exact: true })).toBeVisible();
 
   // Search a board.
-  await page.getByRole("button", { name: "Search boards and cards" }).click();
-  const search = page.getByPlaceholder("Search boards and cards…");
+  await page.getByRole("button", { name: "Search boards, cards, comments, and files" }).click();
+  const search = page.getByPlaceholder("Search boards, cards, comments, and files…");
   await search.fill(boardName);
   await page.getByRole("option", { name: new RegExp(boardName) }).click();
   await page.waitForURL(new RegExp(`/b/[^?]+$`), { timeout: 30_000 });
 
   // Search a card and land on its open detail.
-  await page.getByRole("button", { name: "Search boards and cards" }).click();
+  await page.getByRole("button", { name: "Search boards, cards, comments, and files" }).click();
   await search.fill(cardName);
   const cardResult = page.getByRole("option", { name: new RegExp(cardName) });
   await expect(cardResult).toBeVisible({ timeout: 15_000 });

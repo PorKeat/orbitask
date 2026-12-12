@@ -10,6 +10,7 @@ export function WorkspaceTabs({ workspaceId }: { workspaceId: string }) {
   const tabs = [
     { label: "Boards", href: `/w/${workspaceId}` },
     { label: "Members", href: `/w/${workspaceId}/members` },
+    { label: "Activity", href: `/w/${workspaceId}/activity` },
     { label: "Settings", href: `/w/${workspaceId}/settings` },
   ];
 

@@ -14,7 +14,9 @@ import {
   ArrowLeft,
   ArrowRight,
   CalendarDays,
+  Check,
   CheckCircle2,
+  Flag,
   Loader2,
   MoreHorizontal,
   Paperclip,
@@ -56,6 +58,7 @@ import { createCard } from "@/features/cards/actions";
 import { deleteList, renameList } from "@/features/lists/actions";
 import type { BoardCard, BoardList } from "@/features/boards/types";
 import { formatDueDate, isOverdue } from "@/lib/format";
+import { priorityMeta } from "@/lib/priorities";
 import { cn } from "@/lib/utils";
 
 export const SortableList = memo(function SortableList({
@@ -65,6 +68,9 @@ export const SortableList = memo(function SortableList({
   total,
   onMove,
   onOpenCard,
+  selecting,
+  selectedIds,
+  onToggleSelect,
 }: {
   list: BoardList;
   cards: BoardCard[];
@@ -72,6 +78,9 @@ export const SortableList = memo(function SortableList({
   total: number;
   onMove: (from: number, to: number) => void;
   onOpenCard: (cardId: string) => void;
+  selecting: boolean;
+  selectedIds: Set<string>;
+  onToggleSelect: (cardId: string) => void;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -240,7 +249,11 @@ export const SortableList = memo(function SortableList({
               <SortableCard
                 key={card.id}
                 card={card}
-                onOpen={() => onOpenCard(card.id)}
+                selecting={selecting}
+                selected={selectedIds.has(card.id)}
+                onOpen={() =>
+                  selecting ? onToggleSelect(card.id) : onOpenCard(card.id)
+                }
               />
             ))}
           </SortableContext>
@@ -383,9 +396,13 @@ function AddCardComposer({
 function SortableCard({
   card,
   onOpen,
+  selecting,
+  selected,
 }: {
   card: BoardCard;
   onOpen: () => void;
+  selecting: boolean;
+  selected: boolean;
 }) {
   const {
     setNodeRef,
@@ -398,6 +415,7 @@ function SortableCard({
     id: card.id,
     data: { type: "card", listId: card.listId, cardId: card.id },
     transition: { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+    disabled: selecting,
   });
   const cover = card.attachments.find((attachment) => attachment.isCover);
   const checklists = card.checklists;
@@ -415,6 +433,7 @@ function SortableCard({
 
   const hasMeta =
     Boolean(due) ||
+    card.priority !== "NONE" ||
     checklistTotal > 0 ||
     card.attachments.length > 0 ||
     card.members.length > 0;
@@ -423,7 +442,11 @@ function SortableCard({
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cn("group relative", isDragging && "opacity-50")}
+      className={cn(
+        "group relative",
+        isDragging && "opacity-50",
+        selecting && selected && "rounded-xl ring-2 ring-brand ring-offset-2 ring-offset-muted/25",
+      )}
       onPointerDown={
         listeners?.onPointerDown as PointerEventHandler<HTMLDivElement> | undefined
       }
@@ -431,8 +454,22 @@ function SortableCard({
       <button
         type="button"
         onClick={onOpen}
+        aria-pressed={selecting ? selected : undefined}
         className="kanban-card block w-full overflow-hidden rounded-xl text-left transition-colors duration-150 hover:border-foreground/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
+        {selecting && (
+          <span
+            className={cn(
+              "absolute top-2 left-2 z-10 grid size-5 place-items-center rounded-full border shadow-sm",
+              selected
+                ? "border-brand bg-brand text-white"
+                : "border-border bg-background text-transparent",
+            )}
+            aria-hidden
+          >
+            <Check className="size-3.5" />
+          </span>
+        )}
         {cover && (
           <span className="relative block h-24 w-full bg-black/20">
             <Image
@@ -487,6 +524,17 @@ function SortableCard({
 
           {hasMeta && (
             <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+              {card.priority !== "NONE" && (
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5",
+                    priorityMeta(card.priority).chip,
+                  )}
+                >
+                  <Flag className="size-3" />
+                  {priorityMeta(card.priority).label}
+                </span>
+              )}
               {due && (
                 <span
                   className={cn(

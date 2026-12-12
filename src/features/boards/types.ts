@@ -14,18 +14,26 @@ export type PresenceUser = {
 export type BoardFilters = {
   labelIds: string[];
   memberIds: string[];
+  priorities: string[];
   due: "any" | "overdue" | "week";
   completed: "all" | "open" | "done";
 };
 
 export function emptyFilters(): BoardFilters {
-  return { labelIds: [], memberIds: [], due: "any", completed: "all" };
+  return {
+    labelIds: [],
+    memberIds: [],
+    priorities: [],
+    due: "any",
+    completed: "all",
+  };
 }
 
 export function activeFilterCount(filters: BoardFilters) {
   return (
     (filters.labelIds.length ? 1 : 0) +
     (filters.memberIds.length ? 1 : 0) +
+    (filters.priorities.length ? 1 : 0) +
     (filters.due !== "any" ? 1 : 0) +
     (filters.completed !== "all" ? 1 : 0)
   );
@@ -48,6 +56,13 @@ export function applyFilters(cards: BoardCard[], filters: BoardFilters) {
         filters.memberIds.includes(entry.userId),
       );
       if (!matches) return false;
+    }
+
+    if (
+      filters.priorities.length > 0 &&
+      !filters.priorities.includes(card.priority)
+    ) {
+      return false;
     }
 
     if (filters.completed === "open" && card.completed) return false;

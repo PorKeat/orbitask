@@ -63,21 +63,34 @@ io.use(async (socket, next) => {
     const { payload } = await jwtVerify(token, new TextEncoder().encode(secret));
     const userId = typeof payload.sub === "string" ? payload.sub : null;
     const boardId = typeof payload.boardId === "string" ? payload.boardId : null;
-    if (!userId || !boardId) return next(new Error("invalid-ticket"));
+    if (!userId) return next(new Error("invalid-ticket"));
+
+    if (boardId) {
+      const result = await pool.query(
+        `SELECT u.id, u.name, u.image
+         FROM "User" u
+         JOIN "WorkspaceMember" wm ON wm."userId" = u.id
+         JOIN "Board" b ON b."workspaceId" = wm."workspaceId"
+         WHERE u.id = $1 AND b.id = $2
+         LIMIT 1`,
+        [userId, boardId],
+      );
+      if (result.rowCount === 0) return next(new Error("forbidden"));
+
+      socket.data.user = result.rows[0] as PresenceUser;
+      socket.data.boardId = boardId;
+      return next();
+    }
 
     const result = await pool.query(
-      `SELECT u.id, u.name, u.image
-       FROM "User" u
-       JOIN "WorkspaceMember" wm ON wm."userId" = u.id
-       JOIN "Board" b ON b."workspaceId" = wm."workspaceId"
-       WHERE u.id = $1 AND b.id = $2
-       LIMIT 1`,
-      [userId, boardId],
+      `SELECT id, name, image FROM "User" WHERE id = $1 LIMIT 1`,
+      [userId],
     );
     if (result.rowCount === 0) return next(new Error("forbidden"));
 
     socket.data.user = result.rows[0] as PresenceUser;
-    socket.data.boardId = boardId;
+    socket.data.userId = userId;
+    socket.data.scope = "user";
     return next();
   } catch {
     return next(new Error("unauthorized"));
@@ -85,8 +98,14 @@ io.use(async (socket, next) => {
 });
 
 io.on("connection", (socket) => {
-  const boardId = socket.data.boardId as string;
+  const boardId = socket.data.boardId as string | undefined;
   const user = socket.data.user as PresenceUser;
+
+  if (!boardId) {
+    socket.join(`user:${socket.data.userId as string}`);
+    return;
+  }
+
   const room = `board:${boardId}`;
 
   socket.join(room);
@@ -112,6 +131,7 @@ async function startListener() {
   });
   await listener.connect();
   await listener.query("LISTEN board_events");
+  await listener.query("LISTEN workspace_events");
   listener.on("end", () => {
     console.warn("Realtime listener disconnected. Reconnecting…");
     setTimeout(() => {
@@ -120,18 +140,49 @@ async function startListener() {
       );
     }, 1000);
   });
-  listener.on("notification", (message) => {
+  listener.on("notification", async (message) => {
     if (!message.payload) return;
     try {
       const payload = JSON.parse(message.payload) as {
         boardId?: string;
+        workspaceId?: string;
         actorId?: string;
         at?: number;
       };
+
+      if (message.channel === "workspace_events") {
+        if (!payload.workspaceId) return;
+        const members = await pool.query(
+          `SELECT "userId" FROM "WorkspaceMember" WHERE "workspaceId" = $1`,
+          [payload.workspaceId],
+        );
+        for (const member of members.rows) {
+          io.to(`user:${member.userId}`).emit("workspace-event", payload);
+        }
+        return;
+      }
+
       if (!payload.boardId) return;
       io.to(`board:${payload.boardId}`).emit("board-event", payload);
+
+      const boardMembers = await pool.query(
+        `SELECT b."workspaceId", wm."userId"
+         FROM "Board" b
+         JOIN "WorkspaceMember" wm ON wm."workspaceId" = b."workspaceId"
+         WHERE b.id = $1`,
+        [payload.boardId],
+      );
+      const workspaceId = boardMembers.rows[0]?.workspaceId as
+        | string
+        | undefined;
+      for (const member of boardMembers.rows) {
+        io.to(`user:${member.userId}`).emit("workspace-event", {
+          ...payload,
+          workspaceId,
+        });
+      }
     } catch (error) {
-      console.error("Bad board event payload", error);
+      console.error("Bad realtime event payload", error);
     }
   });
   console.log("Listening for board_events");

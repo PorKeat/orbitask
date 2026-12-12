@@ -1,9 +1,10 @@
 import { notFound } from "next/navigation";
 
 import { SectionHeader } from "@/components/section-header";
+import { ArchivedBoards } from "@/features/workspaces/components/archived-boards";
 import { WorkspaceSettingsForm } from "@/features/workspaces/components/workspace-settings-form";
 import { requireUser } from "@/lib/auth";
-import { getWorkspaceDetail } from "@/lib/queries";
+import { getArchivedBoards, getWorkspaceDetail } from "@/lib/queries";
 import { getMembership } from "@/lib/workspace-access";
 
 export default async function WorkspaceSettingsPage({
@@ -15,7 +16,10 @@ export default async function WorkspaceSettingsPage({
   const user = await requireUser();
   const membership = await getMembership(workspaceId, user.id);
   if (!membership) notFound();
-  const workspace = await getWorkspaceDetail(workspaceId);
+  const [workspace, archivedBoards] = await Promise.all([
+    getWorkspaceDetail(workspaceId),
+    getArchivedBoards(workspaceId, user.id),
+  ]);
   if (!workspace) notFound();
 
   return (
@@ -30,6 +34,10 @@ export default async function WorkspaceSettingsPage({
         color={workspace.color}
         canManage={membership.role !== "MEMBER"}
         isOwner={membership.role === "OWNER"}
+      />
+      <ArchivedBoards
+        boards={archivedBoards}
+        canManage={membership.role !== "MEMBER"}
       />
     </div>
   );

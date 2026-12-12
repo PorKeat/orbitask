@@ -2,7 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LayoutGrid, Loader2, Search, SquareKanban } from "lucide-react";
+import {
+  LayoutGrid,
+  Loader2,
+  MessageSquare,
+  Paperclip,
+  Search,
+  SquareKanban,
+} from "lucide-react";
 
 import {
   Command,
@@ -26,9 +33,33 @@ type SearchResults = {
     title: string;
     board: { id: string; name: string };
   }>;
+  comments: Array<{
+    id: string;
+    body: string;
+    author: { name: string | null };
+    card: {
+      id: string;
+      title: string;
+      board: { id: string; name: string };
+    };
+  }>;
+  files: Array<{
+    id: string;
+    fileName: string;
+    card: {
+      id: string;
+      title: string;
+      board: { id: string; name: string };
+    };
+  }>;
 };
 
-const EMPTY: SearchResults = { boards: [], cards: [] };
+const EMPTY: SearchResults = {
+  boards: [],
+  cards: [],
+  comments: [],
+  files: [],
+};
 
 export function GlobalSearch({ compact = false }: { compact?: boolean }) {
   const router = useRouter();
@@ -101,7 +132,7 @@ export function GlobalSearch({ compact = false }: { compact?: boolean }) {
           type="button"
           onClick={() => setOpen(true)}
           className="grid size-9 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          aria-label="Search boards and cards"
+          aria-label="Search boards, cards, comments, and files"
         >
           <Search className="size-4.5" />
         </button>
@@ -110,10 +141,10 @@ export function GlobalSearch({ compact = false }: { compact?: boolean }) {
           type="button"
           onClick={() => setOpen(true)}
           className="group flex h-9 w-full items-center gap-2.5 rounded-lg border border-border/70 bg-muted/35 px-3 text-sm text-muted-foreground transition-colors hover:border-border hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          aria-label="Search boards and cards"
+          aria-label="Search boards, cards, comments, and files"
         >
           <Search className="size-4 shrink-0 opacity-70" />
-          <span className="truncate">Search boards and cards…</span>
+          <span className="truncate">Search boards, cards, comments, and files…</span>
           <kbd className="ml-auto hidden items-center gap-0.5 rounded border border-border/80 bg-background/70 px-1.5 py-0.5 font-sans text-[11px] font-medium text-muted-foreground sm:inline-flex">
             <span className="text-xs">⌘</span>K
           </kbd>
@@ -124,14 +155,14 @@ export function GlobalSearch({ compact = false }: { compact?: boolean }) {
         open={open}
         onOpenChange={setOpen}
         title="Search TaskFlow"
-        description="Find boards and cards across your workspaces"
+        description="Find boards, cards, comments, and files across your workspaces"
         className="sm:max-w-xl"
       >
         <Command shouldFilter={false}>
           <CommandInput
             value={query}
             onValueChange={setQuery}
-            placeholder="Search boards and cards…"
+            placeholder="Search boards, cards, comments, and files…"
           />
           <CommandList>
             <CommandEmpty>
@@ -142,7 +173,7 @@ export function GlobalSearch({ compact = false }: { compact?: boolean }) {
               ) : query.trim().length < 2 ? (
                 "Type at least two characters to search."
               ) : (
-                "No boards or cards found."
+                "No boards, cards, comments, or files found."
               )}
             </CommandEmpty>
 
@@ -187,6 +218,66 @@ export function GlobalSearch({ compact = false }: { compact?: boolean }) {
                         <span className="truncate text-sm">{card.title}</span>
                         <span className="truncate text-xs text-muted-foreground">
                           {card.board.name}
+                        </span>
+                      </span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              </>
+            )}
+
+            {results.comments.length > 0 && (
+              <>
+                <CommandSeparator />
+                <CommandGroup heading="Comments">
+                  {results.comments.map((comment) => (
+                    <CommandItem
+                      key={comment.id}
+                      value={`comment-${comment.id}`}
+                      onSelect={() =>
+                        go(`/b/${comment.card.board.id}?card=${comment.card.id}`)
+                      }
+                      className="gap-3"
+                    >
+                      <span className="grid size-7 place-items-center rounded-md bg-muted text-muted-foreground">
+                        <MessageSquare className="size-3.5" />
+                      </span>
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate text-sm">
+                          {comment.body}
+                        </span>
+                        <span className="truncate text-xs text-muted-foreground">
+                          {comment.author.name ?? "Member"} · {comment.card.title}
+                        </span>
+                      </span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              </>
+            )}
+
+            {results.files.length > 0 && (
+              <>
+                <CommandSeparator />
+                <CommandGroup heading="Files">
+                  {results.files.map((file) => (
+                    <CommandItem
+                      key={file.id}
+                      value={`file-${file.id}`}
+                      onSelect={() =>
+                        go(`/b/${file.card.board.id}?card=${file.card.id}`)
+                      }
+                      className="gap-3"
+                    >
+                      <span className="grid size-7 place-items-center rounded-md bg-muted text-muted-foreground">
+                        <Paperclip className="size-3.5" />
+                      </span>
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate text-sm">
+                          {file.fileName}
+                        </span>
+                        <span className="truncate text-xs text-muted-foreground">
+                          {file.card.title} · {file.card.board.name}
                         </span>
                       </span>
                     </CommandItem>

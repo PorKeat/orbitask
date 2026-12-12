@@ -23,7 +23,7 @@ export default async function BoardPage({
   if (!access) notFound();
 
   const board = await getBoardData(boardId, user.id);
-  if (!board) notFound();
+  if (!board || board.archivedAt) notFound();
 
   await recordBoardView(boardId, user.id);
 

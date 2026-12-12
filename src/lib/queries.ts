@@ -16,6 +16,7 @@ export const boardInclude = (userId: string) =>
       },
     },
     labels: { orderBy: { name: "asc" as const } },
+    customFields: { orderBy: { position: "asc" as const } },
     stars: { where: { userId } },
     lists: {
       orderBy: { position: "asc" as const },
@@ -33,6 +34,26 @@ export const boardInclude = (userId: string) =>
               },
             },
             attachments: { orderBy: { createdAt: "desc" as const } },
+            customFields: true,
+            comments: {
+              orderBy: { createdAt: "asc" as const },
+              take: 100,
+              include: {
+                author: { select: { id: true, name: true, image: true } },
+                mentions: {
+                  include: {
+                    user: { select: { id: true, name: true } },
+                  },
+                },
+              },
+            },
+            auditEvents: {
+              orderBy: { createdAt: "desc" as const },
+              take: 30,
+              include: {
+                actor: { select: { id: true, name: true, image: true } },
+              },
+            },
           },
         },
       },
@@ -67,6 +88,7 @@ export async function getSidebarWorkspaces(userId: string) {
       name: true,
       color: true,
       boards: {
+        where: { archivedAt: null },
         orderBy: { updatedAt: "desc" },
         select: { id: true, name: true, coverPreset: true, coverType: true },
       },
@@ -77,7 +99,10 @@ export async function getSidebarWorkspaces(userId: string) {
 const myCardsWhere = (userId: string) => ({
   completed: false,
   members: { some: { userId } },
-  board: { workspace: { members: { some: { userId } } } },
+  board: {
+    archivedAt: null,
+    workspace: { members: { some: { userId } } },
+  },
 });
 
 export async function getHomeData(userId: string) {
@@ -99,6 +124,7 @@ export async function getHomeData(userId: string) {
       orderBy: { createdAt: "asc" },
       include: {
         boards: {
+          where: { archivedAt: null },
           orderBy: { updatedAt: "desc" },
           include: {
             stars: { where: { userId }, select: { boardId: true } },
@@ -111,7 +137,7 @@ export async function getHomeData(userId: string) {
       },
     }),
     prisma.boardView.findMany({
-      where: { userId },
+      where: { userId, board: { archivedAt: null } },
       orderBy: { viewedAt: "desc" },
       take: 4,
       include: {
@@ -154,7 +180,10 @@ export async function getHomeData(userId: string) {
     prisma.card.count({
       where: {
         completed: false,
-        board: { workspace: { members: { some: { userId } } } },
+        board: {
+          archivedAt: null,
+          workspace: { members: { some: { userId } } },
+        },
       },
     }),
   ]);
@@ -222,6 +251,7 @@ export async function getWorkspaceDetail(workspaceId: string) {
         include: { createdBy: { select: { name: true, email: true } } },
       },
       boards: {
+        where: { archivedAt: null },
         orderBy: { updatedAt: "desc" },
       },
     },
@@ -230,11 +260,22 @@ export async function getWorkspaceDetail(workspaceId: string) {
 
 export async function getWorkspaceBoards(workspaceId: string, userId: string) {
   return prisma.board.findMany({
-    where: { workspaceId },
+    where: { workspaceId, archivedAt: null },
     orderBy: { updatedAt: "desc" },
     include: {
       stars: { where: { userId }, select: { boardId: true } },
       _count: { select: { lists: true } },
+    },
+  });
+}
+
+export async function getArchivedBoards(workspaceId: string, userId: string) {
+  return prisma.board.findMany({
+    where: { workspaceId, archivedAt: { not: null } },
+    orderBy: { archivedAt: "desc" },
+    include: {
+      stars: { where: { userId }, select: { boardId: true } },
+      _count: { select: { lists: true, cards: true } },
     },
   });
 }
@@ -245,6 +286,7 @@ export async function getBoardsForUser(userId: string) {
     orderBy: { createdAt: "asc" },
     include: {
       boards: {
+        where: { archivedAt: null },
         orderBy: { updatedAt: "desc" },
         include: { stars: { where: { userId }, select: { boardId: true } } },
       },
@@ -258,6 +300,53 @@ export async function getInviteByTokenHash(tokenHash: string) {
     include: {
       workspace: { select: { id: true, name: true, color: true } },
       createdBy: { select: { name: true } },
+    },
+  });
+}
+
+export async function getWorkspaceAuditEvents(workspaceId: string) {
+  return prisma.auditEvent.findMany({
+    where: { workspaceId },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+    include: {
+      actor: { select: { id: true, name: true, image: true } },
+      board: { select: { id: true, name: true } },
+    },
+  });
+}
+
+export async function getRecentMentions(userId: string) {
+  return prisma.commentMention.findMany({
+    where: {
+      userId,
+      comment: {
+        card: {
+          board: {
+            archivedAt: null,
+            workspace: { members: { some: { userId } } },
+          },
+        },
+      },
+    },
+    orderBy: { comment: { createdAt: "desc" } },
+    take: 5,
+    include: {
+      comment: {
+        select: {
+          id: true,
+          body: true,
+          createdAt: true,
+          author: { select: { name: true, image: true } },
+          card: {
+            select: {
+              id: true,
+              title: true,
+              board: { select: { id: true, name: true } },
+            },
+          },
+        },
+      },
     },
   });
 }

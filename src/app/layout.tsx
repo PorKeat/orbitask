@@ -17,6 +17,13 @@ export const metadata: Metadata = {
   description:
     "Plan, track, and ship together with real-time kanban boards, assignments, and effortless file sharing.",
   applicationName: "TaskFlow",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [
+      { url: "/brand/taskflow-mark-square.png", sizes: "any", type: "image/png" },
+    ],
+    apple: "/brand/taskflow-app-icon-512.png",
+  },
   openGraph: {
     title: "TaskFlow — Team boards that move with you",
     description:
