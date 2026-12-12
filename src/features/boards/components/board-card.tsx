@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Star } from "lucide-react";
+import { Globe2, Lock, Star } from "lucide-react";
 
 import { coverStyle } from "@/lib/covers";
 import { cn } from "@/lib/utils";
@@ -11,6 +11,7 @@ export type BoardCardData = {
   coverType: "GRADIENT" | "IMAGE";
   coverPreset: string;
   coverImagePath: string | null;
+  visibility?: "PRIVATE" | "WORKSPACE" | "PUBLIC";
 };
 
 export function BoardCover({
@@ -81,6 +82,18 @@ export function BoardCard({
         <span className="truncate text-sm font-medium tracking-tight">
           {board.name}
         </span>
+        {board.visibility === "PRIVATE" && (
+          <span className="shrink-0 text-muted-foreground" title="Private board">
+            <Lock className="size-3" aria-hidden="true" />
+            <span className="sr-only">Private board</span>
+          </span>
+        )}
+        {board.visibility === "PUBLIC" && (
+          <span className="shrink-0 text-muted-foreground" title="Public board">
+            <Globe2 className="size-3" aria-hidden="true" />
+            <span className="sr-only">Public board</span>
+          </span>
+        )}
         {starred && (
           <Star className="ml-auto size-3.5 shrink-0 fill-amber-400 text-amber-400" />
         )}

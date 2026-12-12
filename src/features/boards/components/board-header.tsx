@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { Role } from "@prisma/client";
+import type { BoardVisibility, Role } from "@prisma/client";
 import {
   Archive,
   ArrowRightLeft,
@@ -12,6 +12,7 @@ import {
   Filter,
   Flag,
   Layers,
+  Link2,
   Loader2,
   MoreHorizontal,
   Palette,
@@ -74,6 +75,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { BoardVisibilityDialog } from "@/features/boards/components/board-visibility-dialog";
+import { visibilityMeta } from "@/features/boards/components/board-visibility-select";
 import { InviteDialog } from "@/features/workspaces/components/invite-dialog";
 import { toggleBoardStar, updateBoard } from "@/features/boards/actions";
 import { ManageCustomFieldsDialog } from "@/features/boards/components/custom-fields-dialog";
@@ -104,6 +107,8 @@ type HeaderBoard = {
   coverImagePath: string | null;
   methodology: string;
   definitionOfDone: string | null;
+  visibility: BoardVisibility;
+  createdById: string | null;
   labels: BoardLabel[];
   sprints: BoardSprint[];
   customFields: Array<{
@@ -163,6 +168,7 @@ export function BoardHeader({
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [fieldsOpen, setFieldsOpen] = useState(false);
   const [methodologyOpen, setMethodologyOpen] = useState(false);
+  const [visibilityOpen, setVisibilityOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -178,7 +184,12 @@ export function BoardHeader({
     return () => cancelAnimationFrame(frame);
   }, [renaming]);
 
-  const canManage = role === "OWNER" || role === "ADMIN";
+  const canManage =
+    role === "OWNER" ||
+    role === "ADMIN" ||
+    (board.visibility === "PRIVATE" && board.createdById === currentUser.id);
+  const visibility = visibilityMeta(board.visibility);
+  const VisibilityIcon = visibility.icon;
   const onlineIds = useMemo(
     () => new Set(presence.map((member) => member.id)),
     [presence],
@@ -233,6 +244,17 @@ export function BoardHeader({
       toast.success("Board renamed.");
       router.refresh();
     });
+  }
+
+  async function copyPublicLink() {
+    try {
+      await navigator.clipboard.writeText(
+        `${window.location.origin}/share/${board.id}`,
+      );
+      toast.success("Public link copied.");
+    } catch {
+      toast.error("Could not copy the public link.");
+    }
   }
 
   function toggleStar() {
@@ -308,6 +330,25 @@ export function BoardHeader({
                 <h1 className="min-w-0 flex-1 truncate text-xl font-semibold tracking-tight sm:text-2xl">
                   {board.name}
                 </h1>
+                {canManage ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="shrink-0 gap-1.5 px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                    onClick={() => setVisibilityOpen(true)}
+                    aria-label={`Board visibility: ${visibility.label}. Change visibility`}
+                  >
+                    <VisibilityIcon className="size-3.5" />
+                    <span className="hidden sm:inline">{visibility.label}</span>
+                  </Button>
+                ) : (
+                  <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                    <VisibilityIcon className="size-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">
+                      {visibility.label}
+                    </span>
+                  </span>
+                )}
                 {canManage && (
                   <Button
                     variant="ghost"
@@ -723,6 +764,19 @@ export function BoardHeader({
                 <Workflow className="size-4" />
                 Methodology &amp; DoD
               </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!canManage}
+                onSelect={() => setVisibilityOpen(true)}
+              >
+                <VisibilityIcon className="size-4" />
+                Visibility
+              </DropdownMenuItem>
+              {board.visibility === "PUBLIC" && (
+                <DropdownMenuItem onSelect={copyPublicLink}>
+                  <Link2 className="size-4" />
+                  Copy public link
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 disabled={!canManage}
@@ -774,6 +828,13 @@ export function BoardHeader({
         definitionOfDone={board.definitionOfDone}
         open={methodologyOpen}
         onOpenChange={setMethodologyOpen}
+      />
+      <BoardVisibilityDialog
+        boardId={board.id}
+        visibility={board.visibility}
+        workspaceName={board.workspace.name}
+        open={visibilityOpen}
+        onOpenChange={setVisibilityOpen}
       />
 
       <Dialog open={switchOpen} onOpenChange={setSwitchOpen}>

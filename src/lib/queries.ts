@@ -3,6 +3,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { addDays, endOfDay, format, startOfDay } from "date-fns";
 
+import { boardVisibilityWhere } from "@/lib/board-visibility";
 import { prisma } from "@/lib/db";
 
 export const boardInclude = (userId: string) =>
@@ -188,6 +189,48 @@ export async function getBoardData(boardId: string, userId: string) {
   });
 }
 
+export async function getPublicBoardData(boardId: string) {
+  return prisma.board.findFirst({
+    where: { id: boardId, visibility: "PUBLIC", archivedAt: null },
+    select: {
+      id: true,
+      name: true,
+      coverType: true,
+      coverPreset: true,
+      coverImagePath: true,
+      updatedAt: true,
+      workspace: { select: { name: true } },
+      lists: {
+        orderBy: { position: "asc" },
+        select: {
+          id: true,
+          title: true,
+          cards: {
+            orderBy: { position: "asc" },
+            select: {
+              id: true,
+              title: true,
+              description: true,
+              dueAt: true,
+              priority: true,
+              labels: {
+                select: {
+                  label: { select: { name: true, color: true } },
+                },
+              },
+              members: {
+                select: {
+                  user: { select: { name: true, image: true } },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+}
+
 export async function getSidebarWorkspaces(userId: string) {
   return prisma.workspace.findMany({
     where: { members: { some: { userId } } },
@@ -197,9 +240,15 @@ export async function getSidebarWorkspaces(userId: string) {
       name: true,
       color: true,
       boards: {
-        where: { archivedAt: null },
+        where: { archivedAt: null, ...boardVisibilityWhere(userId) },
         orderBy: { updatedAt: "desc" },
-        select: { id: true, name: true, coverPreset: true, coverType: true },
+        select: {
+          id: true,
+          name: true,
+          coverPreset: true,
+          coverType: true,
+          visibility: true,
+        },
       },
     },
   });
@@ -211,6 +260,7 @@ const myCardsWhere = (userId: string) => ({
   board: {
     archivedAt: null,
     workspace: { members: { some: { userId } } },
+    ...boardVisibilityWhere(userId),
   },
 });
 
@@ -221,6 +271,7 @@ export async function getRecentBoards(userId: string, limit = 5) {
       board: {
         archivedAt: null,
         workspace: { members: { some: { userId } } },
+        ...boardVisibilityWhere(userId),
       },
     },
     orderBy: { viewedAt: "desc" },
@@ -256,7 +307,7 @@ export async function getHomeData(userId: string) {
       orderBy: { createdAt: "asc" },
       include: {
         boards: {
-          where: { archivedAt: null },
+          where: { archivedAt: null, ...boardVisibilityWhere(userId) },
           orderBy: { updatedAt: "desc" },
           include: {
             stars: { where: { userId }, select: { boardId: true } },
@@ -269,7 +320,10 @@ export async function getHomeData(userId: string) {
       },
     }),
     prisma.boardView.findMany({
-      where: { userId, board: { archivedAt: null } },
+      where: {
+        userId,
+        board: { archivedAt: null, ...boardVisibilityWhere(userId) },
+      },
       orderBy: { viewedAt: "desc" },
       take: 4,
       include: {
@@ -315,6 +369,7 @@ export async function getHomeData(userId: string) {
         board: {
           archivedAt: null,
           workspace: { members: { some: { userId } } },
+          ...boardVisibilityWhere(userId),
         },
       },
     }),
@@ -369,7 +424,10 @@ export async function getMyWorkCount(userId: string) {
   return prisma.card.count({ where: myCardsWhere(userId) });
 }
 
-export async function getWorkspaceDetail(workspaceId: string) {
+export async function getWorkspaceDetail(
+  workspaceId: string,
+  userId: string,
+) {
   return prisma.workspace.findUnique({
     where: { id: workspaceId },
     include: {
@@ -383,7 +441,7 @@ export async function getWorkspaceDetail(workspaceId: string) {
         include: { createdBy: { select: { name: true, email: true } } },
       },
       boards: {
-        where: { archivedAt: null },
+        where: { archivedAt: null, ...boardVisibilityWhere(userId) },
         orderBy: { updatedAt: "desc" },
       },
     },
@@ -392,7 +450,11 @@ export async function getWorkspaceDetail(workspaceId: string) {
 
 export async function getWorkspaceBoards(workspaceId: string, userId: string) {
   return prisma.board.findMany({
-    where: { workspaceId, archivedAt: null },
+    where: {
+      workspaceId,
+      archivedAt: null,
+      ...boardVisibilityWhere(userId),
+    },
     orderBy: { updatedAt: "desc" },
     include: {
       stars: { where: { userId }, select: { boardId: true } },
@@ -403,7 +465,11 @@ export async function getWorkspaceBoards(workspaceId: string, userId: string) {
 
 export async function getArchivedBoards(workspaceId: string, userId: string) {
   return prisma.board.findMany({
-    where: { workspaceId, archivedAt: { not: null } },
+    where: {
+      workspaceId,
+      archivedAt: { not: null },
+      ...boardVisibilityWhere(userId),
+    },
     orderBy: { archivedAt: "desc" },
     include: {
       stars: { where: { userId }, select: { boardId: true } },
@@ -418,7 +484,7 @@ export async function getBoardsForUser(userId: string) {
     orderBy: { createdAt: "asc" },
     include: {
       boards: {
-        where: { archivedAt: null },
+        where: { archivedAt: null, ...boardVisibilityWhere(userId) },
         orderBy: { updatedAt: "desc" },
         include: { stars: { where: { userId }, select: { boardId: true } } },
       },
@@ -436,9 +502,18 @@ export async function getInviteByTokenHash(tokenHash: string) {
   });
 }
 
-export async function getWorkspaceAuditEvents(workspaceId: string) {
+export async function getWorkspaceAuditEvents(
+  workspaceId: string,
+  userId: string,
+) {
   return prisma.auditEvent.findMany({
-    where: { workspaceId },
+    where: {
+      workspaceId,
+      OR: [
+        { boardId: null },
+        { board: { ...boardVisibilityWhere(userId) } },
+      ],
+    },
     orderBy: { createdAt: "desc" },
     take: 100,
     include: {
@@ -457,6 +532,7 @@ export async function getRecentMentions(userId: string) {
           board: {
             archivedAt: null,
             workspace: { members: { some: { userId } } },
+            ...boardVisibilityWhere(userId),
           },
         },
       },

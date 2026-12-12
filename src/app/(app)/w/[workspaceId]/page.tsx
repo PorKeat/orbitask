@@ -22,7 +22,7 @@ export default async function WorkspaceBoardsPage({
   if (!membership) notFound();
 
   const [workspace, boards] = await Promise.all([
-    getWorkspaceDetail(workspaceId),
+    getWorkspaceDetail(workspaceId, user.id),
     getWorkspaceBoards(workspaceId, user.id),
   ]);
   if (!workspace) notFound();

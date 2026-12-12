@@ -21,7 +21,7 @@ export default async function WorkspaceLayout({
   const membership = await getMembership(workspaceId, user.id);
   if (!membership) notFound();
 
-  const workspace = await getWorkspaceDetail(workspaceId);
+  const workspace = await getWorkspaceDetail(workspaceId, user.id);
   if (!workspace) notFound();
 
   return (

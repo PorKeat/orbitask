@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 
 import { auth } from "@/auth";
+import { boardVisibilityWhere } from "@/lib/board-visibility";
 import { prisma } from "@/lib/db";
 
 export async function GET(request: NextRequest) {
@@ -18,6 +19,7 @@ export async function GET(request: NextRequest) {
       where: {
         workspace: { members: { some: { userId } } },
         archivedAt: null,
+        ...boardVisibilityWhere(userId),
         name: { contains: query, mode: "insensitive" },
       },
       take: 5,
@@ -35,6 +37,7 @@ export async function GET(request: NextRequest) {
         board: {
           archivedAt: null,
           workspace: { members: { some: { userId } } },
+          ...boardVisibilityWhere(userId),
         },
         OR: [
           { title: { contains: query, mode: "insensitive" } },
@@ -56,6 +59,7 @@ export async function GET(request: NextRequest) {
           board: {
             archivedAt: null,
             workspace: { members: { some: { userId } } },
+            ...boardVisibilityWhere(userId),
           },
         },
       },
@@ -81,6 +85,7 @@ export async function GET(request: NextRequest) {
           board: {
             archivedAt: null,
             workspace: { members: { some: { userId } } },
+            ...boardVisibilityWhere(userId),
           },
         },
       },

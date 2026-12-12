@@ -17,7 +17,7 @@ export default async function WorkspaceSettingsPage({
   const membership = await getMembership(workspaceId, user.id);
   if (!membership) notFound();
   const [workspace, archivedBoards] = await Promise.all([
-    getWorkspaceDetail(workspaceId),
+    getWorkspaceDetail(workspaceId, user.id),
     getArchivedBoards(workspaceId, user.id),
   ]);
   if (!workspace) notFound();

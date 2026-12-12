@@ -22,7 +22,7 @@ type SelectValueElementProps = {
 
 type SelectTriggerElementProps = {
   className?: string;
-  size?: "sm" | "default";
+  size?: "sm" | "default" | "lg";
   id?: string;
   "aria-label"?: string;
   children?: React.ReactNode;
@@ -34,7 +34,7 @@ type ParsedSelect = {
   triggerClassName?: string;
   triggerId?: string;
   ariaLabel?: string;
-  size?: "sm" | "md";
+  size?: "sm" | "md" | "lg";
   leading?: React.ReactNode;
   variant?: "default" | "ghost";
 };
@@ -72,7 +72,14 @@ function parseSelect(children: React.ReactNode, parsed: ParsedSelect) {
       parsed.triggerClassName = trigger.className;
       parsed.triggerId = trigger.id;
       parsed.ariaLabel = trigger["aria-label"] ?? parsed.ariaLabel;
-      parsed.size = trigger.size === "sm" ? "sm" : "md";
+      parsed.size =
+        trigger.size === "sm"
+          ? "sm"
+          : trigger.size === "lg"
+            ? "lg"
+            : trigger.size === "default"
+              ? "md"
+              : parsed.size;
       parsed.variant =
         trigger.className?.includes("border-0") &&
         trigger.className?.includes("bg-transparent")
@@ -111,9 +118,8 @@ function Select({
     .filter((token) => /^(w-|min-w-|max-w-)/.test(token))
     .join(" ");
   const size =
-    parsed.size === "sm" || parsed.triggerClassName?.includes("h-7")
-      ? "sm"
-      : "md";
+    parsed.size ??
+    (parsed.triggerClassName?.includes("h-7") ? "sm" : "md");
 
   return (
     <GlideSelect

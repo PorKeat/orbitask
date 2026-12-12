@@ -24,6 +24,7 @@ model User {
   cardsCreated    Card[]
   boardStars      BoardStar[]
   boardViews      BoardView[]
+  boardsCreated   Board[]
   cardMemberships CardMember[]
   cardWatches     CardWatcher[]
   comments        Comment[]
@@ -160,6 +161,12 @@ enum BoardMethodology {
   HYBRID
 }
 
+enum BoardVisibility {
+  PRIVATE
+  WORKSPACE
+  PUBLIC
+}
+
 enum SprintStatus {
   PLANNED
   ACTIVE
@@ -176,9 +183,12 @@ model Board {
   archivedAt       DateTime?
   methodology      BoardMethodology @default(KANBAN)
   definitionOfDone String?
+  visibility       BoardVisibility  @default(WORKSPACE)
+  createdById      String?
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 
+  createdBy    User?         @relation(fields: [createdById], references: [id], onDelete: SetNull)
   workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   lists        List[]
   cards        Card[]
@@ -192,6 +202,8 @@ model Board {
 
   @@index([workspaceId])
   @@index([workspaceId, archivedAt])
+  @@index([visibility])
+  @@index([createdById])
 }
 
 model BoardStar {

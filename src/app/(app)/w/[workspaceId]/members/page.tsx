@@ -26,7 +26,7 @@ export default async function WorkspaceMembersPage({
   const user = await requireUser();
   const membership = await getMembership(workspaceId, user.id);
   if (!membership) notFound();
-  const workspace = await getWorkspaceDetail(workspaceId);
+  const workspace = await getWorkspaceDetail(workspaceId, user.id);
   if (!workspace) notFound();
 
   const canManage = membership.role !== "MEMBER";

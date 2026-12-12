@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { Role } from "@prisma/client";
 
 import { auth } from "@/auth";
+import { canManageBoard, canViewBoard } from "@/lib/board-visibility";
 import { prisma } from "@/lib/db";
 import { hasMinimumRole } from "@/lib/permissions";
 
@@ -41,7 +42,13 @@ export async function requireWorkspaceAccess(
 export async function getBoardAccess(userId: string, boardId: string) {
   const board = await prisma.board.findUnique({
     where: { id: boardId },
-    select: { id: true, workspaceId: true, coverImagePath: true },
+    select: {
+      id: true,
+      workspaceId: true,
+      coverImagePath: true,
+      visibility: true,
+      createdById: true,
+    },
   });
   if (!board) return null;
   const membership = await prisma.workspaceMember.findUnique({
@@ -52,7 +59,18 @@ export async function getBoardAccess(userId: string, boardId: string) {
       },
     },
   });
-  return membership ? { board, membership } : null;
+  if (!membership) return null;
+  if (
+    !canViewBoard({
+      userId,
+      role: membership.role,
+      visibility: board.visibility,
+      createdById: board.createdById,
+    })
+  ) {
+    return null;
+  }
+  return { board, membership };
 }
 
 export async function requireBoardAccess(
@@ -76,7 +94,26 @@ export async function requireBoardAccess(
     },
   });
 
-  if (!membership || !hasMinimumRole(membership.role, minimum)) {
+  if (!membership) {
+    throw new Error("You do not have access to this board.");
+  }
+
+  const visibility = {
+    userId: user.id,
+    role: membership.role,
+    visibility: board.visibility,
+    createdById: board.createdById,
+  };
+
+  if (!canViewBoard(visibility)) {
+    throw new Error("You do not have access to this board.");
+  }
+
+  if (minimum === "ADMIN" && !canManageBoard(visibility)) {
+    throw new Error("You do not have access to this board.");
+  }
+
+  if (minimum === "OWNER" && membership.role !== "OWNER") {
     throw new Error("You do not have access to this board.");
   }
 

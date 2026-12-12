@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, Loader2 } from "lucide-react";
+import type { BoardVisibility } from "@prisma/client";
+import { Check, Hand, LayoutGrid, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -24,7 +24,18 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { createBoard } from "@/features/boards/actions";
+import { BoardVisibilitySelect } from "@/features/boards/components/board-visibility-select";
+import {
+  BOARD_COVERS,
+  coverStyle,
+  type CoverPreset,
+} from "@/lib/covers";
 import type { WorkspaceOption } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+const COVER_PRESETS = Object.entries(BOARD_COVERS) as Array<
+  [CoverPreset, (typeof BOARD_COVERS)[CoverPreset]]
+>;
 
 export function CreateBoardDialog({
   open,
@@ -44,19 +55,30 @@ export function CreateBoardDialog({
     defaultWorkspaceId ?? workspaces[0]?.id ?? "",
   );
   const [methodology, setMethodology] = useState("KANBAN");
+  const [coverPreset, setCoverPreset] = useState<CoverPreset>("orbit");
+  const [visibility, setVisibility] =
+    useState<BoardVisibility>("WORKSPACE");
+  const [touched, setTouched] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setName("");
     setWorkspaceId(defaultWorkspaceId ?? workspaces[0]?.id ?? "");
     setMethodology("KANBAN");
+    setCoverPreset("orbit");
+    setVisibility("WORKSPACE");
+    setTouched(false);
   }, [open, defaultWorkspaceId, workspaces]);
 
+  const selectedWorkspace = workspaces.find(
+    (workspace) => workspace.id === workspaceId,
+  );
+  const showTitleError = touched && !name.trim();
+  const canCreate = Boolean(name.trim() && workspaceId && !pending);
+
   function submit() {
-    if (!name.trim()) {
-      toast.error("Give your board a name.");
-      return;
-    }
+    setTouched(true);
+    if (!name.trim()) return;
     if (!workspaceId) {
       toast.error("Create a workspace first.");
       return;
@@ -65,7 +87,7 @@ export function CreateBoardDialog({
       const result = await createBoard({
         workspaceId,
         name,
-        coverPreset: "orbit",
+        coverPreset,
         methodology: methodology as
           | "KANBAN"
           | "SCRUM"
@@ -73,6 +95,7 @@ export function CreateBoardDialog({
           | "AGILE"
           | "WATERFALL"
           | "HYBRID",
+        visibility,
       });
       if (!result.ok) {
         toast.error(result.error);
@@ -87,82 +110,193 @@ export function CreateBoardDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[560px]">
         <DialogHeader>
-          <DialogTitle>Create a board</DialogTitle>
-          <DialogDescription>
-            Boards keep your team&apos;s work moving. You can change everything
-            later.
+          <DialogTitle>Create board</DialogTitle>
+          <DialogDescription className="sr-only">
+            Choose a cover, title, workspace, and visibility for the new board.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="board-name">Board name</Label>
-            <Input
-              id="board-name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="e.g. Website launch"
-              maxLength={80}
-              autoFocus
-              onKeyDown={(event) => {
-                if (event.key === "Enter") submit();
-              }}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="board-methodology">Methodology</Label>
-            <Select value={methodology} onValueChange={setMethodology}>
-              <SelectTrigger id="board-methodology" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="KANBAN">Kanban — continuous flow</SelectItem>
-                <SelectItem value="SCRUM">Scrum — sprints and backlog</SelectItem>
-                <SelectItem value="SCRUMBAN">Scrumban — sprints plus WIP limits</SelectItem>
-                <SelectItem value="AGILE">Agile / XP — stories and iterations</SelectItem>
-                <SelectItem value="WATERFALL">Waterfall — phases and milestones</SelectItem>
-                <SelectItem value="HYBRID">Hybrid — board plus milestones</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="board-workspace">Workspace</Label>
-            <Select value={workspaceId} onValueChange={setWorkspaceId}>
-              <SelectTrigger id="board-workspace" className="w-full">
-                <SelectValue placeholder="Choose a workspace" />
-              </SelectTrigger>
-              <SelectContent>
-                {workspaces.map((workspace) => (
-                  <SelectItem key={workspace.id} value={workspace.id}>
-                    <span
-                      className="size-2.5 rounded-sm"
-                      style={{ backgroundColor: workspace.color }}
-                    />
-                    {workspace.name}
-                  </SelectItem>
+        <div
+          aria-hidden
+          className="relative h-40 overflow-hidden rounded-xl border border-border/60"
+          style={{ backgroundImage: coverStyle(coverPreset) }}
+        >
+          <div className="absolute inset-0 bg-black/10" />
+          <div className="absolute inset-x-5 top-5 flex gap-2.5">
+            {[0, 1, 2].map((column) => (
+              <div
+                key={column}
+                className="min-w-0 flex-1 rounded-lg bg-white/90 p-2 shadow-sm"
+              >
+                <div className="mb-2 h-1.5 w-6 rounded-full bg-slate-300" />
+                {[0, 1, 2, 3].map((row) => (
+                  <div
+                    key={row}
+                    className="mb-1.5 rounded bg-slate-100 p-1.5 last:mb-0"
+                  >
+                    <div className="h-1.5 w-3/4 rounded-full bg-slate-300" />
+                    <div className="mt-1 h-1 w-1/2 rounded-full bg-slate-200" />
+                  </div>
                 ))}
-              </SelectContent>
-            </Select>
+              </div>
+            ))}
+          </div>
+          <div className="absolute top-2 left-1/2 -translate-x-1/2 rounded-md bg-white/20 p-1.5 backdrop-blur-sm">
+            <LayoutGrid className="size-4 text-white" />
           </div>
         </div>
 
-        <DialogFooter>
+        <div className="space-y-2">
+          <Label>Background</Label>
+          <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
+            {COVER_PRESETS.map(([preset, cover]) => {
+              const selected = coverPreset === preset;
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  aria-label={`${cover.label} cover`}
+                  aria-pressed={selected}
+                  title={cover.label}
+                  onClick={() => setCoverPreset(preset)}
+                  className={cn(
+                    "relative h-11 overflow-hidden rounded-lg border-2 transition-[border-color,transform] duration-150",
+                    "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none",
+                    selected
+                      ? "border-foreground/70"
+                      : "border-transparent hover:border-border",
+                  )}
+                  style={{ backgroundImage: cover.css }}
+                >
+                  {selected && (
+                    <span className="absolute top-1 right-1 grid size-4 place-items-center rounded-full bg-white text-slate-900 shadow-sm">
+                      <Check className="size-2.5" />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="board-name">
+            Board title <span className="text-destructive">*</span>
+          </Label>
+          <Input
+            id="board-name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            onBlur={() => setTouched(true)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                submit();
+              }
+            }}
+            placeholder="e.g. Website launch"
+            maxLength={80}
+            autoFocus
+            aria-invalid={showTitleError}
+            aria-describedby={showTitleError ? "board-name-error" : undefined}
+            className="h-11"
+          />
+          {showTitleError && (
+            <p
+              id="board-name-error"
+              role="alert"
+              className="flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400"
+            >
+              <Hand className="size-3.5 shrink-0" />
+              Board title is required
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="board-workspace">Workspace</Label>
+          <Select value={workspaceId} onValueChange={setWorkspaceId}>
+            <SelectTrigger
+              id="board-workspace"
+              size="lg"
+              className="w-full"
+            >
+              <SelectValue placeholder="Choose a workspace" />
+            </SelectTrigger>
+            <SelectContent>
+              {workspaces.map((workspace) => (
+                <SelectItem key={workspace.id} value={workspace.id}>
+                  <span
+                    className="size-2.5 rounded-sm"
+                    style={{ backgroundColor: workspace.color }}
+                  />
+                  {workspace.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label id="board-visibility-label">Visibility</Label>
+          <BoardVisibilitySelect
+            value={visibility}
+            onChange={setVisibility}
+            workspaceName={selectedWorkspace?.name ?? "this"}
+            labelId="board-visibility-label"
+            className="h-11"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="board-methodology">Methodology</Label>
+          <Select value={methodology} onValueChange={setMethodology}>
+            <SelectTrigger
+              id="board-methodology"
+              size="lg"
+              className="w-full"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="KANBAN">Kanban — continuous flow</SelectItem>
+              <SelectItem value="SCRUM">Scrum — sprints and backlog</SelectItem>
+              <SelectItem value="SCRUMBAN">
+                Scrumban — sprints plus WIP limits
+              </SelectItem>
+              <SelectItem value="AGILE">
+                Agile / XP — stories and iterations
+              </SelectItem>
+              <SelectItem value="WATERFALL">
+                Waterfall — phases and milestones
+              </SelectItem>
+              <SelectItem value="HYBRID">
+                Hybrid — board plus milestones
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="space-y-2 pt-1">
           <Button
-            variant="ghost"
-            onClick={() => onOpenChange(false)}
-            disabled={pending}
+            onClick={submit}
+            disabled={!canCreate}
+            className="h-10 w-full"
+            aria-label="Create board"
           >
-            Cancel
+            {pending ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Plus className="size-4" />
+            )}
+            Create
           </Button>
-          <Button onClick={submit} disabled={pending || !workspaces.length}>
-            {pending ? <Loader2 className="size-4 animate-spin" /> : <ArrowUpRight className="size-4" />}
-            Create board
-          </Button>
-        </DialogFooter>
+          <p className="text-center text-[11px] text-muted-foreground">
+            You can change the cover, visibility, and methodology later.
+          </p>
+        </div>
       </DialogContent>
     </Dialog>
   );

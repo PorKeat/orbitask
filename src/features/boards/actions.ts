@@ -28,11 +28,14 @@ const methodologySchema = z.enum([
   "HYBRID",
 ]);
 
+const visibilitySchema = z.enum(["PRIVATE", "WORKSPACE", "PUBLIC"]);
+
 const createBoardSchema = z.object({
   workspaceId: z.string().min(1),
   name: boardName,
   coverPreset: z.string().optional(),
   methodology: methodologySchema.optional(),
+  visibility: visibilitySchema.optional(),
 });
 
 const updateBoardSchema = z.object({
@@ -40,6 +43,7 @@ const updateBoardSchema = z.object({
   name: boardName.optional(),
   coverPreset: z.string().optional(),
   methodology: methodologySchema.optional(),
+  visibility: visibilitySchema.optional(),
   definitionOfDone: z.string().max(10_000).nullable().optional(),
 });
 
@@ -48,6 +52,7 @@ export async function createBoard(input: {
   name: string;
   coverPreset?: string;
   methodology?: z.infer<typeof methodologySchema>;
+  visibility?: z.infer<typeof visibilitySchema>;
 }): Promise<ActionResult<{ boardId: string; workspaceId: string }>> {
   return safeAction(async () => {
     const data = createBoardSchema.parse(input);
@@ -64,6 +69,8 @@ export async function createBoard(input: {
           name: data.name,
           coverPreset,
           methodology: data.methodology ?? "KANBAN",
+          visibility: data.visibility ?? "WORKSPACE",
+          createdById: user.id,
         },
       });
 
@@ -102,6 +109,7 @@ export async function updateBoard(input: {
   name?: string;
   coverPreset?: string;
   methodology?: z.infer<typeof methodologySchema>;
+  visibility?: z.infer<typeof visibilitySchema>;
   definitionOfDone?: string | null;
 }): Promise<ActionResult<undefined>> {
   return safeAction(async () => {
@@ -122,6 +130,7 @@ export async function updateBoard(input: {
             }
           : {}),
         ...(data.methodology ? { methodology: data.methodology } : {}),
+        ...(data.visibility ? { visibility: data.visibility } : {}),
         ...(data.definitionOfDone !== undefined
           ? { definitionOfDone: data.definitionOfDone }
           : {}),
@@ -134,14 +143,19 @@ export async function updateBoard(input: {
       action: "board.updated",
       entityType: "board",
       entityId: board.id,
-      summary: `Updated board “${board.name}”`,
+      summary: data.visibility
+        ? `Changed “${board.name}” visibility to ${data.visibility.toLowerCase()}`
+        : `Updated board “${board.name}”`,
     });
     await Promise.all([
       notifyBoard(board.id, user.id),
       notifyWorkspace(board.workspaceId, user.id),
     ]);
     revalidatePath("/");
+    revalidatePath("/boards");
     revalidatePath(`/b/${board.id}`);
+    revalidatePath(`/share/${board.id}`);
+    revalidatePath(`/w/${board.workspaceId}`);
     return undefined;
   });
 }

@@ -41,8 +41,8 @@ export default async function WorkspaceActivityPage({
   if (!membership) notFound();
 
   const [workspace, events] = await Promise.all([
-    getWorkspaceDetail(workspaceId),
-    getWorkspaceAuditEvents(workspaceId),
+    getWorkspaceDetail(workspaceId, user.id),
+    getWorkspaceAuditEvents(workspaceId, user.id),
   ]);
   if (!workspace) notFound();
 
