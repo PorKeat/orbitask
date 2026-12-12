@@ -21,6 +21,11 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { CreateWorkspaceDialog } from "@/features/workspaces/components/create-workspace-dialog";
 import type { SidebarWorkspace } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -102,20 +107,26 @@ export function SidebarContent({
             </div>
             <div className="space-y-0.5 px-2">
               {recentBoards.map((board) => (
-                <Link
-                  key={board.id}
-                  href={`/b/${board.id}`}
-                  onClick={onNavigate}
-                  className={cn(
-                    "flex h-7 items-center gap-2 rounded-md px-2 text-[13px] text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
-                    pathname === `/b/${board.id}` &&
-                      "bg-sidebar-accent text-sidebar-accent-foreground",
-                    navFocus,
-                  )}
-                >
-                  <span className="size-1.5 shrink-0 rounded-full bg-brand/70" />
-                  <span className="truncate">{board.name}</span>
-                </Link>
+                <Tooltip key={board.id}>
+                  <TooltipTrigger asChild>
+                    <Link
+                      href={`/b/${board.id}`}
+                      onClick={onNavigate}
+                      className={cn(
+                        "flex h-7 min-w-0 items-center gap-2 rounded-md px-2 text-[13px] text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+                        pathname === `/b/${board.id}` &&
+                          "bg-sidebar-accent text-sidebar-accent-foreground",
+                        navFocus,
+                      )}
+                    >
+                      <span className="size-1.5 shrink-0 rounded-full bg-brand/70" />
+                      <span className="min-w-0 truncate">{board.name}</span>
+                    </Link>
+                  </TooltipTrigger>
+                  <TooltipContent side="right" align="center" className="max-w-72">
+                    {board.name}
+                  </TooltipContent>
+                </Tooltip>
               ))}
             </div>
           </div>
@@ -156,20 +167,34 @@ export function SidebarContent({
                     workspaceActive && "bg-sidebar-accent/40",
                   )}
                 >
-                  <Link
-                    href={`/w/${workspace.id}`}
-                    onClick={onNavigate}
-                    className={cn("flex min-w-0 flex-1 items-center gap-2.5 rounded-md", navFocus)}
-                  >
-                    <WorkspaceAvatar
-                      name={workspace.name}
-                      color={workspace.color}
-                      className="size-7 rounded-md text-[11px]"
-                    />
-                    <span className="truncate text-sm font-medium">
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Link
+                        href={`/w/${workspace.id}`}
+                        onClick={onNavigate}
+                        className={cn(
+                          "flex min-w-0 flex-1 items-center gap-2.5 rounded-md",
+                          navFocus,
+                        )}
+                      >
+                        <WorkspaceAvatar
+                          name={workspace.name}
+                          color={workspace.color}
+                          className="size-7 rounded-md text-[11px]"
+                        />
+                        <span className="block min-w-0 truncate text-sm font-medium">
+                          {workspace.name}
+                        </span>
+                      </Link>
+                    </TooltipTrigger>
+                    <TooltipContent
+                      side="right"
+                      align="center"
+                      className="max-w-72"
+                    >
                       {workspace.name}
-                    </span>
-                  </Link>
+                    </TooltipContent>
+                  </Tooltip>
                   <CollapsibleTrigger asChild>
                     <Button
                       variant="ghost"
@@ -197,26 +222,38 @@ export function SidebarContent({
                     {workspace.boards.map((board) => {
                       const active = pathname === `/b/${board.id}`;
                       return (
-                        <Link
-                          key={board.id}
-                          href={`/b/${board.id}`}
-                          onClick={onNavigate}
-                          className={cn(
-                            "flex h-7 items-center gap-2 rounded-md px-2 text-[13px] transition-colors",
-                            navFocus,
-                            active
-                              ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                              : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
-                          )}
-                        >
-                          <span
-                            className={cn(
-                              "size-1.5 shrink-0 rounded-full",
-                              active ? "bg-brand" : "bg-current opacity-50",
-                            )}
-                          />
-                          <span className="truncate">{board.name}</span>
-                        </Link>
+                        <Tooltip key={board.id}>
+                          <TooltipTrigger asChild>
+                            <Link
+                              href={`/b/${board.id}`}
+                              onClick={onNavigate}
+                              className={cn(
+                                "flex h-7 min-w-0 items-center gap-2 rounded-md px-2 text-[13px] transition-colors",
+                                navFocus,
+                                active
+                                  ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                                  : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+                              )}
+                            >
+                              <span
+                                className={cn(
+                                  "size-1.5 shrink-0 rounded-full",
+                                  active ? "bg-brand" : "bg-current opacity-50",
+                                )}
+                              />
+                              <span className="min-w-0 truncate">
+                                {board.name}
+                              </span>
+                            </Link>
+                          </TooltipTrigger>
+                          <TooltipContent
+                            side="right"
+                            align="center"
+                            className="max-w-72"
+                          >
+                            {board.name}
+                          </TooltipContent>
+                        </Tooltip>
                       );
                     })}
                     <div className="flex items-center gap-1 pt-1">

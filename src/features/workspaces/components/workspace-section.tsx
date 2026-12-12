@@ -43,10 +43,11 @@ export function WorkspaceSection({
           color={workspace.color}
           className="size-7 rounded-md text-[11px]"
         />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 overflow-hidden">
           <Link
             href={`/w/${workspace.id}`}
-            className="truncate text-sm font-semibold tracking-tight hover:underline"
+            title={workspace.name}
+            className="block truncate text-sm font-semibold tracking-tight hover:underline"
           >
             {workspace.name}
           </Link>

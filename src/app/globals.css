@@ -54,87 +54,87 @@
 
 :root {
   color-scheme: light;
-  --background: #f8f5fc;
-  --foreground: #17111f;
-  --card: rgba(255, 255, 255, 0.68);
-  --card-foreground: #17111f;
-  --popover: rgba(255, 255, 255, 0.92);
-  --popover-foreground: #17111f;
-  --primary: #1b1328;
-  --primary-foreground: #faf7ff;
-  --secondary: #f0eaf8;
-  --secondary-foreground: #21162f;
-  --muted: #f2ecfa;
-  --muted-foreground: #6b617e;
-  --accent: #ece4f7;
-  --accent-foreground: #21162f;
+  --background: #f5f8fc;
+  --foreground: #101827;
+  --card: rgba(255, 255, 255, 0.72);
+  --card-foreground: #101827;
+  --popover: rgba(255, 255, 255, 0.94);
+  --popover-foreground: #101827;
+  --primary: #132033;
+  --primary-foreground: #f8fbff;
+  --secondary: #eef3fa;
+  --secondary-foreground: #17263a;
+  --muted: #f0f4fa;
+  --muted-foreground: #5f6f84;
+  --accent: #e8eff9;
+  --accent-foreground: #17263a;
   --destructive: #c62f45;
-  --border: #e6ddf0;
-  --input: #d9cee8;
-  --ring: #6d28d9;
-  --chart-1: #7c3aed;
-  --chart-2: #2563eb;
-  --chart-3: #db2777;
+  --border: #dfe7f2;
+  --input: #cfdbea;
+  --ring: #2563eb;
+  --chart-1: #2563eb;
+  --chart-2: #7c3aed;
+  --chart-3: #0891b2;
   --chart-4: #059669;
   --chart-5: #d97706;
   --radius: 0.5rem;
-  --brand: #7c3aed;
-  --brand-strong: #6d28d9;
-  --brand-cyan: #22a6ff;
-  --brand-violet: #c084fc;
+  --brand: #2563eb;
+  --brand-strong: #1d4ed8;
+  --brand-cyan: #0891b2;
+  --brand-violet: #8b5cf6;
   --brand-pink: #e879f9;
   --positive: #059669;
   --warning: #b45309;
-  --sidebar: rgba(243, 238, 251, 0.58);
-  --sidebar-foreground: #21162f;
-  --sidebar-primary: #1b1328;
+  --sidebar: rgba(238, 244, 252, 0.65);
+  --sidebar-foreground: #17263a;
+  --sidebar-primary: #132033;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e9dff7;
-  --sidebar-accent-foreground: #21162f;
-  --sidebar-border: #e3d8f1;
-  --sidebar-ring: #6d28d9;
+  --sidebar-accent: #e2ebf8;
+  --sidebar-accent-foreground: #17263a;
+  --sidebar-border: #d8e3f0;
+  --sidebar-ring: #2563eb;
 }
 
 .dark {
   color-scheme: dark;
-  --background: #08050f;
-  --foreground: #f6f2ff;
-  --card: rgba(26, 19, 40, 0.58);
-  --card-foreground: #f6f2ff;
-  --popover: rgba(31, 23, 48, 0.92);
-  --popover-foreground: #f6f2ff;
-  --primary: #f6f2ff;
-  --primary-foreground: #08050f;
-  --secondary: #1b1429;
-  --secondary-foreground: #ede7fb;
-  --muted: #171021;
-  --muted-foreground: #a99fbd;
-  --accent: #241a36;
-  --accent-foreground: #f6f2ff;
+  --background: #070b14;
+  --foreground: #f2f6fc;
+  --card: rgba(15, 24, 39, 0.6);
+  --card-foreground: #f2f6fc;
+  --popover: rgba(17, 28, 45, 0.94);
+  --popover-foreground: #f2f6fc;
+  --primary: #f2f6fc;
+  --primary-foreground: #070b14;
+  --secondary: #121d2d;
+  --secondary-foreground: #e3ecf8;
+  --muted: #0f1928;
+  --muted-foreground: #9fb0c7;
+  --accent: #17263a;
+  --accent-foreground: #f2f6fc;
   --destructive: #ef6b84;
-  --border: #2a1f3d;
-  --input: #35284b;
-  --ring: #c4b5fd;
-  --chart-1: #a78bfa;
-  --chart-2: #60a5fa;
-  --chart-3: #f472b6;
+  --border: #1e2d42;
+  --input: #2a3b52;
+  --ring: #60a5fa;
+  --chart-1: #60a5fa;
+  --chart-2: #a78bfa;
+  --chart-3: #22d3ee;
   --chart-4: #34d399;
   --chart-5: #fbbf24;
-  --brand: #a78bfa;
-  --brand-strong: #8b5cf6;
+  --brand: #60a5fa;
+  --brand-strong: #3b82f6;
   --brand-cyan: #22d3ee;
-  --brand-violet: #c084fc;
+  --brand-violet: #8b5cf6;
   --brand-pink: #e879f9;
   --positive: #34d399;
   --warning: #fbbf24;
-  --sidebar: rgba(10, 7, 18, 0.5);
-  --sidebar-foreground: #cec5e0;
-  --sidebar-primary: #f6f2ff;
+  --sidebar: rgba(7, 12, 21, 0.55);
+  --sidebar-foreground: #c6d3e5;
+  --sidebar-primary: #f2f6fc;
   --sidebar-primary-foreground: #0a0b0e;
-  --sidebar-accent: #1a1229;
-  --sidebar-accent-foreground: #f6f2ff;
-  --sidebar-border: #241a36;
-  --sidebar-ring: #c4b5fd;
+  --sidebar-accent: #101d2e;
+  --sidebar-accent-foreground: #f2f6fc;
+  --sidebar-border: #18263a;
+  --sidebar-ring: #60a5fa;
 }
 
 @layer base {
@@ -185,7 +185,7 @@
   }
   .dark .liquid-chrome {
     background:
-      linear-gradient(135deg, rgba(196, 181, 253, 0.11), rgba(255, 255, 255, 0.02) 45%, rgba(232, 121, 249, 0.05));
+      linear-gradient(135deg, rgba(147, 197, 253, 0.11), rgba(255, 255, 255, 0.02) 45%, rgba(34, 211, 238, 0.05));
     border-color: rgba(255, 255, 255, 0.1);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.13),
@@ -203,7 +203,7 @@
   }
   .dark .liquid-panel {
     background:
-      linear-gradient(145deg, rgba(196, 181, 253, 0.08), rgba(255, 255, 255, 0.018));
+      linear-gradient(145deg, rgba(147, 197, 253, 0.08), rgba(255, 255, 255, 0.018));
     border-color: rgba(255, 255, 255, 0.11);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.1),
@@ -217,7 +217,7 @@
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
   }
   .dark .kanban-list {
-    background-color: rgba(18, 12, 30, 0.42);
+    background-color: rgba(12, 18, 30, 0.42);
     border-color: rgba(255, 255, 255, 0.1);
     backdrop-filter: blur(22px) saturate(1.25);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
@@ -232,7 +232,7 @@
   }
   .dark .kanban-card {
     background:
-      linear-gradient(150deg, rgba(44, 33, 66, 0.78), rgba(25, 18, 38, 0.74));
+      linear-gradient(150deg, rgba(34, 47, 70, 0.78), rgba(16, 24, 38, 0.74));
     border-color: rgba(255, 255, 255, 0.1);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.09),
@@ -250,17 +250,17 @@
   }
   .app-ambient {
     background:
-      linear-gradient(135deg, color-mix(in srgb, var(--brand) 10%, transparent), transparent 38%, color-mix(in srgb, var(--brand-pink) 7%, transparent)),
-      radial-gradient(40rem 40rem at 10% 6%, color-mix(in srgb, var(--brand) 28%, transparent), transparent 70%),
-      radial-gradient(36rem 36rem at 94% 0%, color-mix(in srgb, var(--brand-pink) 20%, transparent), transparent 70%),
-      radial-gradient(32rem 32rem at 70% 94%, color-mix(in srgb, var(--brand-cyan) 12%, transparent), transparent 70%);
+      linear-gradient(135deg, color-mix(in srgb, var(--brand) 10%, transparent), transparent 38%, color-mix(in srgb, var(--brand-cyan) 4%, transparent)),
+      radial-gradient(40rem 40rem at 10% 6%, color-mix(in srgb, var(--brand) 24%, transparent), transparent 70%),
+      radial-gradient(36rem 36rem at 94% 0%, color-mix(in srgb, var(--brand-violet) 6%, transparent), transparent 70%),
+      radial-gradient(32rem 32rem at 70% 94%, color-mix(in srgb, var(--brand-cyan) 14%, transparent), transparent 70%);
   }
   .dark .app-ambient {
     background:
-      linear-gradient(135deg, color-mix(in srgb, var(--brand) 18%, transparent), transparent 40%, color-mix(in srgb, var(--brand-pink) 12%, transparent)),
-      radial-gradient(42rem 42rem at 8% 2%, color-mix(in srgb, var(--brand) 36%, transparent), transparent 70%),
-      radial-gradient(36rem 36rem at 96% 0%, color-mix(in srgb, var(--brand-pink) 26%, transparent), transparent 70%),
-      radial-gradient(32rem 32rem at 68% 98%, color-mix(in srgb, var(--brand-cyan) 15%, transparent), transparent 70%);
+      linear-gradient(135deg, color-mix(in srgb, var(--brand) 16%, transparent), transparent 40%, color-mix(in srgb, var(--brand-cyan) 6%, transparent)),
+      radial-gradient(42rem 42rem at 8% 2%, color-mix(in srgb, var(--brand) 30%, transparent), transparent 70%),
+      radial-gradient(36rem 36rem at 96% 0%, color-mix(in srgb, var(--brand-violet) 10%, transparent), transparent 70%),
+      radial-gradient(32rem 32rem at 68% 98%, color-mix(in srgb, var(--brand-cyan) 16%, transparent), transparent 70%);
   }
   .app-ambient::before,
   .app-ambient::after {
@@ -277,14 +277,14 @@
     height: 34rem;
     top: -12rem;
     left: -8rem;
-    background: color-mix(in srgb, var(--brand) 46%, transparent);
+    background: color-mix(in srgb, var(--brand) 42%, transparent);
   }
   .app-ambient::after {
     width: 30rem;
     height: 30rem;
     right: -8rem;
     bottom: -10rem;
-    background: color-mix(in srgb, var(--brand-pink) 38%, transparent);
+    background: color-mix(in srgb, var(--brand-cyan) 18%, transparent);
     animation-delay: -9s;
     animation-duration: 32s;
   }
@@ -342,6 +342,10 @@
   html[data-density="compact"] table td {
     padding-top: 0.375rem;
     padding-bottom: 0.375rem;
+  }
+  [data-slot="scroll-area-viewport"] > div {
+    display: block !important;
+    width: 100% !important;
   }
   .scrollbar-none {
     scrollbar-width: none;
