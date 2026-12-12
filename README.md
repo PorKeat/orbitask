@@ -203,6 +203,7 @@ REALTIME_TICKET_SECRET="a-long-random-secret"
 - Run `pnpm build && pnpm start` plus `pnpm realtime` for multi-user use. Development mode compiles on demand and is not a realistic performance test.
 - Socket.IO prefers WebSocket and falls back to HTTP polling when WebSocket is blocked.
 - Presence is held in memory, so run one realtime instance unless you add a shared adapter.
+- The service worker caches recently visited pages for offline reads. Bump `VERSION` in `public/sw.js` with every deploy that changes client chunks, so old caches are discarded.
 
 For 5–6 concurrent users, one app process and one realtime process are sufficient. The main scaling cost is board size, not socket count; comments and activity are intentionally lazy-loaded.
 

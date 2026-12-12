@@ -1,6 +1,9 @@
 /* TaskFlow service worker: offline app shell and cached page reads. */
 
-const VERSION = "taskflow-v1";
+// Bump this whenever a deploy changes client chunks. Activation removes every
+// cache that does not match the current version, preventing stale JS chunks
+// from being paired with a newer server build.
+const VERSION = "taskflow-v2";
 const STATIC_CACHE = `${VERSION}-static`;
 const PAGE_CACHE = `${VERSION}-pages`;
 const OFFLINE_URL = "/offline";

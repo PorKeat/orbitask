@@ -34,17 +34,32 @@ export function OfflineProvider({ userId }: { userId: string }) {
     if (!("serviceWorker" in navigator)) return;
 
     let cancelled = false;
+    function onControllerChange() {
+      window.location.reload();
+    }
+    navigator.serviceWorker.addEventListener(
+      "controllerchange",
+      onControllerChange,
+    );
     navigator.serviceWorker
-      .register("/sw.js", { scope: "/" })
-      .then(async () => {
-        const registration = await navigator.serviceWorker.ready;
+      .register("/sw.js", { scope: "/", updateViaCache: "none" })
+      .then(async (registration) => {
+        void registration.update();
+        const ready = await navigator.serviceWorker.ready;
         if (cancelled) return;
-        registration.active?.postMessage({ type: "set-user", userId });
+        (ready.active ?? registration.active)?.postMessage({
+          type: "set-user",
+          userId,
+        });
       })
       .catch(() => undefined);
 
     return () => {
       cancelled = true;
+      navigator.serviceWorker.removeEventListener(
+        "controllerchange",
+        onControllerChange,
+      );
     };
   }, [userId]);
 
