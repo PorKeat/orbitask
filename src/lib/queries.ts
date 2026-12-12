@@ -64,6 +64,7 @@ export const boardInclude = (userId: string) =>
             listId: true,
             title: true,
             description: true,
+            acceptanceCriteria: true,
             position: true,
             dueAt: true,
             completed: true,
@@ -71,12 +72,14 @@ export const boardInclude = (userId: string) =>
             recurrence: true,
             storyPoints: true,
             sprintId: true,
+            milestoneId: true,
             startDate: true,
             completedAt: true,
             parentId: true,
             locationName: true,
             latitude: true,
             longitude: true,
+            createdAt: true,
             updatedAt: true,
             labels: {
               select: {

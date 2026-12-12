@@ -55,10 +55,16 @@ test("dragging reorders lists and moves cards between lists", async ({
   );
   await expect(doneList.getByText(cardName, { exact: true })).toBeVisible();
 
-  // Drag the To Do list to the right of Done, then confirm it persists.
-  const toDoTitle = page.getByRole("button", { name: /^To Do/ }).first();
-  const doneTitle = page.getByRole("button", { name: /^Done/ }).first();
-  await drag(page, toDoTitle, doneTitle);
+  // Drag the Backlog list past Review / QA, then confirm it persists.
+  await page.reload();
+  await page.waitForTimeout(700);
+  const backlogTitle = page
+    .getByRole("button", { name: /^Backlog \d+/ })
+    .first();
+  const reviewTitle = page
+    .getByRole("button", { name: /^Review \/ QA \d+/ })
+    .first();
+  await drag(page, backlogTitle, reviewTitle);
 
   await page.reload();
   await page.waitForTimeout(700);
@@ -66,7 +72,9 @@ test("dragging reorders lists and moves cards between lists", async ({
     .locator(".kanban-list")
     .allInnerTexts()
     .then((items) => items.map((item) => item.split("\n")[0].trim()));
-  expect(order.indexOf("To Do")).toBeGreaterThan(order.indexOf("Done"));
+  expect(order.indexOf("Backlog")).toBeGreaterThan(
+    order.indexOf("Review / QA"),
+  );
   await expect(
     page
       .locator(".kanban-list")
@@ -76,7 +84,7 @@ test("dragging reorders lists and moves cards between lists", async ({
   ).toBeVisible();
 
   // Explicit list actions make reordering available without a drag handle.
-  await page.getByRole("button", { name: "To Do list menu" }).click();
+  await page.getByRole("button", { name: "Backlog list menu" }).click();
   await page.getByRole("menuitem", { name: "Move left" }).click();
   await page.waitForTimeout(700);
   await page.reload();
@@ -85,7 +93,9 @@ test("dragging reorders lists and moves cards between lists", async ({
     .locator(".kanban-list")
     .allInnerTexts()
     .then((items) => items.map((item) => item.split("\n")[0].trim()));
-  expect(menuOrder.indexOf("To Do")).toBeLessThan(menuOrder.indexOf("Done"));
+  expect(menuOrder.indexOf("Backlog")).toBeLessThan(
+    menuOrder.indexOf("Review / QA"),
+  );
 
   await deleteWorkspace(page, workspaceId);
 });

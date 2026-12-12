@@ -30,6 +30,7 @@ import {
   coverStyle,
   type CoverPreset,
 } from "@/lib/covers";
+import { methodologyProfile } from "@/lib/methodology";
 import type { WorkspaceOption } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -73,6 +74,7 @@ export function CreateBoardDialog({
   const selectedWorkspace = workspaces.find(
     (workspace) => workspace.id === workspaceId,
   );
+  const profile = methodologyProfile(methodology);
   const showTitleError = touched && !name.trim();
   const canCreate = Boolean(name.trim() && workspaceId && !pending);
 
@@ -277,6 +279,28 @@ export function CreateBoardDialog({
               </SelectItem>
             </SelectContent>
           </Select>
+          <div className="rounded-lg border border-border/70 bg-muted/20 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-medium">Recommended setup</p>
+              <span className="text-[10px] text-muted-foreground">
+                {profile.cadence}
+              </span>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {profile.lists.map((list) => (
+                <span
+                  key={list.title}
+                  className="rounded-md border border-border/60 bg-background/60 px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                >
+                  {list.title}
+                  {list.wipLimit ? ` · WIP ${list.wipLimit}` : ""}
+                </span>
+              ))}
+            </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+              {profile.shortDescription}
+            </p>
+          </div>
         </div>
 
         <div className="space-y-2 pt-1">

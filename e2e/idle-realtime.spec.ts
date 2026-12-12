@@ -62,7 +62,7 @@ test("My Work refreshes while idle when a teammate edits a card", async ({
   await expect(
     bobPage.getByRole("heading", { name: boardName }),
   ).toBeVisible();
-  await expect(bobPage.locator(".kanban-list")).toHaveCount(3);
+  await expect(bobPage.locator(".kanban-list")).toHaveCount(5);
   await bobPage.getByText(cardName, { exact: true }).click();
   await bobPage
     .getByRole("dialog")

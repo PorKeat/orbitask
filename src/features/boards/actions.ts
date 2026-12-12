@@ -10,6 +10,7 @@ import type { ActionResult } from "@/lib/action-state";
 import { requireBoardAccess, requireWorkspaceAccess } from "@/lib/auth";
 import { isCoverPreset } from "@/lib/covers";
 import { prisma } from "@/lib/db";
+import { methodologyProfile } from "@/lib/methodology";
 import { recordBoardView } from "@/lib/queries";
 import { notifyBoard, notifyWorkspace } from "@/lib/realtime";
 
@@ -61,6 +62,8 @@ export async function createBoard(input: {
     const coverPreset = isCoverPreset(data.coverPreset ?? "")
       ? (data.coverPreset as string)
       : "orbit";
+    const methodology = data.methodology ?? "KANBAN";
+    const profile = methodologyProfile(methodology);
 
     const board = await prisma.$transaction(async (tx) => {
       const created = await tx.board.create({
@@ -68,18 +71,23 @@ export async function createBoard(input: {
           workspaceId: data.workspaceId,
           name: data.name,
           coverPreset,
-          methodology: data.methodology ?? "KANBAN",
+          methodology,
+          definitionOfDone: profile.defaultDefinitionOfDone,
           visibility: data.visibility ?? "WORKSPACE",
           createdById: user.id,
         },
       });
 
-      const listTitles = ["To Do", "In Progress", "Done"];
       let previousPosition: string | null = null;
-      for (const title of listTitles) {
+      for (const template of profile.lists) {
         const position = generateKeyBetween(previousPosition, null);
         await tx.list.create({
-          data: { boardId: created.id, title, position },
+          data: {
+            boardId: created.id,
+            title: template.title,
+            position,
+            wipLimit: template.wipLimit ?? null,
+          },
         });
         previousPosition = position;
       }

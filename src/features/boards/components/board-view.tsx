@@ -134,6 +134,10 @@ export function BoardView({
   activity?: BoardActivity[];
 }) {
   const router = useRouter();
+  const canManageBoard =
+    role === "OWNER" ||
+    role === "ADMIN" ||
+    (board.visibility === "PRIVATE" && board.createdById === currentUser.id);
   const [lists, setLists] = useState<BoardList[]>(board.lists);
   const [filters, setFilters] = useState<BoardFilters>(emptyFilters());
   const [selectedCardId, setSelectedCardId] = useState<string | null>(
@@ -340,6 +344,18 @@ export function BoardView({
       if (!targetList) return;
       const card = sourceList.cards.find((item) => item.id === active.id);
       if (!card) return;
+
+      if (
+        sourceList.id !== targetList.id &&
+        targetList.wipLimit &&
+        targetList.wipLimit > 0 &&
+        targetList.cards.length >= targetList.wipLimit
+      ) {
+        toast.error(
+          `${targetList.title} is at its WIP limit (${targetList.wipLimit}). Move a card out first.`,
+        );
+        return;
+      }
 
       if (sourceList.id === targetList.id) {
         const oldIndex = sourceList.cards.findIndex(
@@ -584,7 +600,8 @@ export function BoardView({
           sprints={board.sprints}
           milestones={board.milestones}
           activity={activity}
-          canManage={role !== "MEMBER"}
+          methodology={board.methodology}
+          canManage={canManageBoard}
           onOpenCard={setSelectedCardId}
         />
       )}
@@ -861,6 +878,8 @@ export function BoardView({
           currentUser={currentUser}
           allCards={allCards}
           sprints={board.sprints}
+          milestones={board.milestones}
+          methodology={board.methodology}
           definitionOfDone={board.definitionOfDone}
         />
       )}

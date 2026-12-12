@@ -16,8 +16,10 @@ import {
   CheckCircle2,
   CheckSquare,
   ChevronDown,
+  CircleAlert,
   CirclePlay,
   Copy,
+  Diamond,
   Download,
   Eye,
   EyeOff,
@@ -38,6 +40,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Tag,
+  Target,
   Trash2,
   Upload,
   UserPlus,
@@ -45,6 +48,8 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+
+import { methodologyProfile } from "@/lib/methodology";
 
 import {
   AlertDialog,
@@ -96,6 +101,7 @@ import type {
   BoardCard,
   BoardLabel,
   BoardMember,
+  BoardMilestone,
   BoardSprint,
   CardDetails,
   PresenceUser,
@@ -139,6 +145,8 @@ export function CardDialog({
   currentUser,
   allCards,
   sprints,
+  milestones,
+  methodology,
   definitionOfDone,
 }: {
   open: boolean;
@@ -157,12 +165,17 @@ export function CardDialog({
   currentUser: PresenceUser;
   allCards: BoardCard[];
   sprints: BoardSprint[];
+  milestones: BoardMilestone[];
+  methodology: string;
   definitionOfDone?: string | null;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [title, setTitle] = useState(card.title);
   const [description, setDescription] = useState(card.description);
+  const [acceptanceCriteria, setAcceptanceCriteria] = useState(
+    card.acceptanceCriteria ?? "",
+  );
   const [savedFlash, setSavedFlash] = useState<"title" | "description" | null>(
     null,
   );
@@ -184,6 +197,7 @@ export function CardDialog({
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [pointsOpen, setPointsOpen] = useState(false);
   const [sprintOpen, setSprintOpen] = useState(false);
+  const profile = methodologyProfile(methodology);
   const [startOpen, setStartOpen] = useState(false);
   const [blockerOpen, setBlockerOpen] = useState(false);
   const [epicOpen, setEpicOpen] = useState(false);
@@ -202,6 +216,10 @@ export function CardDialog({
   useEffect(() => {
     setDescription(card.description);
   }, [card.id, card.description]);
+
+  useEffect(() => {
+    setAcceptanceCriteria(card.acceptanceCriteria ?? "");
+  }, [card.id, card.acceptanceCriteria]);
 
   useEffect(() => {
     setLocationName(card.locationName ?? "");
@@ -1114,6 +1132,8 @@ export function CardDialog({
                   </PopoverContent>
                 </Popover>
 
+                {profile.features.sprints && (
+                  <>
                 <Popover open={pointsOpen} onOpenChange={setPointsOpen}>
                   <PopoverTrigger asChild>
                     <button
@@ -1210,6 +1230,11 @@ export function CardDialog({
                           type="button"
                           onClick={() => {
                             setSprintOpen(false);
+                            if (sprint.status === "ACTIVE") {
+                              toast.warning(
+                                "Active sprint scope change recorded.",
+                              );
+                            }
                             saveCardField({
                               cardId: card.id,
                               sprintId: sprint.id,
@@ -1223,6 +1248,12 @@ export function CardDialog({
                           <span className="flex-1 truncate text-left">
                             {sprint.name}
                           </span>
+                          {sprint.status === "ACTIVE" && (
+                            <CircleAlert
+                              className="size-3 shrink-0 text-amber-500"
+                              aria-label="Adding cards to an active sprint is recorded as a scope change"
+                            />
+                          )}
                           {card.sprintId === sprint.id && (
                             <Check className="size-3.5" />
                           )}
@@ -1230,6 +1261,8 @@ export function CardDialog({
                       ))}
                   </PopoverContent>
                 </Popover>
+                  </>
+                )}
 
                 <Popover open={startOpen} onOpenChange={setStartOpen}>
                   <PopoverTrigger asChild>
@@ -1323,6 +1356,77 @@ export function CardDialog({
                     className="min-h-24 resize-y border-border/70 bg-muted/20 text-sm leading-relaxed"
                   />
                 </section>
+
+                {methodology === "AGILE" && (
+                  <section>
+                    <h3 className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold">
+                      <Target className="size-4 text-muted-foreground" />
+                      Acceptance criteria
+                    </h3>
+                    <p className="mb-2 text-[11px] leading-relaxed text-muted-foreground">
+                      Agile / XP requires acceptance criteria before a story
+                      enters active work.
+                    </p>
+                    <Textarea
+                      aria-label="Acceptance criteria"
+                      value={acceptanceCriteria}
+                      onChange={(event) =>
+                        setAcceptanceCriteria(event.target.value)
+                      }
+                      onBlur={() => {
+                        const next = acceptanceCriteria.trim();
+                        if (next === (card.acceptanceCriteria ?? "")) return;
+                        saveCardField({
+                          cardId: card.id,
+                          acceptanceCriteria: next || null,
+                        });
+                      }}
+                      placeholder="As a user, I can… so that…"
+                      rows={3}
+                      className="min-h-20 resize-y border-border/70 bg-muted/20 text-sm leading-relaxed"
+                    />
+                  </section>
+                )}
+
+                {methodology === "HYBRID" && (
+                  <section>
+                    <h3 className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold">
+                      <Diamond className="size-4 text-muted-foreground" />
+                      Milestone
+                    </h3>
+                    <p className="mb-2 text-[11px] leading-relaxed text-muted-foreground">
+                      Hybrid tasks must link to a milestone before entering
+                      active work.
+                    </p>
+                    <Select
+                      value={card.milestoneId ?? "__none"}
+                      onValueChange={(next) =>
+                        saveCardField({
+                          cardId: card.id,
+                          milestoneId: next === "__none" ? null : next,
+                        })
+                      }
+                    >
+                      <SelectTrigger
+                        aria-label="Milestone"
+                        className="w-full"
+                      >
+                        <SelectValue placeholder="Choose a milestone" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none">No milestone</SelectItem>
+                        {milestones.map((milestone) => (
+                          <SelectItem
+                            key={milestone.id}
+                            value={milestone.id}
+                          >
+                            {milestone.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </section>
+                )}
 
                 {customFields.length > 0 && (
                   <section>

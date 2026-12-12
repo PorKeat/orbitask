@@ -8,6 +8,8 @@ import { recordAudit } from "@/lib/audit";
 import type { ActionResult } from "@/lib/action-state";
 import { requireBoardAccess } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { methodologyProfile } from "@/lib/methodology";
+import { assertBulkMove, assertCardMove } from "@/lib/methodology-server";
 import { getCardDetailData } from "@/lib/queries";
 import { notifyBoard } from "@/lib/realtime";
 import type { CardDetails } from "@/features/boards/types";
@@ -28,6 +30,7 @@ async function loadCard(cardId: string) {
       position: true,
       title: true,
       description: true,
+      acceptanceCriteria: true,
       dueAt: true,
       completed: true,
       priority: true,
@@ -113,6 +116,7 @@ const updateCardSchema = z.object({
   cardId: z.string().min(1),
   title: cardTitle.optional(),
   description: z.string().max(10_000, "Description is too long").optional(),
+  acceptanceCriteria: z.string().max(10_000, "Acceptance criteria is too long").nullable().optional(),
   dueAt: z.string().nullable().optional(),
   startDate: z.string().nullable().optional(),
   completed: z.boolean().optional(),
@@ -120,6 +124,7 @@ const updateCardSchema = z.object({
   recurrence: recurrenceSchema.optional(),
   storyPoints: z.number().int().min(0).max(1_000).nullable().optional(),
   sprintId: z.string().min(1).nullable().optional(),
+  milestoneId: z.string().min(1).nullable().optional(),
   parentId: z.string().min(1).nullable().optional(),
   locationName: z.string().max(200).nullable().optional(),
   latitude: z.number().min(-90).max(90).nullable().optional(),
@@ -142,12 +147,46 @@ export async function createCard(input: {
       where: { id: data.listId },
       select: {
         id: true,
+        title: true,
         boardId: true,
-        board: { select: { workspaceId: true } },
+        wipLimit: true,
+        board: { select: { workspaceId: true, methodology: true } },
       },
     });
     if (!list) throw new Error("List not found.");
     const { user } = await requireBoardAccess(list.boardId);
+
+    const lists = await prisma.list.findMany({
+      where: { boardId: list.boardId },
+      orderBy: { position: "asc" },
+      select: { id: true },
+    });
+    const profile = methodologyProfile(list.board.methodology);
+    const listIndex = lists.findIndex((entry) => entry.id === list.id);
+
+    if (list.wipLimit && list.wipLimit > 0) {
+      const count = await prisma.card.count({
+        where: { listId: list.id },
+      });
+      if (count >= list.wipLimit) {
+        throw new Error(
+          `${list.title} is at its WIP limit (${list.wipLimit}). Move a card out before adding another.`,
+        );
+      }
+    }
+
+    if (listIndex >= profile.activeListIndex) {
+      if (profile.features.acceptanceCriteria) {
+        throw new Error(
+          "Add the story to Backlog or Ready, then add acceptance criteria before moving it into active work.",
+        );
+      }
+      if (profile.features.milestoneLink) {
+        throw new Error(
+          "Add the task to Backlog or Ready, then link a milestone before moving it into active work.",
+        );
+      }
+    }
 
     const last = await prisma.card.findFirst({
       where: { listId: list.id },
@@ -183,12 +222,14 @@ export async function updateCard(input: {
   cardId: string;
   title?: string;
   description?: string;
+  acceptanceCriteria?: string | null;
   dueAt?: string | null;
   completed?: boolean;
   priority?: z.infer<typeof prioritySchema>;
   recurrence?: z.infer<typeof recurrenceSchema>;
   storyPoints?: number | null;
   sprintId?: string | null;
+  milestoneId?: string | null;
   parentId?: string | null;
   locationName?: string | null;
   latitude?: number | null;
@@ -221,16 +262,33 @@ export async function updateCard(input: {
       throw new Error("Invalid start date.");
     }
 
+    let scopeChangeSprint: string | null = null;
     if (data.sprintId) {
       const sprint = await prisma.sprint.findUnique({
         where: { id: data.sprintId },
-        select: { boardId: true, status: true },
+        select: { boardId: true, status: true, name: true },
       });
       if (!sprint || sprint.boardId !== card.boardId) {
         throw new Error("Sprint does not belong to this board.");
       }
       if (sprint.status === "COMPLETED") {
         throw new Error("Cards cannot be added to a completed sprint.");
+      }
+      if (
+        sprint.status === "ACTIVE" &&
+        card.sprintId !== data.sprintId
+      ) {
+        scopeChangeSprint = sprint.name;
+      }
+    }
+
+    if (data.milestoneId) {
+      const milestone = await prisma.milestone.findUnique({
+        where: { id: data.milestoneId },
+        select: { boardId: true },
+      });
+      if (!milestone || milestone.boardId !== card.boardId) {
+        throw new Error("Milestone does not belong to this board.");
       }
     }
 
@@ -263,6 +321,9 @@ export async function updateCard(input: {
       data: {
         ...(data.title ? { title: data.title } : {}),
         ...(data.description !== undefined ? { description: data.description } : {}),
+        ...(data.acceptanceCriteria !== undefined
+          ? { acceptanceCriteria: data.acceptanceCriteria }
+          : {}),
         ...(nextDueAt !== undefined ? { dueAt: nextDueAt } : {}),
         ...(data.completed !== undefined
           ? {
@@ -282,6 +343,9 @@ export async function updateCard(input: {
           ? { storyPoints: data.storyPoints }
           : {}),
         ...(data.sprintId !== undefined ? { sprintId: data.sprintId } : {}),
+        ...(data.milestoneId !== undefined
+          ? { milestoneId: data.milestoneId }
+          : {}),
         ...(data.parentId !== undefined ? { parentId: data.parentId } : {}),
         ...(data.locationName !== undefined
           ? { locationName: data.locationName }
@@ -311,6 +375,18 @@ export async function updateCard(input: {
             ? `Reopened “${card.title}”`
             : `Updated “${card.title}”`,
     });
+    if (scopeChangeSprint) {
+      await recordAudit({
+        workspaceId: card.board.workspaceId,
+        boardId: card.boardId,
+        cardId: card.id,
+        actorId: user.id,
+        action: "sprint.scope_change",
+        entityType: "card",
+        entityId: card.id,
+        summary: `Added “${card.title}” to active sprint “${scopeChangeSprint}” — scope change`,
+      });
+    }
     await notifyBoard(card.boardId, user.id);
     return undefined;
   });
@@ -333,6 +409,11 @@ export async function moveCard(input: {
     if (!targetList || targetList.boardId !== card.boardId) {
       throw new Error("Cannot move a card to another board.");
     }
+
+    await assertCardMove({
+      cardId: card.id,
+      targetListId: targetList.id,
+    });
 
     await prisma.card.update({
       where: { id: card.id },
@@ -730,6 +811,11 @@ export async function bulkUpdateCards(input: {
       if (!list || list.boardId !== boardId) {
         throw new Error("Choose a list on this board.");
       }
+      await assertBulkMove({
+        boardId,
+        cardIds: data.cardIds,
+        targetListId: data.listId,
+      });
       const last = await prisma.card.findFirst({
         where: { listId: data.listId },
         orderBy: { position: "desc" },
@@ -910,6 +996,10 @@ export async function moveCardToEnd(input: {
     if (!list || list.boardId !== card.boardId) {
       throw new Error("Choose a list on this board.");
     }
+    await assertCardMove({
+      cardId: card.id,
+      targetListId: data.listId,
+    });
     const last = await prisma.card.findFirst({
       where: { listId: data.listId },
       orderBy: { position: "desc" },

@@ -10,6 +10,7 @@ import {
   startOfDay,
 } from "date-fns";
 import {
+  Activity,
   CalendarDays,
   CheckCircle2,
   CircleAlert,
@@ -45,6 +46,7 @@ import {
   createMilestone,
   deleteMilestone,
 } from "@/features/boards/actions";
+import { methodologyProfile } from "@/lib/methodology";
 import { cn } from "@/lib/utils";
 
 type BoardActivity = {
@@ -180,6 +182,7 @@ export function DashboardView({
   sprints,
   milestones,
   activity,
+  methodology,
   canManage,
   onOpenCard,
 }: {
@@ -188,10 +191,13 @@ export function DashboardView({
   sprints: BoardSprint[];
   milestones: BoardMilestone[];
   activity: BoardActivity[];
+  methodology: string;
   canManage: boolean;
   onOpenCard: (cardId: string) => void;
 }) {
   const router = useRouter();
+  const profile = methodologyProfile(methodology);
+  const showFlow = !profile.features.sprints && profile.features.wipLimits;
   const [milestoneOpen, setMilestoneOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [now, setNow] = useState(0);
@@ -277,6 +283,32 @@ export function DashboardView({
   const maxVelocity = Math.max(1, ...velocity.map((entry) => entry.points));
   const maxBurndown = Math.max(1, ...burndown.map((entry) => entry.remaining));
 
+  const completedLast7 = now
+    ? cards.filter(
+        (card) =>
+          card.completedAt &&
+          new Date(card.completedAt).getTime() >= now - 7 * 86_400_000,
+      ).length
+    : 0;
+  const averageOpenAge =
+    now && open.length > 0
+      ? Math.max(
+          0,
+          Math.round(
+            open.reduce(
+              (total, card) =>
+                total + (now - new Date(card.createdAt).getTime()),
+              0,
+            ) /
+              open.length /
+              86_400_000,
+          ),
+        )
+      : 0;
+  const wipLists = lists.filter(
+    (list) => list.wipLimit !== null && list.wipLimit > 0,
+  );
+
   const workload = members
     .map((member) => ({
       member,
@@ -326,6 +358,76 @@ export function DashboardView({
           />
         </div>
 
+        {showFlow && (
+          <section className="rounded-xl border border-border/70 bg-card p-4">
+            <div className="flex items-center gap-2">
+              <Activity className="size-4 text-muted-foreground" />
+              <h2 className="text-sm font-semibold">Flow</h2>
+              <span className="ml-auto text-[11px] text-muted-foreground">
+                Continuous delivery
+              </span>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <div>
+                <p className="text-xs text-muted-foreground">
+                  Throughput · 7 days
+                </p>
+                <p className="mt-1 text-2xl font-semibold tabular-nums">
+                  {completedLast7}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">
+                  Avg open age
+                </p>
+                <p className="mt-1 text-2xl font-semibold tabular-nums">
+                  {averageOpenAge}d
+                </p>
+              </div>
+            </div>
+            {wipLists.length > 0 && (
+              <div className="mt-4 space-y-2">
+                {wipLists.map((list) => {
+                  const limit = list.wipLimit ?? 1;
+                  const full = list.cards.length >= limit;
+                  return (
+                    <div
+                      key={list.id}
+                      className="flex items-center gap-2 text-xs"
+                    >
+                      <span className="w-28 truncate text-muted-foreground">
+                        {list.title}
+                      </span>
+                      <span
+                        className={cn(
+                          "w-12 text-right tabular-nums",
+                          full
+                            ? "font-medium text-amber-600 dark:text-amber-400"
+                            : "text-muted-foreground",
+                        )}
+                      >
+                        {list.cards.length}/{list.wipLimit}
+                      </span>
+                      <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                        <span
+                          className={cn(
+                            "block h-full rounded-full",
+                            full ? "bg-amber-500" : "bg-brand",
+                          )}
+                          style={{
+                            width: `${Math.min(100, (list.cards.length / limit) * 100)}%`,
+                          }}
+                        />
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
+        {profile.features.sprints && (
         <div className="grid gap-4 lg:grid-cols-2">
           <section className="rounded-xl border border-border/70 bg-card p-4">
             <div className="flex items-center gap-2">
@@ -434,6 +536,7 @@ export function DashboardView({
             )}
           </section>
         </div>
+        )}
 
         <div className="grid gap-4 lg:grid-cols-2">
           <section className="rounded-xl border border-border/70 bg-card p-4">
@@ -474,6 +577,7 @@ export function DashboardView({
             )}
           </section>
 
+          {profile.features.milestones && (
           <section className="rounded-xl border border-border/70 bg-card p-4">
             <div className="flex items-center gap-2">
               <Diamond className="size-4 text-muted-foreground" />
@@ -496,7 +600,14 @@ export function DashboardView({
               </p>
             ) : (
               <ul className="mt-3 space-y-2">
-                {milestones.map((milestone) => (
+                {milestones.map((milestone) => {
+                  const linked = cards.filter(
+                    (card) => card.milestoneId === milestone.id,
+                  );
+                  const linkedDone = linked.filter(
+                    (card) => card.completed,
+                  ).length;
+                  return (
                   <li
                     key={milestone.id}
                     className="flex items-center gap-2 rounded-lg border border-border/60 px-2.5 py-2"
@@ -505,9 +616,20 @@ export function DashboardView({
                     <span className="min-w-0 flex-1 truncate text-xs font-medium">
                       {milestone.name}
                     </span>
+                    <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
+                      {linkedDone}/{linked.length}
+                    </span>
                     <span className="shrink-0 text-[11px] text-muted-foreground">
                       {format(new Date(milestone.date), "MMM d, yyyy")}
                     </span>
+                    {now > 0 &&
+                      new Date(milestone.date).getTime() < now &&
+                      linkedDone < linked.length && (
+                        <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-medium text-rose-600 dark:text-rose-400">
+                          <CircleAlert className="size-3" />
+                          At risk
+                        </span>
+                      )}
                     {canManage && (
                       <Button
                         variant="ghost"
@@ -520,17 +642,25 @@ export function DashboardView({
                       </Button>
                     )}
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             )}
           </section>
+          )}
         </div>
 
         <div className="grid gap-4 lg:grid-cols-2">
           <section className="rounded-xl border border-border/70 bg-card p-4">
             <div className="flex items-center gap-2">
               <CalendarDays className="size-4 text-muted-foreground" />
-              <h2 className="text-sm font-semibold">By list</h2>
+              <h2 className="text-sm font-semibold">
+                {profile.value === "WATERFALL"
+                  ? "Phase progress"
+                  : profile.features.wipLimits
+                    ? "Column load"
+                    : "By list"}
+              </h2>
             </div>
             <ul className="mt-3 space-y-2">
               {lists.map((list) => (
@@ -588,7 +718,7 @@ export function DashboardView({
           </section>
         </div>
 
-        {activeSprint && sprintCards.length > 0 && (
+        {profile.features.sprints && activeSprint && sprintCards.length > 0 && (
           <section className="rounded-xl border border-border/70 bg-card p-4">
             <h2 className="text-sm font-semibold">Active sprint cards</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">

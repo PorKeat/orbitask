@@ -50,6 +50,7 @@ import {
 import { createLabel, deleteLabel, updateLabel } from "@/features/labels/actions";
 import type { BoardLabel } from "@/features/boards/types";
 import { BOARD_COVERS, LABEL_COLORS } from "@/lib/covers";
+import { methodologyProfile } from "@/lib/methodology";
 import { cn } from "@/lib/utils";
 
 export function BoardCoverDialog({
@@ -481,6 +482,7 @@ export function BoardMethodologyDialog({
   const [value, setValue] = useState(methodology);
   const [done, setDone] = useState(definitionOfDone ?? "");
   const [pending, startTransition] = useTransition();
+  const profile = methodologyProfile(value);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -488,8 +490,8 @@ export function BoardMethodologyDialog({
         <DialogHeader>
           <DialogTitle>Methodology & Definition of Done</DialogTitle>
           <DialogDescription>
-            The preset labels how this board works. All views remain available
-            so teams can switch without losing data.
+            The preset controls recommended columns, WIP rules, available
+            views, and the default view. Existing columns and cards are kept.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
@@ -507,6 +509,30 @@ export function BoardMethodologyDialog({
                 ))}
               </SelectContent>
             </Select>
+            <div className="rounded-lg border border-border/70 bg-muted/20 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium">Recommended columns</p>
+                <span className="text-[10px] text-muted-foreground">
+                  Opens {profile.defaultView}
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {profile.lists.map((list) => (
+                  <span
+                    key={list.title}
+                    className="rounded-md border border-border/60 bg-background/60 px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                  >
+                    {list.title}
+                    {list.wipLimit ? ` · WIP ${list.wipLimit}` : ""}
+                  </span>
+                ))}
+              </div>
+              <ul className="mt-2 space-y-1 text-[11px] leading-relaxed text-muted-foreground">
+                {profile.guidance.map((item) => (
+                  <li key={item}>· {item}</li>
+                ))}
+              </ul>
+            </div>
           </div>
           <div className="space-y-2">
             <Label htmlFor="board-dod">Definition of Done</Label>

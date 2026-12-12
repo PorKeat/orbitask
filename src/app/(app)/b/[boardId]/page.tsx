@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { BoardView } from "@/features/boards/components/board-view";
-import { parseBoardView } from "@/features/boards/types";
+import { resolveBoardView } from "@/lib/methodology";
 import { getBoardAccess, requireUser } from "@/lib/auth";
 import {
   getBoardActivity,
@@ -26,7 +26,7 @@ export default async function BoardPage({
   const board = await getBoardData(boardId, user.id);
   if (!board || board.archivedAt) notFound();
 
-  const boardView = parseBoardView(view);
+  const boardView = resolveBoardView(view, board.methodology);
   const [workspaceBoards, activity] = await Promise.all([
     getWorkspaceBoards(board.workspaceId, user.id),
     boardView === "dashboard"

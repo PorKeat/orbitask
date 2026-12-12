@@ -17,8 +17,8 @@ Built with Next.js 16, PostgreSQL, Keycloak SSO, Prisma, shadcn/ui, React Bits, 
 - **Home dashboard** — real metrics, a 7-day workload view, personal focus queue, workspace board grids, and recently viewed
 - **My work** — every card assigned to you, grouped by overdue, today, next 7 days, later, and no date
 - **Workspaces** — roles (owner/admin/member), Keycloak user search, direct invites, copy-link invites, member management and settings
-- **Multi-methodology boards** — Kanban, Scrum, Scrumban, Agile/XP, Waterfall, and Hybrid presets
-- **Seven views** — Board, Backlog, Table, Calendar, Timeline, Dashboard, and Map for the same live data
+- **Methodology-aware boards** — Kanban flow columns with hard WIP caps, Scrum sprints/backlog, Scrumban rolling limits, Agile/XP acceptance criteria, Waterfall phase dependencies, and Hybrid milestone links; each preset sets its own columns, default view, available views, dashboard metrics, and gates
+- **Views** — Board, Backlog, Table, Calendar, Timeline, Dashboard, and Map; each methodology exposes the views that make sense and opens on its default view
 - **Scrum** — product backlog, sprint goals, sprint lifecycle, story points, capacity, velocity, burndown, and retrospectives
 - **Agile extras** — WIP limits, Definition of Done, epics, dependencies, milestones, workload, and flow visibility
 - **Boards** — gradient or uploaded covers, per-user stars, rename, archive/restore, delete, board switching

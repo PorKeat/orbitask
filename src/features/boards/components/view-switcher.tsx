@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 
 import type { BoardViewMode } from "@/features/boards/types";
+import { methodologyLabel, methodologyProfile } from "@/lib/methodology";
 import { cn } from "@/lib/utils";
 
 const VIEWS: Array<{
@@ -28,15 +29,6 @@ const VIEWS: Array<{
   { value: "map", label: "Map", icon: Map },
 ];
 
-const METHODOLOGY_LABELS: Record<string, string> = {
-  KANBAN: "Kanban",
-  SCRUM: "Scrum",
-  SCRUMBAN: "Scrumban",
-  AGILE: "Agile",
-  WATERFALL: "Waterfall",
-  HYBRID: "Hybrid",
-};
-
 export function ViewSwitcher({
   boardId,
   active,
@@ -46,13 +38,20 @@ export function ViewSwitcher({
   active: BoardViewMode;
   methodology?: string;
 }) {
+  const available = methodology
+    ? new Set(methodologyProfile(methodology).views)
+    : null;
+  const visibleViews = available
+    ? VIEWS.filter((view) => available.has(view.value))
+    : VIEWS;
+
   return (
     <nav
       aria-label="Board views"
       className="liquid-chrome flex shrink-0 items-center gap-3 overflow-x-auto border-b px-2 py-2 sm:px-3"
     >
       <div className="flex items-center gap-0.5 rounded-lg border border-border/50 bg-background/45 p-0.5 backdrop-blur-md">
-        {VIEWS.map((view) => {
+        {visibleViews.map((view) => {
           const Icon = view.icon;
           const selected = view.value === active;
           return (
@@ -75,7 +74,7 @@ export function ViewSwitcher({
       </div>
       {methodology && (
         <span className="ml-auto hidden shrink-0 rounded-md border border-border/60 bg-muted/30 px-2 py-1 text-[11px] font-medium text-muted-foreground sm:inline">
-          {METHODOLOGY_LABELS[methodology] ?? methodology}
+          {methodologyLabel(methodology)}
         </span>
       )}
     </nav>

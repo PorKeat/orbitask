@@ -77,6 +77,7 @@ import {
 } from "@/components/ui/tooltip";
 import { BoardVisibilityDialog } from "@/features/boards/components/board-visibility-dialog";
 import { visibilityMeta } from "@/features/boards/components/board-visibility-select";
+import { methodologyProfile } from "@/lib/methodology";
 import { InviteDialog } from "@/features/workspaces/components/invite-dialog";
 import { toggleBoardStar, updateBoard } from "@/features/boards/actions";
 import { ManageCustomFieldsDialog } from "@/features/boards/components/custom-fields-dialog";
@@ -190,6 +191,7 @@ export function BoardHeader({
     (board.visibility === "PRIVATE" && board.createdById === currentUser.id);
   const visibility = visibilityMeta(board.visibility);
   const VisibilityIcon = visibility.icon;
+  const profile = methodologyProfile(board.methodology);
   const onlineIds = useMemo(
     () => new Set(presence.map((member) => member.id)),
     [presence],
@@ -581,6 +583,7 @@ export function BoardHeader({
                   ))}
                 </FilterSection>
 
+                {profile.features.sprints && (
                 <FilterSection title="Sprint" icon={Rocket}>
                   <Select
                     value={filters.sprint}
@@ -608,6 +611,7 @@ export function BoardHeader({
                     </SelectContent>
                   </Select>
                 </FilterSection>
+                )}
 
                 <FilterSection title="Priority" icon={Flag}>
                   {PRIORITY_OPTIONS.map((priority) => (
