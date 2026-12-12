@@ -12,6 +12,7 @@ const plusJakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.AUTH_URL ?? "http://localhost:3000"),
   title: "TaskFlow — Team boards that move with you",
   description:
     "Plan, track, and ship together with real-time kanban boards, assignments, and effortless file sharing.",

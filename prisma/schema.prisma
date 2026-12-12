@@ -100,19 +100,23 @@ model WorkspaceMember {
 }
 
 model WorkspaceInvite {
-  id          String    @id @default(cuid())
-  workspaceId String
-  role        Role      @default(MEMBER)
-  tokenHash   String    @unique
-  createdById String
-  expiresAt   DateTime
-  usedAt      DateTime?
-  createdAt   DateTime  @default(now())
+  id             String    @id @default(cuid())
+  workspaceId    String
+  role           Role      @default(MEMBER)
+  tokenHash      String    @unique
+  createdById    String
+  email          String?
+  inviteeName    String?
+  keycloakUserId String?
+  expiresAt      DateTime
+  usedAt         DateTime?
+  createdAt      DateTime  @default(now())
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   createdBy User      @relation(fields: [createdById], references: [id], onDelete: Cascade)
 
   @@index([workspaceId])
+  @@index([email])
 }
 
 // ───────────────────────────── Boards ─────────────────────────────

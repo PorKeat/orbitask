@@ -24,3 +24,11 @@ export type SidebarWorkspace = {
   color: string;
   boards: SidebarBoard[];
 };
+
+export type KeycloakCandidate = {
+  id: string;
+  username: string;
+  email: string;
+  name: string;
+  status: "available" | "member" | "invited";
+};

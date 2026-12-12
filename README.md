@@ -16,7 +16,7 @@ Built with Next.js 16, PostgreSQL, Keycloak SSO, Prisma, shadcn/ui, dnd-kit, and
 
 - **Home dashboard** — real metrics, a 7-day workload view, personal focus queue, workspace board grids, and recently viewed
 - **My work** — every card assigned to you, grouped by overdue, today, next 7 days, later, and no date
-- **Workspaces** — roles (owner/admin/member), members, settings, copy-link invites
+- **Workspaces** — roles (owner/admin/member), Keycloak user search, direct invites, copy-link invites, member management and settings
 - **Boards** — gradient or uploaded covers, per-user stars, rename/delete, board switching
 - **Kanban** — drag & drop cards and full lists (mouse + keyboard), GSAP drag lift, inline card composer, filters, ⌘K search
 - **Rich cards** — labels, assignments, due dates, checklists, attachments, full-bleed covers, completed/watch toggles
@@ -58,6 +58,8 @@ docker compose up -d
 
 # 2. Configure environment
 cp .env.example .env        # then edit if needed
+# Keycloak user search uses KEYCLOAK_ADMIN_* server-only credentials.
+# Fresh local Keycloak bootstrap admin: admin / admin
 
 # 3. Install and set up the database
 pnpm install
@@ -116,7 +118,7 @@ src/
       w/[workspaceId]/    Workspace: boards, members, settings
       b/[boardId]/        Kanban board
     api/                  Auth, uploads, files, search, realtime ticket
-    invite/[token]/       Invite acceptance (login round-trip)
+    invite/[token]/       Branded invite page + dynamic OpenGraph image
   features/               Feature actions + components
     boards/ cards/ workspaces/ realtime/
   components/             shadcn/ui + app shell + brand
@@ -132,13 +134,14 @@ docker/                   Postgres init + Keycloak realm import
 1. Server actions validate input with Zod, resolve the current user, and re-check workspace/board access on every call.
 2. Mutations write to Postgres, then publish a lightweight `pg_notify('board_events', …)` event.
 3. `services/realtime` listens on that channel and fans events out to Socket.IO rooms keyed by board.
-4. Clients subscribe using a short-lived signed ticket and refresh their server data when another teammate changes the board. Presence avatars are tracked per room.
+4. Clients subscribe using a short-lived signed ticket and refresh their server data when another teammate changes the board. Board, list, card, label, attachment, membership, and workspace changes are published; presence avatars are tracked per room.
 
 ### Authorization model
 
 - Membership lives at the **workspace** level; all workspace members can access its boards.
 - Roles: `OWNER` (delete/transfer), `ADMIN` (invite, manage members, board settings), `MEMBER` (edit content).
-- Invite links: 32-byte random token, only a SHA-256 hash stored, 7-day expiry, single-use, revocable.
+- Keycloak invites: admins search the Keycloak directory and select a user. Existing TaskFlow users join immediately; new users get a pending email-targeted invite and join on their next sign-in.
+- Invite links: 32-byte random token, only a SHA-256 hash stored, 7-day expiry, single-use, revocable, and email-enforced when targeted.
 - File access: uploads are validated by magic bytes, processed with `sharp` (EXIF stripped, SVG rejected), and served only through `/api/files/[id]` after a board membership check.
 - Uploads are limited to 15 MB and stored outside `public/` in `uploads/`.
 

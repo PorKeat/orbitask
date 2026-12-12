@@ -14,6 +14,7 @@ export function JoinWorkspaceButton({ token }: { token: string }) {
 
   return (
     <Button
+      variant="brand"
       size="lg"
       className="w-full gap-2"
       disabled={pending}

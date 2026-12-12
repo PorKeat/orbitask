@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { AppShell } from "@/components/app-shell/app-shell";
 import { getCurrentUser } from "@/lib/auth";
+import { acceptPendingInvites } from "@/lib/pending-invites";
 import { getMyWorkCount, getSidebarWorkspaces } from "@/lib/queries";
 
 export default async function AppLayout({
@@ -11,6 +12,8 @@ export default async function AppLayout({
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+
+  await acceptPendingInvites(user.id, user.email);
 
   const [workspaces, myWorkCount] = await Promise.all([
     getSidebarWorkspaces(user.id),

@@ -9,6 +9,7 @@ import type { ActionResult } from "@/lib/action-state";
 import { requireBoardAccess, requireWorkspaceAccess } from "@/lib/auth";
 import { isCoverPreset } from "@/lib/covers";
 import { prisma } from "@/lib/db";
+import { notifyWorkspace } from "@/lib/realtime";
 
 const boardName = z
   .string()
@@ -63,6 +64,7 @@ export async function createBoard(input: {
       return created;
     });
 
+    await notifyWorkspace(data.workspaceId, user.id);
     revalidatePath("/");
     revalidatePath("/boards");
     revalidatePath(`/w/${data.workspaceId}`);
@@ -77,7 +79,7 @@ export async function updateBoard(input: {
 }): Promise<ActionResult<undefined>> {
   return safeAction(async () => {
     const data = updateBoardSchema.parse(input);
-    const { board } = await requireBoardAccess(data.boardId, "ADMIN");
+    const { user, board } = await requireBoardAccess(data.boardId, "ADMIN");
     if (data.coverPreset && !isCoverPreset(data.coverPreset)) {
       throw new Error("Invalid cover preset.");
     }
@@ -94,6 +96,7 @@ export async function updateBoard(input: {
           : {}),
       },
     });
+    await notifyWorkspace(board.workspaceId, user.id);
     revalidatePath("/");
     revalidatePath(`/b/${board.id}`);
     return undefined;
@@ -102,7 +105,8 @@ export async function updateBoard(input: {
 
 export async function deleteBoard(boardId: string): Promise<ActionResult<undefined>> {
   return safeAction(async () => {
-    const { board } = await requireBoardAccess(boardId, "ADMIN");
+    const { user, board } = await requireBoardAccess(boardId, "ADMIN");
+    await notifyWorkspace(board.workspaceId, user.id);
     await prisma.board.delete({ where: { id: board.id } });
     revalidatePath("/");
     revalidatePath("/boards");

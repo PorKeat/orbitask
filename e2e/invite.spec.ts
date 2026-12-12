@@ -20,6 +20,7 @@ test("invite link: generate, copy, join, manage member, revoke", async ({
 
   await page.goto(`/w/${workspaceId}/members`);
   await page.getByRole("button", { name: "Invite people" }).click();
+  await page.getByRole("tab", { name: "Invite link" }).click();
   await page.getByRole("button", { name: /Generate invite link/i }).click();
   const inviteLink = await page.locator("#invite-link").inputValue();
   expect(inviteLink).toContain("/invite/");
@@ -33,6 +34,14 @@ test("invite link: generate, copy, join, manage member, revoke", async ({
   const bobPage = await bobContext.newPage();
 
   await bobPage.goto(inviteLink);
+  const ogImage = await bobPage
+    .locator('meta[property="og:image"]')
+    .getAttribute("content");
+  expect(ogImage).toContain("/opengraph-image");
+  const ogResponse = await bobPage.request.get(ogImage!);
+  expect(ogResponse.status()).toBe(200);
+  expect(ogResponse.headers()["content-type"]).toContain("image/png");
+
   await bobPage.getByRole("link", { name: /Sign in to join/i }).click();
   await bobPage.waitForURL(/\/login/, { timeout: 30_000 });
   await bobPage.getByRole("button", { name: /Continue with Keycloak/i }).click();
@@ -75,15 +84,16 @@ test("invite link: generate, copy, join, manage member, revoke", async ({
 
   // Generate a fresh invite and revoke it.
   await page.getByRole("button", { name: "Invite people" }).click();
+  await page.getByRole("tab", { name: "Invite link" }).click();
   await page.getByRole("button", { name: /Generate invite link/i }).click();
   await page.getByRole("button", { name: "Done" }).click();
-  await expect(page.getByText("Invite as member")).toBeVisible();
+  await expect(page.getByText("Open invite link")).toBeVisible();
   await page.getByRole("button", { name: "Revoke invite" }).click();
   await page
     .getByRole("alertdialog")
     .getByRole("button", { name: "Revoke" })
     .click();
-  await expect(page.getByText("No active invite links")).toBeVisible();
+  await expect(page.getByText(/No pending invites/)).toBeVisible();
 
   // Update workspace settings.
   const renamed = uniqueName("Renamed Space");

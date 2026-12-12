@@ -8,6 +8,7 @@ import type { ActionResult } from "@/lib/action-state";
 import { requireUser, requireWorkspaceAccess } from "@/lib/auth";
 import { WORKSPACE_COLORS } from "@/lib/covers";
 import { prisma } from "@/lib/db";
+import { notifyWorkspace } from "@/lib/realtime";
 import {
   createInviteToken,
   hashInviteToken,
@@ -71,7 +72,7 @@ export async function updateWorkspace(input: {
 }): Promise<ActionResult<{ workspaceId: string }>> {
   return safeAction(async () => {
     const data = updateWorkspaceSchema.parse(input);
-    await requireWorkspaceAccess(data.workspaceId, "ADMIN");
+    const { user } = await requireWorkspaceAccess(data.workspaceId, "ADMIN");
     await prisma.workspace.update({
       where: { id: data.workspaceId },
       data: {
@@ -79,6 +80,7 @@ export async function updateWorkspace(input: {
         ...(data.color ? { color: data.color } : {}),
       },
     });
+    await notifyWorkspace(data.workspaceId, user.id);
     revalidatePath("/");
     revalidatePath(`/w/${data.workspaceId}`);
     revalidatePath(`/w/${data.workspaceId}/settings`);
@@ -90,7 +92,8 @@ export async function deleteWorkspace(
   workspaceId: string,
 ): Promise<ActionResult<undefined>> {
   return safeAction(async () => {
-    await requireWorkspaceAccess(workspaceId, "OWNER");
+    const { user } = await requireWorkspaceAccess(workspaceId, "OWNER");
+    await notifyWorkspace(workspaceId, user.id);
     await prisma.workspace.delete({ where: { id: workspaceId } });
     revalidatePath("/");
     revalidatePath("/boards");
@@ -166,6 +169,12 @@ export async function acceptWorkspaceInvite(
     if (!invite || !isInviteUsable(invite)) {
       throw new Error("This invite link is invalid, used, or has expired.");
     }
+    if (
+      invite.email &&
+      invite.email.toLowerCase() !== (user.email ?? "").toLowerCase()
+    ) {
+      throw new Error("This invitation is for a different Keycloak account.");
+    }
 
     const existing = await prisma.workspaceMember.findUnique({
       where: {
@@ -191,6 +200,7 @@ export async function acceptWorkspaceInvite(
       }),
     ]);
 
+    await notifyWorkspace(invite.workspaceId, user.id);
     revalidatePath("/");
     revalidatePath("/boards");
     return { workspaceId: invite.workspaceId };
@@ -204,7 +214,7 @@ export async function updateWorkspaceMemberRole(input: {
 }): Promise<ActionResult<undefined>> {
   return safeAction(async () => {
     const data = memberRoleSchema.parse(input);
-    await requireWorkspaceAccess(data.workspaceId, "OWNER");
+    const { user } = await requireWorkspaceAccess(data.workspaceId, "OWNER");
     const target = await prisma.workspaceMember.findUnique({
       where: {
         workspaceId_userId: {
@@ -220,6 +230,7 @@ export async function updateWorkspaceMemberRole(input: {
       where: { id: target.id },
       data: { role: data.role },
     });
+    await notifyWorkspace(data.workspaceId, user.id);
     revalidatePath(`/w/${data.workspaceId}/members`);
     return undefined;
   });
@@ -231,7 +242,7 @@ export async function removeWorkspaceMember(input: {
 }): Promise<ActionResult<undefined>> {
   return safeAction(async () => {
     const data = memberSchema.parse(input);
-    const { membership } = await requireWorkspaceAccess(data.workspaceId, "ADMIN");
+    const { user, membership } = await requireWorkspaceAccess(data.workspaceId, "ADMIN");
     const target = await prisma.workspaceMember.findUnique({
       where: {
         workspaceId_userId: {
@@ -247,6 +258,7 @@ export async function removeWorkspaceMember(input: {
     }
 
     await prisma.workspaceMember.delete({ where: { id: target.id } });
+    await notifyWorkspace(data.workspaceId, user.id);
     revalidatePath(`/w/${data.workspaceId}/members`);
     return undefined;
   });

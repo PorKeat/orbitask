@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { format } from "date-fns";
-import { Crown, Link2, Shield, User } from "lucide-react";
+import { Crown, Link2, Mail, Shield, User } from "lucide-react";
 
 import { SectionHeader } from "@/components/section-header";
 import { UserAvatar } from "@/components/user-avatar";
@@ -102,18 +102,18 @@ export default async function WorkspaceMembersPage({
         <section className="space-y-3">
           <div>
             <h3 className="flex items-center gap-2 text-sm font-semibold tracking-tight">
-              <Link2 className="size-4 text-muted-foreground" />
-              Active invite links
+              <Mail className="size-4 text-muted-foreground" />
+              Pending invites
             </h3>
             <p className="text-xs text-muted-foreground">
-              Single-use links that expire after 7 days. The raw link is only
-              shown once when generated.
+              Keycloak invites and one-time links expire after 7 days. You can
+              revoke either at any time.
             </p>
           </div>
 
           {workspace.invites.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-              No active invite links. Create one with “Invite people”.
+              No pending invites. Add someone with “Invite people”.
             </div>
           ) : (
             <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/70 bg-card">
@@ -122,17 +122,30 @@ export default async function WorkspaceMembersPage({
                   key={invite.id}
                   className="flex items-center gap-3 px-4 py-3"
                 >
-                  <Link2 className="size-4 shrink-0 text-muted-foreground" />
+                  {invite.email ? (
+                    <Mail className="size-4 shrink-0 text-muted-foreground" />
+                  ) : (
+                    <Link2 className="size-4 shrink-0 text-muted-foreground" />
+                  )}
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm">
-                      Invite as{" "}
-                      <span className="font-medium">
-                        {invite.role.toLowerCase()}
+                    <p className="flex min-w-0 items-center gap-1.5 text-sm">
+                      <span className="truncate">
+                        {invite.email
+                          ? invite.inviteeName ?? invite.email
+                          : "Open invite link"}
                       </span>
+                      <Badge
+                        variant="secondary"
+                        className="shrink-0 capitalize"
+                      >
+                        {invite.role.toLowerCase()}
+                      </Badge>
                     </p>
-                    <p className="text-xs text-muted-foreground">
-                      Created by {invite.createdBy.name ?? "a teammate"} · expires{" "}
-                      {format(invite.expiresAt, "MMM d, yyyy")}
+                    <p className="truncate text-xs text-muted-foreground">
+                      {invite.email
+                        ? `${invite.email} · Keycloak invite`
+                        : "One-time link"}{" "}
+                      · expires {format(invite.expiresAt, "MMM d, yyyy")}
                     </p>
                   </div>
                   <RevokeInviteButton inviteId={invite.id} />

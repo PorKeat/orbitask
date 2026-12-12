@@ -319,7 +319,12 @@ export function BoardHeader({
                 return (
                   <Tooltip key={member.id}>
                     <TooltipTrigger asChild>
-                      <span className="relative inline-block rounded-full">
+                      <span
+                        role="img"
+                        tabIndex={0}
+                        aria-label={`${member.user.name ?? "Member"}${online ? ", online" : ", offline"}`}
+                        className="relative inline-block rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      >
                         <UserAvatar
                           name={member.user.name}
                           image={member.user.image}

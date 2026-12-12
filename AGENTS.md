@@ -46,7 +46,7 @@ TaskFlow is an operate-first app. Follow the app-screen discipline:
 
 - Every server action starts with `safeAction`, validates input with Zod, and resolves access through `requireUser`, `requireWorkspaceAccess`, or `requireBoardAccess`. Never trust IDs from the client.
 - Invite tokens: generate with `createInviteToken`, store only `tokenHash`, check `isInviteUsable` before joining.
-- Service-role/DB credentials stay server-side. No secrets in client bundles.
+- Service-role/DB credentials stay server-side. No secrets in client bundles. Keycloak Admin API credentials are server-only and used only behind workspace-admin checks.
 - Uploads: validate magic bytes (`file-type`), cap at 15 MB, allow only raster images/PDF, process with `sharp`, serve through authenticated `/api/files/[id]`. Never place user files in `public/`.
 - Rate-limit invite creation (see `createWorkspaceInvite`).
 
@@ -55,7 +55,7 @@ TaskFlow is an operate-first app. Follow the app-screen discipline:
 - Feature folders under `src/features/<feature>/` with `actions.ts` and `components/`.
 - Server-only helpers live in `src/lib` and import `server-only`; never import them into client components (type-only imports are fine).
 - Use Prisma through `src/lib/db.ts`; query helpers live in `src/lib/queries.ts`.
-- After board mutations call `notifyBoard(boardId, actorId)` so realtime clients refresh. Realtime events are hints, not payloads.
+- After board mutations call `notifyBoard(boardId, actorId)` so realtime clients refresh. Workspace membership, board CRUD, and workspace settings call `notifyWorkspace(workspaceId, actorId)`. Realtime events are hints, not payloads.
 - Client state: local optimistic state for drag-and-drop; call `router.refresh()` after server actions to reconcile.
 
 ## Quality

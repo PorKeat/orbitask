@@ -14,3 +14,12 @@ export async function notifyBoard(boardId: string, actorId: string) {
     console.error("Failed to publish realtime event", error);
   }
 }
+
+/** Publish a change to every board room in a workspace. */
+export async function notifyWorkspace(workspaceId: string, actorId: string) {
+  const boards = await prisma.board.findMany({
+    where: { workspaceId },
+    select: { id: true },
+  });
+  await Promise.all(boards.map((board) => notifyBoard(board.id, actorId)));
+}
