@@ -16,6 +16,7 @@ import {
   MoreHorizontal,
   Palette,
   Pencil,
+  Rocket,
   Search,
   Share2,
   SlidersHorizontal,
@@ -23,6 +24,7 @@ import {
   Tag,
   Trash2,
   Users,
+  Workflow,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -61,6 +63,13 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -71,6 +80,7 @@ import { ManageCustomFieldsDialog } from "@/features/boards/components/custom-fi
 import {
   ArchiveBoardDialog,
   BoardCoverDialog,
+  BoardMethodologyDialog,
   DeleteBoardDialog,
   ManageLabelsDialog,
 } from "@/features/boards/components/board-settings";
@@ -80,6 +90,7 @@ import {
   type BoardFilters,
   type BoardLabel,
   type BoardMember,
+  type BoardSprint,
   type PresenceUser,
 } from "@/features/boards/types";
 import { PRIORITY_OPTIONS } from "@/lib/priorities";
@@ -91,7 +102,10 @@ type HeaderBoard = {
   coverType: "GRADIENT" | "IMAGE";
   coverPreset: string;
   coverImagePath: string | null;
+  methodology: string;
+  definitionOfDone: string | null;
   labels: BoardLabel[];
+  sprints: BoardSprint[];
   customFields: Array<{
     id: string;
     name: string;
@@ -148,6 +162,7 @@ export function BoardHeader({
   const [coverOpen, setCoverOpen] = useState(false);
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [fieldsOpen, setFieldsOpen] = useState(false);
+  const [methodologyOpen, setMethodologyOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -472,6 +487,7 @@ export function BoardHeader({
                         labelIds: [],
                         memberIds: [],
                         priorities: [],
+                        sprint: "all",
                         due: "any",
                         completed: "all",
                       })
@@ -544,6 +560,30 @@ export function BoardHeader({
                       </span>
                     </label>
                   ))}
+                </FilterSection>
+
+                <FilterSection title="Sprint" icon={Rocket}>
+                  <Select
+                    value={filters.sprint}
+                    onValueChange={(value) =>
+                      onFiltersChange({ ...filters, sprint: value })
+                    }
+                  >
+                    <SelectTrigger size="sm" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All cards</SelectItem>
+                      <SelectItem value="backlog">Backlog</SelectItem>
+                      {board.sprints
+                        .filter((sprint) => sprint.status !== "COMPLETED")
+                        .map((sprint) => (
+                          <SelectItem key={sprint.id} value={sprint.id}>
+                            {sprint.name}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
                 </FilterSection>
 
                 <FilterSection title="Priority" icon={Flag}>
@@ -688,6 +728,13 @@ export function BoardHeader({
                 <SlidersHorizontal className="size-4" />
                 Manage fields
               </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!canManage}
+                onSelect={() => setMethodologyOpen(true)}
+              >
+                <Workflow className="size-4" />
+                Methodology &amp; DoD
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 disabled={!canManage}
@@ -732,6 +779,13 @@ export function BoardHeader({
         fields={board.customFields}
         open={fieldsOpen}
         onOpenChange={setFieldsOpen}
+      />
+      <BoardMethodologyDialog
+        boardId={board.id}
+        methodology={board.methodology}
+        definitionOfDone={board.definitionOfDone}
+        open={methodologyOpen}
+        onOpenChange={setMethodologyOpen}
       />
 
       <Dialog open={switchOpen} onOpenChange={setSwitchOpen}>

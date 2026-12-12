@@ -19,22 +19,35 @@ const boardName = z
   .min(1, "Board name is required")
   .max(80, "Board name is too long");
 
+const methodologySchema = z.enum([
+  "KANBAN",
+  "SCRUM",
+  "SCRUMBAN",
+  "AGILE",
+  "WATERFALL",
+  "HYBRID",
+]);
+
 const createBoardSchema = z.object({
   workspaceId: z.string().min(1),
   name: boardName,
   coverPreset: z.string().optional(),
+  methodology: methodologySchema.optional(),
 });
 
 const updateBoardSchema = z.object({
   boardId: z.string().min(1),
   name: boardName.optional(),
   coverPreset: z.string().optional(),
+  methodology: methodologySchema.optional(),
+  definitionOfDone: z.string().max(10_000).nullable().optional(),
 });
 
 export async function createBoard(input: {
   workspaceId: string;
   name: string;
   coverPreset?: string;
+  methodology?: z.infer<typeof methodologySchema>;
 }): Promise<ActionResult<{ boardId: string; workspaceId: string }>> {
   return safeAction(async () => {
     const data = createBoardSchema.parse(input);
@@ -50,6 +63,7 @@ export async function createBoard(input: {
           workspaceId: data.workspaceId,
           name: data.name,
           coverPreset,
+          methodology: data.methodology ?? "KANBAN",
         },
       });
 
@@ -87,6 +101,8 @@ export async function updateBoard(input: {
   boardId: string;
   name?: string;
   coverPreset?: string;
+  methodology?: z.infer<typeof methodologySchema>;
+  definitionOfDone?: string | null;
 }): Promise<ActionResult<undefined>> {
   return safeAction(async () => {
     const data = updateBoardSchema.parse(input);
@@ -104,6 +120,10 @@ export async function updateBoard(input: {
               coverType: "GRADIENT",
               coverImagePath: null,
             }
+          : {}),
+        ...(data.methodology ? { methodology: data.methodology } : {}),
+        ...(data.definitionOfDone !== undefined
+          ? { definitionOfDone: data.definitionOfDone }
           : {}),
       },
     });
@@ -233,5 +253,58 @@ export async function toggleBoardStar(
     revalidatePath("/");
     revalidatePath(`/b/${board.id}`);
     return { starred: true };
+  });
+}
+
+
+export async function createMilestone(input: {
+  boardId: string;
+  name: string;
+  date: string;
+}): Promise<ActionResult<{ milestoneId: string }>> {
+  return safeAction(async () => {
+    const data = z
+      .object({
+        boardId: z.string().min(1),
+        name: z.string().trim().min(1, "Milestone name is required").max(120),
+        date: z.string().min(1),
+      })
+      .parse(input);
+    const date = new Date(data.date);
+    if (Number.isNaN(date.getTime())) throw new Error("Invalid milestone date.");
+    const { user, board } = await requireBoardAccess(data.boardId, "ADMIN");
+    const milestone = await prisma.milestone.create({
+      data: { boardId: board.id, name: data.name, date },
+    });
+    await recordAudit({
+      workspaceId: board.workspaceId,
+      boardId: board.id,
+      actorId: user.id,
+      action: "milestone.created",
+      entityType: "milestone",
+      entityId: milestone.id,
+      summary: `Added milestone “${milestone.name}”`,
+    });
+    await notifyBoard(board.id, user.id);
+    await notifyWorkspace(board.workspaceId, user.id);
+    return { milestoneId: milestone.id };
+  });
+}
+
+export async function deleteMilestone(
+  milestoneId: string,
+): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const data = z.string().min(1).parse(milestoneId);
+    const milestone = await prisma.milestone.findUnique({
+      where: { id: data },
+      select: { id: true, boardId: true, board: { select: { workspaceId: true } } },
+    });
+    if (!milestone) throw new Error("Milestone not found.");
+    const { user } = await requireBoardAccess(milestone.boardId, "ADMIN");
+    await prisma.milestone.delete({ where: { id: milestone.id } });
+    await notifyBoard(milestone.boardId, user.id);
+    await notifyWorkspace(milestone.board.workspaceId, user.id);
+    return undefined;
   });
 }

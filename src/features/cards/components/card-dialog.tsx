@@ -16,20 +16,26 @@ import {
   CheckCircle2,
   CheckSquare,
   ChevronDown,
+  CirclePlay,
   Copy,
   Download,
   Eye,
   EyeOff,
   FileText,
   Flag,
+  Hash,
   ImagePlus,
+  Link2,
+  ListTree,
   Loader2,
   MessageSquare,
+  MapPin,
   MoreHorizontal,
   Paperclip,
   Plus,
   Repeat,
   Send,
+  ShieldCheck,
   SlidersHorizontal,
   Tag,
   Trash2,
@@ -90,12 +96,14 @@ import type {
   BoardCard,
   BoardLabel,
   BoardMember,
+  BoardSprint,
   CardDetails,
   PresenceUser,
 } from "@/features/boards/types";
 import { deleteAttachment } from "@/features/attachments/actions";
 import { setCardCustomField } from "@/features/custom-fields/actions";
 import {
+  addCardDependency,
   addChecklistItem,
   createChecklist,
   deleteCard,
@@ -103,6 +111,7 @@ import {
   deleteChecklistItem,
   duplicateCard,
   getCardDetails,
+  removeCardDependency,
   setCardCover,
   toggleCardLabel,
   toggleCardMember,
@@ -112,7 +121,7 @@ import {
 } from "@/features/cards/actions";
 import { UserAvatar } from "@/components/user-avatar";
 import { readableOn } from "@/lib/covers";
-import { formatDistanceToNow } from "date-fns";
+import { format, formatDistanceToNow } from "date-fns";
 import { addComment, deleteComment } from "@/features/comments/actions";
 import { formatDueDate, isOverdue } from "@/lib/format";
 import { PRIORITY_OPTIONS, priorityMeta } from "@/lib/priorities";
@@ -128,6 +137,9 @@ export function CardDialog({
   customFields,
   members,
   currentUser,
+  allCards,
+  sprints,
+  definitionOfDone,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -143,6 +155,9 @@ export function CardDialog({
   }>;
   members: BoardMember[];
   currentUser: PresenceUser;
+  allCards: BoardCard[];
+  sprints: BoardSprint[];
+  definitionOfDone?: string | null;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -167,6 +182,18 @@ export function CardDialog({
   const [mentionOpen, setMentionOpen] = useState(false);
   const [details, setDetails] = useState<CardDetails | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
+  const [pointsOpen, setPointsOpen] = useState(false);
+  const [sprintOpen, setSprintOpen] = useState(false);
+  const [startOpen, setStartOpen] = useState(false);
+  const [blockerOpen, setBlockerOpen] = useState(false);
+  const [epicOpen, setEpicOpen] = useState(false);
+  const [locationName, setLocationName] = useState(card.locationName ?? "");
+  const [latitude, setLatitude] = useState(
+    card.latitude !== null ? String(card.latitude) : "",
+  );
+  const [longitude, setLongitude] = useState(
+    card.longitude !== null ? String(card.longitude) : "",
+  );
 
   useEffect(() => {
     setTitle(card.title);
@@ -175,6 +202,12 @@ export function CardDialog({
   useEffect(() => {
     setDescription(card.description);
   }, [card.id, card.description]);
+
+  useEffect(() => {
+    setLocationName(card.locationName ?? "");
+    setLatitude(card.latitude !== null ? String(card.latitude) : "");
+    setLongitude(card.longitude !== null ? String(card.longitude) : "");
+  }, [card.id, card.locationName, card.latitude, card.longitude]);
 
   useEffect(() => {
     if (!open) return;
@@ -385,6 +418,64 @@ export function CardDialog({
       `${current}${current && !current.endsWith(" ") ? " " : ""}@${name} `,
     );
     setMentionOpen(false);
+  }
+
+  function saveCardField(input: Parameters<typeof updateCard>[0]) {
+    startTransition(async () => {
+      const result = await updateCard(input);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      router.refresh();
+    });
+  }
+
+  function saveLocation() {
+    const lat = latitude.trim() === "" ? null : Number(latitude);
+    const lng = longitude.trim() === "" ? null : Number(longitude);
+    if (lat !== null && (Number.isNaN(lat) || lat < -90 || lat > 90)) {
+      toast.error("Latitude must be between -90 and 90.");
+      return;
+    }
+    if (lng !== null && (Number.isNaN(lng) || lng < -180 || lng > 180)) {
+      toast.error("Longitude must be between -180 and 180.");
+      return;
+    }
+    saveCardField({
+      cardId: card.id,
+      locationName: locationName.trim() || null,
+      latitude: lat,
+      longitude: lng,
+    });
+  }
+
+  function addDependency(blockerId: string) {
+    setBlockerOpen(false);
+    startTransition(async () => {
+      const result = await addCardDependency({
+        cardId: card.id,
+        blockerId,
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      await refreshDetails();
+      router.refresh();
+    });
+  }
+
+  function removeDependency(dependencyId: string) {
+    startTransition(async () => {
+      const result = await removeCardDependency(dependencyId);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      await refreshDetails();
+      router.refresh();
+    });
   }
 
   function toggleLabel(labelId: string) {
@@ -1023,6 +1114,173 @@ export function CardDialog({
                   </PopoverContent>
                 </Popover>
 
+                <Popover open={pointsOpen} onOpenChange={setPointsOpen}>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      className={propertyChip}
+                      aria-label="Edit story points"
+                    >
+                      <Hash className="size-3.5 shrink-0 text-muted-foreground" />
+                      <span
+                        className={cn(
+                          card.storyPoints === null && "text-muted-foreground",
+                        )}
+                      >
+                        {card.storyPoints === null
+                          ? "Points"
+                          : `${card.storyPoints} pts`}
+                      </span>
+                      <ChevronDown className="size-3 text-muted-foreground/70" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-44 p-1">
+                    <div className="grid grid-cols-4 gap-1">
+                      {[1, 2, 3, 5, 8, 13, 21].map((value) => (
+                        <button
+                          key={value}
+                          type="button"
+                          onClick={() => {
+                            setPointsOpen(false);
+                            saveCardField({
+                              cardId: card.id,
+                              storyPoints: value,
+                            });
+                          }}
+                          className={cn(
+                            "rounded-md border border-border/70 py-1.5 text-xs font-medium transition-colors hover:bg-muted",
+                            card.storyPoints === value && "bg-muted",
+                          )}
+                        >
+                          {value}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPointsOpen(false);
+                        saveCardField({ cardId: card.id, storyPoints: null });
+                      }}
+                      className="mt-1 w-full rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-muted"
+                    >
+                      Clear
+                    </button>
+                  </PopoverContent>
+                </Popover>
+
+                <Popover open={sprintOpen} onOpenChange={setSprintOpen}>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      className={propertyChip}
+                      aria-label="Edit sprint"
+                    >
+                      <ListTree className="size-3.5 shrink-0 text-muted-foreground" />
+                      <span
+                        className={cn(
+                          !card.sprint && "text-muted-foreground",
+                        )}
+                      >
+                        {card.sprint?.name ?? "Sprint"}
+                      </span>
+                      <ChevronDown className="size-3 text-muted-foreground/70" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-56 p-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSprintOpen(false);
+                        saveCardField({ cardId: card.id, sprintId: null });
+                      }}
+                      className={cn(
+                        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted",
+                        !card.sprintId && "bg-muted",
+                      )}
+                    >
+                      <span className="flex-1 text-left">Backlog</span>
+                      {!card.sprintId && <Check className="size-3.5" />}
+                    </button>
+                    {sprints
+                      .filter((sprint) => sprint.status !== "COMPLETED")
+                      .map((sprint) => (
+                        <button
+                          key={sprint.id}
+                          type="button"
+                          onClick={() => {
+                            setSprintOpen(false);
+                            saveCardField({
+                              cardId: card.id,
+                              sprintId: sprint.id,
+                            });
+                          }}
+                          className={cn(
+                            "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted",
+                            card.sprintId === sprint.id && "bg-muted",
+                          )}
+                        >
+                          <span className="flex-1 truncate text-left">
+                            {sprint.name}
+                          </span>
+                          {card.sprintId === sprint.id && (
+                            <Check className="size-3.5" />
+                          )}
+                        </button>
+                      ))}
+                  </PopoverContent>
+                </Popover>
+
+                <Popover open={startOpen} onOpenChange={setStartOpen}>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      className={propertyChip}
+                      aria-label="Edit start date"
+                    >
+                      <CirclePlay className="size-3.5 shrink-0 text-muted-foreground" />
+                      <span
+                        className={cn(
+                          !card.startDate && "text-muted-foreground",
+                        )}
+                      >
+                        {card.startDate
+                          ? format(new Date(card.startDate), "MMM d")
+                          : "Start"}
+                      </span>
+                      <ChevronDown className="size-3 text-muted-foreground/70" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-auto p-0">
+                    <Calendar
+                      mode="single"
+                      selected={
+                        card.startDate ? new Date(card.startDate) : undefined
+                      }
+                      onSelect={(date) => {
+                        setStartOpen(false);
+                        saveCardField({
+                          cardId: card.id,
+                          startDate: date ? date.toISOString() : null,
+                        });
+                      }}
+                      autoFocus
+                    />
+                    <div className="flex justify-end border-t border-border p-2">
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => {
+                          setStartOpen(false);
+                          saveCardField({ cardId: card.id, startDate: null });
+                        }}
+                      >
+                        Clear
+                      </Button>
+                    </div>
+                  </PopoverContent>
+                </Popover>
+
                 {checklistTotal > 0 && (
                   <span
                     className="inline-flex h-7 items-center gap-1.5 px-1 text-[11px] text-muted-foreground"
@@ -1141,6 +1399,221 @@ export function CardDialog({
                     </div>
                   </section>
                 )}
+
+                {definitionOfDone && (
+                  <section>
+                    <h3 className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold">
+                      <ShieldCheck className="size-4 text-muted-foreground" />
+                      Definition of Done
+                    </h3>
+                    <p className="whitespace-pre-wrap rounded-lg border border-border/70 bg-muted/20 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                      {definitionOfDone}
+                    </p>
+                  </section>
+                )}
+
+                <section>
+                  <h3 className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold">
+                    <MapPin className="size-4 text-muted-foreground" />
+                    Location
+                  </h3>
+                  <div className="grid gap-2 sm:grid-cols-[1fr_120px_120px]">
+                    <Input
+                      value={locationName}
+                      onChange={(event) => setLocationName(event.target.value)}
+                      onBlur={saveLocation}
+                      placeholder="Location name"
+                      aria-label="Location name"
+                      className="h-8 text-xs"
+                    />
+                    <Input
+                      value={latitude}
+                      onChange={(event) => setLatitude(event.target.value)}
+                      onBlur={saveLocation}
+                      placeholder="Latitude"
+                      aria-label="Latitude"
+                      inputMode="decimal"
+                      className="h-8 text-xs tabular-nums"
+                    />
+                    <Input
+                      value={longitude}
+                      onChange={(event) => setLongitude(event.target.value)}
+                      onBlur={saveLocation}
+                      placeholder="Longitude"
+                      aria-label="Longitude"
+                      inputMode="decimal"
+                      className="h-8 text-xs tabular-nums"
+                    />
+                  </div>
+                </section>
+
+                <section>
+                  <h3 className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold">
+                    <ListTree className="size-4 text-muted-foreground" />
+                    Relationships
+                  </h3>
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="w-20 shrink-0 text-xs text-muted-foreground">
+                        Epic
+                      </span>
+                      <Popover open={epicOpen} onOpenChange={setEpicOpen}>
+                        <PopoverTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 max-w-full justify-start gap-1.5 px-2 text-xs font-normal"
+                          >
+                            <span className="truncate">
+                              {card.parent?.title ?? "No parent card"}
+                            </span>
+                            <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent align="start" className="w-64 p-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEpicOpen(false);
+                              saveCardField({
+                                cardId: card.id,
+                                parentId: null,
+                              });
+                            }}
+                            className={cn(
+                              "flex w-full items-center rounded-md px-2 py-1.5 text-sm hover:bg-muted",
+                              !card.parentId && "bg-muted",
+                            )}
+                          >
+                            No parent card
+                          </button>
+                          {allCards
+                            .filter((entry) => entry.id !== card.id)
+                            .slice(0, 100)
+                            .map((entry) => (
+                              <button
+                                key={entry.id}
+                                type="button"
+                                onClick={() => {
+                                  setEpicOpen(false);
+                                  saveCardField({
+                                    cardId: card.id,
+                                    parentId: entry.id,
+                                  });
+                                }}
+                                className={cn(
+                                  "flex w-full items-center rounded-md px-2 py-1.5 text-sm hover:bg-muted",
+                                  card.parentId === entry.id && "bg-muted",
+                                )}
+                              >
+                                <span className="truncate">{entry.title}</span>
+                              </button>
+                            ))}
+                        </PopoverContent>
+                      </Popover>
+                    </div>
+
+                    <div className="flex flex-wrap items-start gap-2">
+                      <span className="w-20 shrink-0 pt-1 text-xs text-muted-foreground">
+                        Blocked by
+                      </span>
+                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                        {details?.dependencies?.blockers.map((dependency) => (
+                          <span
+                            key={dependency.id}
+                            className="inline-flex max-w-full items-center gap-1 rounded-full border border-border/70 bg-muted/30 px-2 py-0.5 text-[11px]"
+                          >
+                            <Link2 className="size-3 shrink-0 text-muted-foreground" />
+                            <span className="truncate">
+                              {dependency.blocker.title}
+                            </span>
+                            <button
+                              type="button"
+                              aria-label={`Remove blocker ${dependency.blocker.title}`}
+                              onClick={() => removeDependency(dependency.id)}
+                              className="text-muted-foreground hover:text-foreground"
+                            >
+                              <X className="size-3" />
+                            </button>
+                          </span>
+                        ))}
+                        <Popover open={blockerOpen} onOpenChange={setBlockerOpen}>
+                          <PopoverTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="xs"
+                              className="h-6 gap-1 px-1.5 text-[11px]"
+                            >
+                              <Plus className="size-3" />
+                              Add blocker
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent align="start" className="w-64 p-1">
+                            {allCards.filter(
+                              (entry) =>
+                                entry.id !== card.id &&
+                                !details?.dependencies?.blockers.some(
+                                  (dependency) =>
+                                    dependency.blocker.id === entry.id,
+                                ),
+                            ).length === 0 ? (
+                              <p className="px-2 py-2 text-xs text-muted-foreground">
+                                No other cards available.
+                              </p>
+                            ) : (
+                              allCards
+                                .filter(
+                                  (entry) =>
+                                    entry.id !== card.id &&
+                                    !details?.dependencies?.blockers.some(
+                                      (dependency) =>
+                                        dependency.blocker.id === entry.id,
+                                    ),
+                                )
+                                .slice(0, 100)
+                                .map((entry) => (
+                                  <button
+                                    key={entry.id}
+                                    type="button"
+                                    onClick={() => addDependency(entry.id)}
+                                    className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
+                                  >
+                                    <span className="truncate">
+                                      {entry.title}
+                                    </span>
+                                  </button>
+                                ))
+                            )}
+                          </PopoverContent>
+                        </Popover>
+                      </div>
+                    </div>
+
+                    {details?.dependencies &&
+                      details.dependencies.blocking.length > 0 && (
+                        <div className="flex flex-wrap items-start gap-2">
+                          <span className="w-20 shrink-0 pt-1 text-xs text-muted-foreground">
+                            Blocking
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {details.dependencies.blocking.map((dependency) => (
+                              <span
+                                key={dependency.id}
+                                className="inline-flex max-w-full items-center gap-1 rounded-full border border-border/70 px-2 py-0.5 text-[11px]"
+                              >
+                                <Link2 className="size-3 shrink-0 text-muted-foreground" />
+                                <span className="truncate">
+                                  {dependency.blocked.title}
+                                </span>
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                  </div>
+                </section>
 
                 <section>
                   <div className="flex items-center justify-between gap-3">

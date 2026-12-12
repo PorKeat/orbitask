@@ -32,6 +32,14 @@ async function loadCard(cardId: string) {
       completed: true,
       priority: true,
       recurrence: true,
+      sprintId: true,
+      storyPoints: true,
+      startDate: true,
+      completedAt: true,
+      parentId: true,
+      locationName: true,
+      latitude: true,
+      longitude: true,
       board: { select: { workspaceId: true } },
     },
   });
@@ -59,8 +67,14 @@ export async function getCardDetails(
     if (!card) throw new Error("Card not found.");
     await requireBoardAccess(card.boardId);
 
-    const { comments, activity } = await getCardDetailData(data);
+    const { comments, activity, dependencies } = await getCardDetailData(data);
     return {
+      dependencies: dependencies
+        ? {
+            blockers: dependencies.blockers,
+            blocking: dependencies.blocking,
+          }
+        : null,
       comments: comments.map((comment) => ({
         id: comment.id,
         body: comment.body,
@@ -100,9 +114,16 @@ const updateCardSchema = z.object({
   title: cardTitle.optional(),
   description: z.string().max(10_000, "Description is too long").optional(),
   dueAt: z.string().nullable().optional(),
+  startDate: z.string().nullable().optional(),
   completed: z.boolean().optional(),
   priority: prioritySchema.optional(),
   recurrence: recurrenceSchema.optional(),
+  storyPoints: z.number().int().min(0).max(1_000).nullable().optional(),
+  sprintId: z.string().min(1).nullable().optional(),
+  parentId: z.string().min(1).nullable().optional(),
+  locationName: z.string().max(200).nullable().optional(),
+  latitude: z.number().min(-90).max(90).nullable().optional(),
+  longitude: z.number().min(-180).max(180).nullable().optional(),
 });
 
 const moveCardSchema = z.object({
@@ -166,6 +187,13 @@ export async function updateCard(input: {
   completed?: boolean;
   priority?: z.infer<typeof prioritySchema>;
   recurrence?: z.infer<typeof recurrenceSchema>;
+  storyPoints?: number | null;
+  sprintId?: string | null;
+  parentId?: string | null;
+  locationName?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  startDate?: string | null;
 }): Promise<ActionResult<undefined>> {
   return safeAction(async () => {
     const data = updateCardSchema.parse(input);
@@ -181,6 +209,42 @@ export async function updateCard(input: {
 
     if (dueAt instanceof Date && Number.isNaN(dueAt.getTime())) {
       throw new Error("Invalid due date.");
+    }
+
+    const startDate =
+      data.startDate === undefined
+        ? undefined
+        : data.startDate === null
+          ? null
+          : new Date(data.startDate);
+    if (startDate instanceof Date && Number.isNaN(startDate.getTime())) {
+      throw new Error("Invalid start date.");
+    }
+
+    if (data.sprintId) {
+      const sprint = await prisma.sprint.findUnique({
+        where: { id: data.sprintId },
+        select: { boardId: true, status: true },
+      });
+      if (!sprint || sprint.boardId !== card.boardId) {
+        throw new Error("Sprint does not belong to this board.");
+      }
+      if (sprint.status === "COMPLETED") {
+        throw new Error("Cards cannot be added to a completed sprint.");
+      }
+    }
+
+    if (data.parentId) {
+      if (data.parentId === card.id) {
+        throw new Error("A card cannot be its own parent.");
+      }
+      const parent = await prisma.card.findUnique({
+        where: { id: data.parentId },
+        select: { boardId: true },
+      });
+      if (!parent || parent.boardId !== card.boardId) {
+        throw new Error("Parent card does not belong to this board.");
+      }
     }
 
     const recurrence = data.recurrence ?? card.recurrence;
@@ -201,10 +265,30 @@ export async function updateCard(input: {
         ...(data.description !== undefined ? { description: data.description } : {}),
         ...(nextDueAt !== undefined ? { dueAt: nextDueAt } : {}),
         ...(data.completed !== undefined
-          ? { completed: completing && recurrence !== "NONE" ? false : data.completed }
+          ? {
+              completed:
+                completing && recurrence !== "NONE" ? false : data.completed,
+              completedAt:
+                completing && recurrence !== "NONE"
+                  ? null
+                  : data.completed
+                    ? new Date()
+                    : null,
+            }
           : {}),
         ...(data.priority !== undefined ? { priority: data.priority } : {}),
         ...(data.recurrence !== undefined ? { recurrence: data.recurrence } : {}),
+        ...(data.storyPoints !== undefined
+          ? { storyPoints: data.storyPoints }
+          : {}),
+        ...(data.sprintId !== undefined ? { sprintId: data.sprintId } : {}),
+        ...(data.parentId !== undefined ? { parentId: data.parentId } : {}),
+        ...(data.locationName !== undefined
+          ? { locationName: data.locationName }
+          : {}),
+        ...(data.latitude !== undefined ? { latitude: data.latitude } : {}),
+        ...(data.longitude !== undefined ? { longitude: data.longitude } : {}),
+        ...(startDate !== undefined ? { startDate } : {}),
       },
     });
     await recordAudit({
@@ -739,6 +823,106 @@ export async function bulkDeleteCards(
       summary: `Bulk deleted ${cards.length} ${cards.length === 1 ? "card" : "cards"}`,
     });
     await notifyBoard(boardId, user.id);
+    return undefined;
+  });
+}
+
+export async function addCardDependency(input: {
+  cardId: string;
+  blockerId: string;
+}): Promise<ActionResult<{ dependencyId: string }>> {
+  return safeAction(async () => {
+    const data = z
+      .object({
+        cardId: z.string().min(1),
+        blockerId: z.string().min(1),
+      })
+      .parse(input);
+    if (data.cardId === data.blockerId) {
+      throw new Error("A card cannot block itself.");
+    }
+
+    const [card, blocker] = await Promise.all([
+      prisma.card.findUnique({
+        where: { id: data.cardId },
+        select: { id: true, title: true, boardId: true },
+      }),
+      prisma.card.findUnique({
+        where: { id: data.blockerId },
+        select: { id: true, title: true, boardId: true },
+      }),
+    ]);
+    if (!card || !blocker) throw new Error("Card not found.");
+    if (card.boardId !== blocker.boardId) {
+      throw new Error("Both cards must be on the same board.");
+    }
+    const { user } = await requireBoardAccess(card.boardId);
+
+    const reverse = await prisma.cardDependency.findUnique({
+      where: {
+        blockerId_blockedId: {
+          blockerId: card.id,
+          blockedId: blocker.id,
+        },
+      },
+    });
+    if (reverse) throw new Error("That would create a circular dependency.");
+
+    const dependency = await prisma.cardDependency.create({
+      data: { blockerId: blocker.id, blockedId: card.id },
+    });
+    await notifyBoard(card.boardId, user.id);
+    return { dependencyId: dependency.id };
+  });
+}
+
+export async function removeCardDependency(
+  dependencyId: string,
+): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const data = z.string().min(1).parse(dependencyId);
+    const dependency = await prisma.cardDependency.findUnique({
+      where: { id: data },
+      select: { id: true, blocked: { select: { boardId: true } } },
+    });
+    if (!dependency) throw new Error("Dependency not found.");
+    const { user } = await requireBoardAccess(dependency.blocked.boardId);
+    await prisma.cardDependency.delete({ where: { id: dependency.id } });
+    await notifyBoard(dependency.blocked.boardId, user.id);
+    return undefined;
+  });
+}
+
+export async function moveCardToEnd(input: {
+  cardId: string;
+  listId: string;
+}): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const data = z
+      .object({ cardId: z.string().min(1), listId: z.string().min(1) })
+      .parse(input);
+    const card = await loadCard(data.cardId);
+    const { user } = await requireBoardAccess(card.boardId);
+    const list = await prisma.list.findUnique({
+      where: { id: data.listId },
+      select: { boardId: true },
+    });
+    if (!list || list.boardId !== card.boardId) {
+      throw new Error("Choose a list on this board.");
+    }
+    const last = await prisma.card.findFirst({
+      where: { listId: data.listId },
+      orderBy: { position: "desc" },
+      select: { position: true },
+    });
+    await prisma.card.update({
+      where: { id: card.id },
+      data: {
+        listId: data.listId,
+        position: generateKeyBetween(last?.position ?? null, null),
+      },
+    });
+    await notifyBoard(card.boardId, user.id);
     return undefined;
   });
 }

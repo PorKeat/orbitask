@@ -17,6 +17,7 @@ import {
   Check,
   CheckCircle2,
   Flag,
+  Hash,
   Loader2,
   MessageSquare,
   MoreHorizontal,
@@ -34,6 +35,14 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -56,7 +65,11 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
 import { UserAvatar } from "@/components/user-avatar";
 import { createCard } from "@/features/cards/actions";
-import { deleteList, renameList } from "@/features/lists/actions";
+import {
+  deleteList,
+  renameList,
+  updateListWipLimit,
+} from "@/features/lists/actions";
 import type { BoardCard, BoardList } from "@/features/boards/types";
 import { formatDueDate, isOverdue } from "@/lib/format";
 import { priorityMeta } from "@/lib/priorities";
@@ -85,6 +98,10 @@ export const SortableList = memo(function SortableList({
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const [wipOpen, setWipOpen] = useState(false);
+  const [wipDraft, setWipDraft] = useState(
+    list.wipLimit ? String(list.wipLimit) : "",
+  );
   const [title, setTitle] = useState(list.title);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -178,8 +195,21 @@ export const SortableList = memo(function SortableList({
             <span className="truncate text-sm font-semibold text-foreground">
               {list.title}
             </span>
-            <span className="shrink-0 text-[11px] font-medium tabular-nums text-muted-foreground">
+            <span
+              className={cn(
+                "shrink-0 text-[11px] font-medium tabular-nums",
+                list.wipLimit && cards.length > list.wipLimit
+                  ? "text-rose-600 dark:text-rose-400"
+                  : "text-muted-foreground",
+              )}
+              title={
+                list.wipLimit
+                  ? `${cards.length} of ${list.wipLimit} WIP limit`
+                  : undefined
+              }
+            >
               {cards.length}
+              {list.wipLimit ? `/${list.wipLimit}` : ""}
             </span>
           </button>
         )}
@@ -210,6 +240,14 @@ export const SortableList = memo(function SortableList({
           <DropdownMenuContent align="start" className="w-44">
             <DropdownMenuItem onSelect={() => setEditing(true)}>
               Rename list
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => {
+                setWipDraft(list.wipLimit ? String(list.wipLimit) : "");
+                setWipOpen(true);
+              }}
+            >
+              Set WIP limit
             </DropdownMenuItem>
             {total > 1 && (
               <>
@@ -291,6 +329,57 @@ export const SortableList = memo(function SortableList({
           </Button>
         )}
       </div>
+
+      <Dialog open={wipOpen} onOpenChange={setWipOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Work in progress limit</DialogTitle>
+            <DialogDescription>
+              Warn when this list has more than the limit. Leave empty for no
+              limit.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <label htmlFor="wip-limit" className="text-sm font-medium">
+              Limit
+            </label>
+            <Input
+              id="wip-limit"
+              type="number"
+              min={0}
+              max={999}
+              value={wipDraft}
+              onChange={(event) => setWipDraft(event.target.value)}
+              placeholder="No limit"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setWipOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                startTransition(async () => {
+                  const result = await updateListWipLimit({
+                    listId: list.id,
+                    wipLimit: wipDraft === "" ? null : Number(wipDraft),
+                  });
+                  if (!result.ok) {
+                    toast.error(result.error);
+                    return;
+                  }
+                  setWipOpen(false);
+                  router.refresh();
+                });
+              }}
+              disabled={pending}
+            >
+              {pending && <Loader2 className="size-4 animate-spin" />}
+              Save limit
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent>
@@ -435,6 +524,8 @@ function SortableCard({
   const hasMeta =
     Boolean(due) ||
     card.priority !== "NONE" ||
+    card.storyPoints !== null ||
+    Boolean(card.sprint) ||
     checklistTotal > 0 ||
     card.attachments.length > 0 ||
     card._count.comments > 0 ||
@@ -535,6 +626,17 @@ function SortableCard({
                 >
                   <Flag className="size-3" />
                   {priorityMeta(card.priority).label}
+                </span>
+              )}
+              {card.storyPoints !== null && (
+                <span className="inline-flex items-center gap-1">
+                  <Hash className="size-3" />
+                  {card.storyPoints}
+                </span>
+              )}
+              {card.sprint && (
+                <span className="inline-flex max-w-[120px] items-center gap-1 rounded-full bg-muted/60 px-1.5 py-0.5">
+                  <span className="truncate">{card.sprint.name}</span>
                 </span>
               )}
               {due && (

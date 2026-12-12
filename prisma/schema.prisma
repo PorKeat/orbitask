@@ -151,22 +151,41 @@ enum CustomFieldType {
   SELECT
 }
 
+enum BoardMethodology {
+  KANBAN
+  SCRUM
+  SCRUMBAN
+  AGILE
+  WATERFALL
+  HYBRID
+}
+
+enum SprintStatus {
+  PLANNED
+  ACTIVE
+  COMPLETED
+}
+
 model Board {
-  id             String    @id @default(cuid())
-  workspaceId    String
-  name           String
-  coverType      CoverType @default(GRADIENT)
-  coverPreset    String    @default("ocean")
-  coverImagePath String?
-  archivedAt     DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  id               String           @id @default(cuid())
+  workspaceId      String
+  name             String
+  coverType        CoverType        @default(GRADIENT)
+  coverPreset      String           @default("ocean")
+  coverImagePath   String?
+  archivedAt       DateTime?
+  methodology      BoardMethodology @default(KANBAN)
+  definitionOfDone String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
   workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   lists        List[]
   cards        Card[]
   labels       Label[]
   customFields CustomField[]
+  sprints      Sprint[]
+  milestones   Milestone[]
   stars        BoardStar[]
   views        BoardView[]
   auditEvents  AuditEvent[]
@@ -204,6 +223,7 @@ model List {
   boardId   String
   title     String
   position  String
+  wipLimit  Int?
   createdAt DateTime @default(now())
 
   board Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
@@ -215,22 +235,35 @@ model List {
 // ────────────────────────────── Cards ─────────────────────────────
 
 model Card {
-  id          String     @id @default(cuid())
-  boardId     String
-  listId      String
-  title       String
-  description String     @default("")
-  position    String
-  dueAt       DateTime?
-  completed   Boolean    @default(false)
-  priority    Priority   @default(NONE)
-  recurrence  Recurrence @default(NONE)
-  createdById String?
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  id           String     @id @default(cuid())
+  boardId      String
+  listId       String
+  title        String
+  description  String     @default("")
+  position     String
+  dueAt        DateTime?
+  startDate    DateTime?
+  completed    Boolean    @default(false)
+  completedAt  DateTime?
+  priority     Priority   @default(NONE)
+  recurrence   Recurrence @default(NONE)
+  storyPoints  Int?
+  sprintId     String?
+  parentId     String?
+  locationName String?
+  latitude     Float?
+  longitude    Float?
+  createdById  String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
 
   board        Board             @relation(fields: [boardId], references: [id], onDelete: Cascade)
   list         List              @relation(fields: [listId], references: [id], onDelete: Cascade)
+  sprint       Sprint?           @relation(fields: [sprintId], references: [id], onDelete: SetNull)
+  parent       Card?             @relation("CardHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children     Card[]            @relation("CardHierarchy")
+  blockers     CardDependency[]  @relation("BlockedCard")
+  blocking     CardDependency[]  @relation("BlockingCard")
   createdBy    User?             @relation(fields: [createdById], references: [id], onDelete: SetNull)
   labels       CardLabel[]
   members      CardMember[]
@@ -243,6 +276,8 @@ model Card {
 
   @@index([listId, position])
   @@index([boardId])
+  @@index([sprintId])
+  @@index([parentId])
 }
 
 model Label {
@@ -405,4 +440,50 @@ model AuditEvent {
   @@index([workspaceId, createdAt])
   @@index([boardId, createdAt])
   @@index([cardId, createdAt])
+}
+
+model Sprint {
+  id            String       @id @default(cuid())
+  boardId       String
+  name          String
+  goal          String?
+  startDate     DateTime?
+  endDate       DateTime?
+  status        SprintStatus @default(PLANNED)
+  capacity      Int?
+  retrospective String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  board Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  cards Card[]
+
+  @@index([boardId, status])
+  @@index([boardId, startDate])
+}
+
+model Milestone {
+  id        String   @id @default(cuid())
+  boardId   String
+  name      String
+  date      DateTime
+  status    String   @default("OPEN")
+  createdAt DateTime @default(now())
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@index([boardId, date])
+}
+
+model CardDependency {
+  id        String   @id @default(cuid())
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+
+  blocker Card @relation("BlockingCard", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked Card @relation("BlockedCard", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
 }

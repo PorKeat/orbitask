@@ -43,11 +43,13 @@ export function CreateBoardDialog({
   const [workspaceId, setWorkspaceId] = useState(
     defaultWorkspaceId ?? workspaces[0]?.id ?? "",
   );
+  const [methodology, setMethodology] = useState("KANBAN");
 
   useEffect(() => {
     if (!open) return;
     setName("");
     setWorkspaceId(defaultWorkspaceId ?? workspaces[0]?.id ?? "");
+    setMethodology("KANBAN");
   }, [open, defaultWorkspaceId, workspaces]);
 
   function submit() {
@@ -64,6 +66,13 @@ export function CreateBoardDialog({
         workspaceId,
         name,
         coverPreset: "ocean",
+        methodology: methodology as
+          | "KANBAN"
+          | "SCRUM"
+          | "SCRUMBAN"
+          | "AGILE"
+          | "WATERFALL"
+          | "HYBRID",
       });
       if (!result.ok) {
         toast.error(result.error);
@@ -101,6 +110,23 @@ export function CreateBoardDialog({
                 if (event.key === "Enter") submit();
               }}
             />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="board-methodology">Methodology</Label>
+            <Select value={methodology} onValueChange={setMethodology}>
+              <SelectTrigger id="board-methodology" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="KANBAN">Kanban — continuous flow</SelectItem>
+                <SelectItem value="SCRUM">Scrum — sprints and backlog</SelectItem>
+                <SelectItem value="SCRUMBAN">Scrumban — sprints plus WIP limits</SelectItem>
+                <SelectItem value="AGILE">Agile / XP — stories and iterations</SelectItem>
+                <SelectItem value="WATERFALL">Waterfall — phases and milestones</SelectItem>
+                <SelectItem value="HYBRID">Hybrid — board plus milestones</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="space-y-2">

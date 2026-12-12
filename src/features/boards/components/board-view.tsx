@@ -28,6 +28,7 @@ import {
   CalendarDays,
   CheckCircle2,
   Flag,
+  Hash,
   Loader2,
   MessageSquare,
   MoreHorizontal,
@@ -68,6 +69,13 @@ import {
 import { UserAvatar } from "@/components/user-avatar";
 import { BoardHeader } from "@/features/boards/components/board-header";
 import { SortableList } from "@/features/boards/components/board-list";
+import { ViewSwitcher } from "@/features/boards/components/view-switcher";
+import { BacklogView } from "@/features/boards/components/views/backlog-view";
+import { CalendarView } from "@/features/boards/components/views/calendar-view";
+import { DashboardView } from "@/features/boards/components/views/dashboard-view";
+import { MapView } from "@/features/boards/components/views/map-view";
+import { TableView } from "@/features/boards/components/views/table-view";
+import { TimelineView } from "@/features/boards/components/views/timeline-view";
 import { CardDialog } from "@/features/cards/components/card-dialog";
 import { useBoardRealtime } from "@/features/realtime/use-board-realtime";
 import {
@@ -77,6 +85,7 @@ import {
   type BoardCommentEvent,
   type BoardFilters,
   type BoardList,
+  type BoardViewMode,
   type PresenceUser,
 } from "@/features/boards/types";
 import {
@@ -100,18 +109,29 @@ type WorkspaceBoard = {
   coverImagePath: string | null;
 };
 
+type BoardActivity = {
+  id: string;
+  summary: string;
+  createdAt: string | Date;
+  actor: { id: string; name: string | null; image: string | null } | null;
+};
+
 export function BoardView({
   board,
   currentUser,
   role,
   initialCardId,
   workspaceBoards,
+  view,
+  activity = [],
 }: {
   board: BoardData;
   currentUser: PresenceUser;
   role: Role;
   initialCardId: string | null;
   workspaceBoards: WorkspaceBoard[];
+  view: BoardViewMode;
+  activity?: BoardActivity[];
 }) {
   const router = useRouter();
   const [lists, setLists] = useState<BoardList[]>(board.lists);
@@ -510,6 +530,60 @@ export function BoardView({
         />
       </div>
 
+      <ViewSwitcher
+        boardId={board.id}
+        active={view}
+        methodology={board.methodology}
+      />
+
+      {view === "backlog" && (
+        <BacklogView
+          boardId={board.id}
+          lists={lists}
+          sprints={board.sprints}
+          canManage={role !== "MEMBER"}
+          onOpenCard={setSelectedCardId}
+        />
+      )}
+
+      {view === "table" && (
+        <TableView
+          lists={lists}
+          sprints={board.sprints}
+          onOpenCard={setSelectedCardId}
+        />
+      )}
+
+      {view === "calendar" && (
+        <CalendarView lists={lists} onOpenCard={setSelectedCardId} />
+      )}
+
+      {view === "timeline" && (
+        <TimelineView
+          lists={lists}
+          milestones={board.milestones}
+          onOpenCard={setSelectedCardId}
+        />
+      )}
+
+      {view === "dashboard" && (
+        <DashboardView
+          boardId={board.id}
+          lists={lists}
+          sprints={board.sprints}
+          milestones={board.milestones}
+          activity={activity}
+          canManage={role !== "MEMBER"}
+          onOpenCard={setSelectedCardId}
+        />
+      )}
+
+      {view === "map" && (
+        <MapView lists={lists} onOpenCard={setSelectedCardId} />
+      )}
+
+      {view === "board" && (
+        <>
       <DndContext
         id="board-dnd"
         sensors={sensors}
@@ -755,6 +829,8 @@ export function BoardView({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+        </>
+      )}
 
       {selectedCard && (
         <CardDialog
@@ -772,6 +848,9 @@ export function BoardView({
           customFields={board.customFields}
           members={board.workspace.members}
           currentUser={currentUser}
+          allCards={allCards}
+          sprints={board.sprints}
+          definitionOfDone={board.definitionOfDone}
         />
       )}
     </div>
@@ -800,6 +879,8 @@ function CardDragPreview({
   const hasMeta =
     Boolean(due) ||
     card.priority !== "NONE" ||
+    card.storyPoints !== null ||
+    Boolean(card.sprint) ||
     checklistTotal > 0 ||
     card.attachments.length > 0 ||
     card._count.comments > 0 ||
@@ -856,6 +937,17 @@ function CardDragPreview({
               >
                 <Flag className="size-3" />
                 {priorityMeta(card.priority).label}
+              </span>
+            )}
+            {card.storyPoints !== null && (
+              <span className="inline-flex items-center gap-1">
+                <Hash className="size-3" />
+                {card.storyPoints}
+              </span>
+            )}
+            {card.sprint && (
+              <span className="inline-flex max-w-[120px] items-center rounded-full bg-muted/60 px-1.5 py-0.5">
+                <span className="truncate">{card.sprint.name}</span>
               </span>
             )}
             {due && (

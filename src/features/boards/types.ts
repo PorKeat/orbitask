@@ -4,6 +4,26 @@ export type BoardList = BoardData["lists"][number];
 export type BoardCard = BoardList["cards"][number];
 export type BoardMember = BoardData["workspace"]["members"][number];
 export type BoardLabel = BoardData["labels"][number];
+export type BoardSprint = BoardData["sprints"][number];
+export type BoardMilestone = BoardData["milestones"][number];
+
+export const BOARD_VIEW_MODES = [
+  "board",
+  "backlog",
+  "table",
+  "calendar",
+  "timeline",
+  "dashboard",
+  "map",
+] as const;
+
+export type BoardViewMode = (typeof BOARD_VIEW_MODES)[number];
+
+export function parseBoardView(value: string | undefined): BoardViewMode {
+  return BOARD_VIEW_MODES.includes(value as BoardViewMode)
+    ? (value as BoardViewMode)
+    : "board";
+}
 
 export type CardComment = {
   id: string;
@@ -30,6 +50,16 @@ export type BoardCommentEvent = {
 export type CardDetails = {
   comments: CardComment[];
   activity: CardActivity[];
+  dependencies: {
+    blockers: Array<{
+      id: string;
+      blocker: { id: string; title: string };
+    }>;
+    blocking: Array<{
+      id: string;
+      blocked: { id: string; title: string };
+    }>;
+  } | null;
 };
 
 export type PresenceUser = {
@@ -42,6 +72,7 @@ export type BoardFilters = {
   labelIds: string[];
   memberIds: string[];
   priorities: string[];
+  sprint: "all" | "backlog" | string;
   due: "any" | "overdue" | "week";
   completed: "all" | "open" | "done";
 };
@@ -51,6 +82,7 @@ export function emptyFilters(): BoardFilters {
     labelIds: [],
     memberIds: [],
     priorities: [],
+    sprint: "all",
     due: "any",
     completed: "all",
   };
@@ -61,6 +93,7 @@ export function activeFilterCount(filters: BoardFilters) {
     (filters.labelIds.length ? 1 : 0) +
     (filters.memberIds.length ? 1 : 0) +
     (filters.priorities.length ? 1 : 0) +
+    (filters.sprint !== "all" ? 1 : 0) +
     (filters.due !== "any" ? 1 : 0) +
     (filters.completed !== "all" ? 1 : 0)
   );
@@ -90,6 +123,14 @@ export function applyFilters(cards: BoardCard[], filters: BoardFilters) {
       !filters.priorities.includes(card.priority)
     ) {
       return false;
+    }
+
+    if (filters.sprint !== "all") {
+      if (filters.sprint === "backlog") {
+        if (card.sprintId) return false;
+      } else if (card.sprintId !== filters.sprint) {
+        return false;
+      }
     }
 
     if (filters.completed === "open" && card.completed) return false;

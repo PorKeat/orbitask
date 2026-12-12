@@ -115,3 +115,29 @@ export async function moveList(input: {
     return undefined;
   });
 }
+
+export async function updateListWipLimit(input: {
+  listId: string;
+  wipLimit: number | null;
+}): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const data = z
+      .object({
+        listId: z.string().min(1),
+        wipLimit: z.number().int().min(0).max(999).nullable(),
+      })
+      .parse(input);
+    const list = await prisma.list.findUnique({
+      where: { id: data.listId },
+      select: { boardId: true },
+    });
+    if (!list) throw new Error("List not found.");
+    const { user } = await requireBoardAccess(list.boardId, "ADMIN");
+    await prisma.list.update({
+      where: { id: data.listId },
+      data: { wipLimit: data.wipLimit },
+    });
+    await notifyBoard(list.boardId, user.id);
+    return undefined;
+  });
+}

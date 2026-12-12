@@ -1,18 +1,23 @@
 import { notFound } from "next/navigation";
 
 import { BoardView } from "@/features/boards/components/board-view";
+import { parseBoardView } from "@/features/boards/types";
 import { getBoardAccess, requireUser } from "@/lib/auth";
-import { getBoardData, getWorkspaceBoards } from "@/lib/queries";
+import {
+  getBoardActivity,
+  getBoardData,
+  getWorkspaceBoards,
+} from "@/lib/queries";
 
 export default async function BoardPage({
   params,
   searchParams,
 }: {
   params: Promise<{ boardId: string }>;
-  searchParams: Promise<{ card?: string }>;
+  searchParams: Promise<{ card?: string; view?: string }>;
 }) {
   const { boardId } = await params;
-  const { card } = await searchParams;
+  const { card, view } = await searchParams;
   const user = await requireUser();
 
   const access = await getBoardAccess(user.id, boardId);
@@ -21,9 +26,14 @@ export default async function BoardPage({
   const board = await getBoardData(boardId, user.id);
   if (!board || board.archivedAt) notFound();
 
-  const workspaceBoards = (
-    await getWorkspaceBoards(board.workspaceId, user.id)
-  ).map((item) => ({
+  const boardView = parseBoardView(view);
+  const [workspaceBoards, activity] = await Promise.all([
+    getWorkspaceBoards(board.workspaceId, user.id),
+    boardView === "dashboard"
+      ? getBoardActivity(board.id)
+      : Promise.resolve([]),
+  ]);
+  const workspaceBoardsForSwitcher = workspaceBoards.map((item) => ({
     id: item.id,
     name: item.name,
     coverType: item.coverType,
@@ -37,7 +47,9 @@ export default async function BoardPage({
       currentUser={{ id: user.id, name: user.name, image: user.image }}
       role={access.membership.role}
       initialCardId={card ?? null}
-      workspaceBoards={workspaceBoards}
+      workspaceBoards={workspaceBoardsForSwitcher}
+      view={boardView}
+      activity={activity}
     />
   );
 }

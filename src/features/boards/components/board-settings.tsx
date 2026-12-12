@@ -35,6 +35,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import {
   archiveBoard,
   deleteBoard,
   updateBoard,
@@ -442,6 +450,106 @@ export function ManageLabelsDialog({
             {editingId ? "Save label" : "Create label"}
           </Button>
         </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const METHODOLOGIES = [
+  { value: "KANBAN", label: "Kanban — continuous flow" },
+  { value: "SCRUM", label: "Scrum — time-boxed sprints" },
+  { value: "SCRUMBAN", label: "Scrumban — sprints plus WIP limits" },
+  { value: "AGILE", label: "Agile / XP — stories and iterations" },
+  { value: "WATERFALL", label: "Waterfall — phases and milestones" },
+  { value: "HYBRID", label: "Hybrid — board plus milestones" },
+] as const;
+
+export function BoardMethodologyDialog({
+  boardId,
+  methodology,
+  definitionOfDone,
+  open,
+  onOpenChange,
+}: {
+  boardId: string;
+  methodology: string;
+  definitionOfDone: string | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const router = useRouter();
+  const [value, setValue] = useState(methodology);
+  const [done, setDone] = useState(definitionOfDone ?? "");
+  const [pending, startTransition] = useTransition();
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Methodology & Definition of Done</DialogTitle>
+          <DialogDescription>
+            The preset labels how this board works. All views remain available
+            so teams can switch without losing data.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <Label>Methodology</Label>
+            <Select value={value} onValueChange={setValue}>
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {METHODOLOGIES.map((entry) => (
+                  <SelectItem key={entry.value} value={entry.value}>
+                    {entry.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="board-dod">Definition of Done</Label>
+            <Textarea
+              id="board-dod"
+              value={done}
+              onChange={(event) => setDone(event.target.value)}
+              placeholder="e.g. Code reviewed, tests pass, deployed to staging."
+              rows={4}
+              maxLength={10000}
+            />
+            <p className="text-xs text-muted-foreground">
+              Shown on every card detail so the team shares one finish line.
+            </p>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button
+            disabled={pending}
+            onClick={() => {
+              startTransition(async () => {
+                const result = await updateBoard({
+                  boardId,
+                  methodology: value as (typeof METHODOLOGIES)[number]["value"],
+                  definitionOfDone: done.trim() || null,
+                });
+                if (!result.ok) {
+                  toast.error(result.error);
+                  return;
+                }
+                toast.success("Board methodology updated.");
+                onOpenChange(false);
+                router.refresh();
+              });
+            }}
+          >
+            {pending && <Loader2 className="size-4 animate-spin" />}
+            Save
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

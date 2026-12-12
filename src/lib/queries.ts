@@ -7,6 +7,24 @@ import { prisma } from "@/lib/db";
 
 export const boardInclude = (userId: string) =>
   ({
+    sprints: {
+      select: {
+        id: true,
+        name: true,
+        goal: true,
+        startDate: true,
+        endDate: true,
+        status: true,
+        capacity: true,
+        retrospective: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: "desc" as const },
+    },
+    milestones: {
+      select: { id: true, name: true, date: true, status: true },
+      orderBy: { date: "asc" as const },
+    },
     workspace: {
       select: {
         id: true,
@@ -37,6 +55,7 @@ export const boardInclude = (userId: string) =>
         id: true,
         title: true,
         position: true,
+        wipLimit: true,
         cards: {
           orderBy: { position: "asc" as const },
           select: {
@@ -49,6 +68,14 @@ export const boardInclude = (userId: string) =>
             completed: true,
             priority: true,
             recurrence: true,
+            storyPoints: true,
+            sprintId: true,
+            startDate: true,
+            completedAt: true,
+            parentId: true,
+            locationName: true,
+            latitude: true,
+            longitude: true,
             updatedAt: true,
             labels: {
               select: {
@@ -63,6 +90,8 @@ export const boardInclude = (userId: string) =>
               },
             },
             watchers: { where: { userId }, select: { userId: true } },
+            sprint: { select: { id: true, name: true, status: true } },
+            parent: { select: { id: true, title: true } },
             checklists: {
               select: {
                 id: true,
@@ -108,7 +137,7 @@ export async function recordBoardView(boardId: string, userId: string) {
 }
 
 export async function getCardDetailData(cardId: string) {
-  const [comments, activity] = await Promise.all([
+  const [comments, activity, dependencies] = await Promise.all([
     prisma.comment.findMany({
       where: { cardId },
       orderBy: { createdAt: "asc" },
@@ -130,9 +159,26 @@ export async function getCardDetailData(cardId: string) {
         actor: { select: { id: true, name: true, image: true } },
       },
     }),
+    prisma.card.findUnique({
+      where: { id: cardId },
+      select: {
+        blockers: {
+          select: {
+            id: true,
+            blocker: { select: { id: true, title: true } },
+          },
+        },
+        blocking: {
+          select: {
+            id: true,
+            blocked: { select: { id: true, title: true } },
+          },
+        },
+      },
+    }),
   ]);
 
-  return { comments, activity };
+  return { comments, activity, dependencies };
 }
 
 export async function getBoardData(boardId: string, userId: string) {
@@ -410,6 +456,17 @@ export async function getRecentMentions(userId: string) {
           },
         },
       },
+    },
+  });
+}
+
+export async function getBoardActivity(boardId: string, limit = 12) {
+  return prisma.auditEvent.findMany({
+    where: { boardId },
+    orderBy: { createdAt: "desc" },
+    take: limit,
+    include: {
+      actor: { select: { id: true, name: true, image: true } },
     },
   });
 }
