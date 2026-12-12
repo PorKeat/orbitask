@@ -60,6 +60,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
 import { UserAvatar } from "@/components/user-avatar";
@@ -338,10 +339,8 @@ export const SortableList = memo(function SortableList({
               limit.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-2">
-            <label htmlFor="wip-limit" className="text-sm font-medium">
-              Limit
-            </label>
+          <div className="space-y-3">
+            <Label htmlFor="wip-limit">Limit</Label>
             <Input
               id="wip-limit"
               type="number"
