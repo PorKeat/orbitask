@@ -9,7 +9,7 @@ type ViewTransitionDocument = Document & {
   };
 };
 
-type ThemeSetter = (theme: string) => void;
+type ThemeSetter = (theme: "light" | "dark") => void;
 
 export function setThemeWithTransition(
   setTheme: ThemeSetter,

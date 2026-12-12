@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Menu } from "lucide-react";
 
 import { GlobalSearch } from "@/components/app-shell/global-search";
@@ -24,6 +25,10 @@ export function TopBar({
   onOpenSidebar: () => void;
   realtimeConnected: boolean;
 }) {
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => setMounted(true), []);
+
   return (
     <header className="z-40 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background px-3 sm:px-4">
       <Button
@@ -46,35 +51,37 @@ export function TopBar({
         <div className="md:hidden">
           <GlobalSearch compact />
         </div>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span
-              className="hidden items-center gap-1.5 rounded-md px-1.5 py-1 text-[11px] font-medium text-muted-foreground sm:flex"
-              aria-label={
-                realtimeConnected
-                  ? "Realtime connected"
-                  : "Realtime reconnecting"
-              }
-            >
+        {mounted && (
+          <Tooltip>
+            <TooltipTrigger asChild>
               <span
-                className={cn(
-                  "size-1.5 rounded-full",
+                className="hidden items-center gap-1.5 rounded-md px-1.5 py-1 text-[11px] font-medium text-muted-foreground sm:flex"
+                aria-label={
                   realtimeConnected
-                    ? "bg-emerald-500"
-                    : "animate-pulse bg-amber-500",
-                )}
-              />
-              <span className="hidden lg:inline">
-                {realtimeConnected ? "Live" : "Reconnecting"}
+                    ? "Realtime connected"
+                    : "Realtime reconnecting"
+                }
+              >
+                <span
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    realtimeConnected
+                      ? "bg-emerald-500"
+                      : "animate-pulse bg-amber-500",
+                  )}
+                />
+                <span className="hidden lg:inline">
+                  {realtimeConnected ? "Live" : "Reconnecting"}
+                </span>
               </span>
-            </span>
-          </TooltipTrigger>
-          <TooltipContent>
-            {realtimeConnected
-              ? "Live updates are connected."
-              : "Live updates are reconnecting. The app still works."}
-          </TooltipContent>
-        </Tooltip>
+            </TooltipTrigger>
+            <TooltipContent>
+              {realtimeConnected
+                ? "Live updates are connected."
+                : "Live updates are reconnecting. The app still works."}
+            </TooltipContent>
+          </Tooltip>
+        )}
         <div className="hidden items-center sm:flex">
           <ThemeToggle />
         </div>
