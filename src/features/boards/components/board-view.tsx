@@ -187,9 +187,9 @@ export function BoardView({
         })),
       );
     }
-    window.addEventListener("taskflow:board-comment", onComment);
+    window.addEventListener("orbitask:board-comment", onComment);
     return () =>
-      window.removeEventListener("taskflow:board-comment", onComment);
+      window.removeEventListener("orbitask:board-comment", onComment);
   }, []);
 
   useEffect(() => {
@@ -226,27 +226,38 @@ export function BoardView({
     const node = overlayRef.current;
     if (!node) return;
 
-    gsap.set(node, { transformOrigin: "40% 20%" });
-    const tween = gsap.fromTo(
+    gsap.set(node, { transformOrigin: "42% 18%" });
+    const lift = gsap.fromTo(
       node,
       {
         opacity: 0,
-        y: activeList ? 14 : 8,
-        scale: activeList ? 0.97 : 0.94,
-        rotate: activeList ? -1.2 : 0.4,
+        y: activeList ? 16 : 10,
+        scale: activeList ? 0.96 : 0.93,
+        rotate: activeList ? -1.4 : 0.2,
       },
       {
         opacity: 1,
-        y: 0,
-        scale: activeList ? 1.015 : 1.02,
-        rotate: activeList ? 1.4 : 2.5,
-        duration: 0.26,
+        y: activeList ? -2 : -4,
+        scale: activeList ? 1.015 : 1.025,
+        rotate: activeList ? 0.8 : 1.4,
+        duration: 0.28,
         ease: "power3.out",
       },
     );
+    const sway = gsap.to(node, {
+      x: activeList ? 3 : 5.5,
+      y: activeList ? 1 : -1,
+      rotate: activeList ? 1.5 : 2.6,
+      duration: activeList ? 1.8 : 1.55,
+      ease: "sine.inOut",
+      repeat: -1,
+      yoyo: true,
+      delay: 0.3,
+    });
 
     return () => {
-      tween.kill();
+      lift.kill();
+      sway.kill();
     };
   }, [activeCard?.id, activeList?.id]);
 
@@ -671,8 +682,8 @@ export function BoardView({
 
         <DragOverlay
           dropAnimation={{
-            duration: 220,
-            easing: "cubic-bezier(0.2, 0, 0, 1)",
+            duration: 280,
+            easing: "cubic-bezier(0.18, 0.67, 0.6, 1.18)",
           }}
         >
           {activeCard ? (

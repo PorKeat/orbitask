@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="public/brand/taskflow-app-icon-512.png" width="88" height="88" alt="TaskFlow logo" />
+  <img src="public/brand/orbitask-app-icon-512.png" width="88" height="88" alt="Orbitask logo" />
 </p>
 
-<h1 align="center">TaskFlow</h1>
+<h1 align="center">Orbitask</h1>
 
 <p align="center">
   A focused, real-time kanban workspace for small teams.
@@ -128,7 +128,7 @@ These accounts are defined in the local Keycloak realm import (`docker/keycloak/
 | Postgres | `5435` |
 | Keycloak | `8082` |
 
-Ports are intentionally non-default so TaskFlow can run alongside other local projects.
+Ports are intentionally non-default so Orbitask can run alongside other local projects.
 
 ## Scripts
 
@@ -181,7 +181,7 @@ docker/                   Postgres init + Keycloak realm import
 
 - Membership lives at the **workspace** level; all workspace members can access its boards.
 - Roles: `OWNER` (delete, transfer ownership, manage every member), `ADMIN` (invite, manage members, board settings), `MEMBER` (edit content).
-- Keycloak invites: admins search the Keycloak directory and select a user. Existing TaskFlow users join immediately; new users get a pending email-targeted invite and join on their next sign-in.
+- Keycloak invites: admins search the Keycloak directory and select a user. Existing Orbitask users join immediately; new users get a pending email-targeted invite and join on their next sign-in.
 - Invite links: 32-byte random token, only a SHA-256 hash stored, 7-day expiry, single-use, revocable, and email-enforced when targeted.
 - File access: uploads are validated by magic bytes, processed with `sharp` (EXIF stripped, SVG rejected), and served only through `/api/files/[id]` after a board membership check.
 - Uploads are limited to 15 MB and stored outside `public/` in `uploads/`.

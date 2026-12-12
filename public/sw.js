@@ -1,9 +1,9 @@
-/* TaskFlow service worker: offline app shell and cached page reads. */
+/* Orbitask service worker: offline app shell and cached page reads. */
 
 // Bump this whenever a deploy changes client chunks. Activation removes every
 // cache that does not match the current version, preventing stale JS chunks
 // from being paired with a newer server build.
-const VERSION = "taskflow-v5";
+const VERSION = "orbitask-v1";
 const STATIC_CACHE = `${VERSION}-static`;
 const PAGE_CACHE = `${VERSION}-pages`;
 const OFFLINE_URL = "/offline";
@@ -14,7 +14,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(STATIC_CACHE)
-      .then((cache) => cache.addAll([OFFLINE_URL, "/brand/taskflow-mark.png"]))
+      .then((cache) => cache.addAll([OFFLINE_URL, "/brand/orbitask-mark.png"]))
       .catch(() => undefined)
       .then(() => self.skipWaiting()),
   );

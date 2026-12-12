@@ -31,13 +31,13 @@ export async function generateMetadata({
   const invite = await getInviteByTokenHash(hashInviteToken(token));
   if (!invite || !isInviteUsable(invite)) {
     return {
-      title: "Invite unavailable · TaskFlow",
+      title: "Invite unavailable · Orbitask",
       robots: { index: false, follow: false },
     };
   }
 
-  const title = `Join ${invite.workspace.name} on TaskFlow`;
-  const description = `${invite.createdBy.name ?? "A teammate"} invited you to collaborate with TaskFlow.`;
+  const title = `Join ${invite.workspace.name} on Orbitask`;
+  const description = `${invite.createdBy.name ?? "A teammate"} invited you to collaborate with Orbitask.`;
   const image = {
     url: `/invite/${token}/opengraph-image`,
     width: 1200,
@@ -131,7 +131,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
 
           <p className="text-sm leading-relaxed text-muted-foreground">
             {invite.createdBy.name ?? "A workspace admin"} invited you to
-            collaborate with their team on TaskFlow.
+            collaborate with their team on Orbitask.
           </p>
 
           <div className="mt-5 space-y-2.5 rounded-xl border border-border bg-muted/20 p-4 text-sm">

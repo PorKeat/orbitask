@@ -1,10 +1,10 @@
-# TaskFlow design system
+# Orbitask design system
 
 Mode: **Operate** — people come here to move work, not to be persuaded.
 
 ## Direction
 
-**Neutral chrome, colourful work.** The shell is near-black in dark mode and warm off-white in light mode. The brand blue/cyan/violet lives in the TaskFlow mark, board covers, labels, status, and the Focus queue — never as a wash over buttons or navigation.
+**Neutral chrome, colourful work.** The shell is near-black in dark mode and warm off-white in light mode. The brand blue/cyan/violet lives in the Orbitask mark, board covers, labels, status, and the Focus queue — never as a wash over buttons or navigation.
 
 This adapts the `true-black-flat` app style: elevation comes from a lightness step, not a border *and* a shadow; the primary control is an inversion (near-white in dark, near-black in light); active navigation recedes to a neutral fill.
 

@@ -1,6 +1,6 @@
 {
-  "name": "TaskFlow",
-  "short_name": "TaskFlow",
+  "name": "Orbitask",
+  "short_name": "Orbitask",
   "description": "Team boards that move with you.",
   "start_url": "/",
   "display": "standalone",
@@ -8,7 +8,7 @@
   "theme_color": "#0A0B0E",
   "icons": [
     {
-      "src": "/brand/taskflow-app-icon-512.png",
+      "src": "/brand/orbitask-app-icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"

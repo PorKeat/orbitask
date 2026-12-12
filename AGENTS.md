@@ -16,7 +16,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 <!-- END:nextjs-agent-upgrade -->
 
-# TaskFlow project rules
+# Orbitask project rules
 
 ## Components & design
 
@@ -31,7 +31,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 ## App-screen design rules
 
-TaskFlow is an operate-first app. Follow the app-screen discipline:
+Orbitask is an operate-first app. Follow the app-screen discipline:
 
 - Neutral chrome: the brand hue and status colors go on content, labels, data, and the logo. The onboarding New workspace CTA may use the brand accent; local primary controls stay near-black/near-white. Active nav may use the brand hue on its icon only.
 - Flat surfaces: separate surfaces with a 1px border or one tone step. Cards, panels and columns use 12px radii. Shadows only on floating menus, dialogs, tooltips, and the drag overlay.

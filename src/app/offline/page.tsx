@@ -4,7 +4,7 @@ import { CloudOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export const metadata = {
-  title: "Offline — TaskFlow",
+  title: "Offline — Orbitask",
 };
 
 export default function OfflinePage() {
@@ -18,7 +18,7 @@ export default function OfflinePage() {
           You&apos;re offline
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          TaskFlow keeps recently visited pages available offline. Changes are
+          Orbitask keeps recently visited pages available offline. Changes are
           paused until your connection returns.
         </p>
         <Button asChild className="mt-5">

@@ -154,7 +154,7 @@ export function GlobalSearch({ compact = false }: { compact?: boolean }) {
       <CommandDialog
         open={open}
         onOpenChange={setOpen}
-        title="Search TaskFlow"
+        title="Search Orbitask"
         description="Find boards, cards, comments, and files across your workspaces"
         className="sm:max-w-xl"
       >

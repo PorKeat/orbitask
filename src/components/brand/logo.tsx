@@ -3,6 +3,30 @@ import Link from "next/link";
 
 import { cn } from "@/lib/utils";
 
+function Wordmark({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        "flex items-baseline leading-none font-bold tracking-[-0.035em]",
+        className,
+      )}
+    >
+      <span>Orb</span>
+      <span className="relative inline-block">
+        i
+        <svg
+          viewBox="0 0 24 24"
+          aria-hidden
+          className="absolute -top-[0.52em] left-1/2 h-[0.48em] w-[0.48em] -translate-x-1/2 fill-brand-violet"
+        >
+          <path d="M12 1.8C12.9 8.1 15.9 11.1 22.2 12 15.9 12.9 12.9 15.9 12 22.2 11.1 15.9 8.1 12.9 1.8 12 8.1 11.1 11.1 8.1 12 1.8Z" />
+        </svg>
+      </span>
+      <span>task</span>
+    </span>
+  );
+}
+
 export function Logo({
   href = "/",
   compact = false,
@@ -16,48 +40,48 @@ export function Logo({
   size?: "sm" | "md" | "lg";
   className?: string;
 }) {
-  const markHeight = size === "lg" ? 40 : size === "sm" ? 26 : 30;
-  const markWidth = Math.round((markHeight * 1831) / 1605);
+  const markHeight = size === "lg" ? 44 : size === "sm" ? 28 : 32;
   const markClass =
     size === "lg"
-      ? "h-10 w-auto"
+      ? "h-11 w-auto"
       : size === "sm"
-        ? "h-[26px] w-auto"
-        : "h-[30px] w-auto";
+        ? "h-7 w-auto"
+        : "h-8 w-auto";
   const textClass =
-    size === "lg" ? "text-[20px]" : size === "sm" ? "text-[15px]" : "text-[16px]";
+    size === "lg"
+      ? "text-[22px]"
+      : size === "sm"
+        ? "text-[16px]"
+        : "text-[18px]";
 
   return (
     <Link
       href={href}
       className={cn(
-        "group flex items-center gap-2.5 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        "group flex items-center gap-2 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
         className,
       )}
-      aria-label="TaskFlow home"
+      aria-label="Orbitask home"
     >
       <Image
-        src="/brand/taskflow-mark.svg"
+        src="/brand/orbitask-mark.svg"
         alt=""
-        width={markWidth}
+        width={markHeight}
         height={markHeight}
         unoptimized
         className={cn(
-          "shrink-0 transition-transform duration-200 group-hover:scale-[1.03]",
+          "shrink-0 transition-transform duration-300 group-hover:rotate-[-8deg] group-hover:scale-[1.04]",
           markClass,
         )}
       />
       {!compact && (
-        <span
+        <Wordmark
           className={cn(
-            "flex items-baseline leading-none tracking-tight",
             textClass,
+            "text-foreground",
             compactOnMobile && "hidden sm:flex",
           )}
-        >
-          <span className="font-bold text-foreground">Task</span>
-          <span className="brand-flow font-bold">Flow</span>
-        </span>
+        />
       )}
     </Link>
   );

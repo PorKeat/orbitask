@@ -69,7 +69,7 @@ export function useBoardRealtime({
 
         if (event.kind === "comment" && event.cardId) {
           window.dispatchEvent(
-            new CustomEvent("taskflow:board-comment", { detail: event }),
+            new CustomEvent("orbitask:board-comment", { detail: event }),
           );
           return;
         }

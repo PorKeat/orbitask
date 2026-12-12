@@ -14,36 +14,36 @@ const plusJakarta = Plus_Jakarta_Sans({
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.AUTH_URL ?? "http://localhost:3000"),
-  title: "TaskFlow — Team boards that move with you",
+  title: "Orbitask — Team boards that move with you",
   description:
     "Plan, track, and ship together with real-time kanban boards, assignments, and effortless file sharing.",
-  applicationName: "TaskFlow",
+  applicationName: "Orbitask",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [
-      { url: "/brand/taskflow-mark-square.png", sizes: "any", type: "image/png" },
+      { url: "/brand/orbitask-mark-square.png", sizes: "any", type: "image/png" },
     ],
-    apple: "/brand/taskflow-app-icon-512.png",
+    apple: "/brand/orbitask-app-icon-512.png",
   },
   openGraph: {
-    title: "TaskFlow — Team boards that move with you",
+    title: "Orbitask — Team boards that move with you",
     description:
       "A calm, fast kanban workspace with live collaboration, assignments, and file sharing.",
     images: [
       {
-        url: "/brand/taskflow-og.png",
+        url: "/brand/orbitask-og.png",
         width: 1200,
         height: 630,
-        alt: "TaskFlow",
+        alt: "Orbitask",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "TaskFlow — Team boards that move with you",
+    title: "Orbitask — Team boards that move with you",
     description:
       "A calm, fast kanban workspace with live collaboration, assignments, and file sharing.",
-    images: ["/brand/taskflow-og.png"],
+    images: ["/brand/orbitask-og.png"],
   },
 };
 

@@ -5,13 +5,13 @@ import { ImageResponse } from "next/og";
 import { hashInviteToken, isInviteUsable } from "@/lib/invites";
 import { getInviteByTokenHash } from "@/lib/queries";
 
-export const alt = "You're invited to TaskFlow";
+export const alt = "You're invited to Orbitask";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 export const dynamic = "force-dynamic";
 
 const mark = `data:image/png;base64,${(
-  await readFile(join(process.cwd(), "public/brand/taskflow-mark.png"))
+  await readFile(join(process.cwd(), "public/brand/orbitask-mark.png"))
 ).toString("base64")}`;
 
 export default async function Image({
@@ -22,14 +22,14 @@ export default async function Image({
   const { token } = await params;
   const invite = await getInviteByTokenHash(hashInviteToken(token));
   const valid = invite ? isInviteUsable(invite) : false;
-  const workspaceName = valid ? invite!.workspace.name : "TaskFlow";
+  const workspaceName = valid ? invite!.workspace.name : "Orbitask";
   const color =
     valid && /^#[0-9a-f]{6}$/i.test(invite!.workspace.color)
       ? invite!.workspace.color
       : "#3355FF";
   const inviter = valid
     ? (invite!.createdBy.name ?? "A workspace admin")
-    : "TaskFlow";
+    : "Orbitask";
   const role = valid ? invite!.role.toLowerCase() : "team";
 
   return new ImageResponse(
@@ -74,7 +74,7 @@ export default async function Image({
           }}
         >
           <img src={mark} width={56} height={56} alt="" />
-          <div style={{ fontSize: 30, fontWeight: 700 }}>TaskFlow</div>
+          <div style={{ fontSize: 30, fontWeight: 700 }}>Orbitask</div>
           <div
             style={{
               marginLeft: "auto",
@@ -100,7 +100,7 @@ export default async function Image({
           }}
         >
           <div style={{ fontSize: 24, color: "#A7A9B4" }}>
-            {valid ? "You're invited to join" : "Open TaskFlow to continue"}
+            {valid ? "You're invited to join" : "Open Orbitask to continue"}
           </div>
           <div
             style={{
@@ -135,7 +135,7 @@ export default async function Image({
           }}
         >
           <div>Plans, cards, checklists, and files in one calm place.</div>
-          <div style={{ color }}>taskflow</div>
+          <div style={{ color }}>orbitask</div>
         </div>
       </div>
     ),

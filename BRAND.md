@@ -1,51 +1,50 @@
-# TaskFlow brand
+# Orbitask brand
 
 ## Name
 
-**TaskFlow** — always capital **T** and **F**, no space.
+**Orbitask** — one word, capital **O**, no space.
 
 Tagline: *Team boards that move with you.*
 
 ## Logo mark
 
-The supplied vector: three stacked rounded cards with a white checkmark, blue → cyan → violet.
+A ringed planet with a white orbital swoosh and a four-point sparkle. The mark runs from electric blue through violet to magenta.
 
 | File | Use |
 |---|---|
-| `public/brand/taskflow-mark.svg` | Top bar, login, invite page |
-| `public/brand/taskflow-mark-square.svg` | Square/padded version for icons |
-| `public/brand/taskflow-mark.png` | 1200 px wide transparent master |
-| `public/brand/taskflow-mark-square.png` | 1024 px square transparent mark |
-| `public/brand/taskflow-app-icon-512.png` | Dark rounded app icon |
+| `public/brand/orbitask-mark.svg` | Top bar, login, invite page |
+| `public/brand/orbitask-mark-square.svg` | Square/padded version for icons |
+| `public/brand/orbitask-mark.png` | 1200 px wide transparent master |
+| `public/brand/orbitask-mark-square.png` | 1024 px square transparent mark |
+| `public/brand/orbitask-app-icon-512.png` | Dark rounded app icon |
 | `src/app/apple-icon.png` | iOS home-screen icon |
-| `public/brand/taskflow-og.png` | 1200 × 630 social preview |
+| `public/brand/orbitask-og.png` | 1200 × 630 social preview |
 | `src/app/icon.svg` | Browser favicon (square mark) |
 
-Use the wide mark in the UI with the wordmark. Use the square version for favicons, app icons, and any square container.
+Use the mark beside the wordmark in the UI. Use the square version for favicons, app icons, and square containers.
 
 ## Wordmark
 
 - Font: Plus Jakarta Sans, 700
-- **Task** in the theme foreground color
-- **Flow** in a gradient:
-  - Light: `#0EA5C6 → #3355FF → #7C5CFF`
-  - Dark: `#22D3EE → #5B7CFF → #A78BFA`
-- Never apply the gradient to body copy.
+- **Orbitask** in the theme foreground color
+- A violet four-point sparkle sits above the **i**
+- Never apply a gradient to body copy
 
 ## Colors
 
 | Role | Value |
 |---|---|
-| Brand blue | `#3355FF` light · `#5B7CFF` dark |
-| Cyan accent | `#22D3EE` |
-| Violet accent | `#7C5CFF` |
-| App icon background | `#050814` |
+| Orbit blue | `#3355FF` light · `#5B7CFF` dark |
+| Electric cyan | `#22A6FF` |
+| Deep violet | `#7C3AED` |
+| Magenta | `#D946EF` |
+| App icon background | `#0A0B0E` |
 | Dark canvas | `#0A0B0E` |
 | Light canvas | `#F6F7F9` |
 
 ## App icon
 
-- Dark navy tile with the square mark centered
+- Dark cosmic tile with the planet mark centered
 - Keep the mark within the inner 80% safe area
 - Do not add text inside the app icon
 - Regenerate assets with:
@@ -56,8 +55,8 @@ pnpm brand:assets
 
 ## Usage rules
 
-- Keep clear space around the logo equal to the height of the mark.
+- Keep clear space around the logo equal to the height of the planet.
 - Do not stretch, rotate, recolor, or add shadows to the wordmark.
 - Do not place the transparent mark on busy photography without a dark tile behind it.
-- Do not use the checkmark alone as a UI icon for actions — it is the brand mark.
-- No mascot: the stack-and-check mark is the only brand symbol.
+- The sparkle is part of the mark; do not use it alone as an action icon.
+- No mascot: the ringed planet and sparkle are the only brand symbols.

@@ -22,7 +22,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
         </div>
 
         <p className="mt-5 text-center text-[11px] text-muted-foreground">
-          TaskFlow · Secure team boards
+          Orbitask · Secure team boards
         </p>
       </div>
     </main>

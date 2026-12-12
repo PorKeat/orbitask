@@ -1,7 +1,7 @@
 {
   "realm": "trellokhmer",
   "enabled": true,
-  "displayName": "TaskFlow",
+  "displayName": "Orbitask",
   "sslRequired": "external",
   "registrationAllowed": false,
   "loginWithEmailAllowed": true,
@@ -120,8 +120,8 @@
   "clients": [
     {
       "clientId": "trellokhmer-web",
-      "name": "TaskFlow Web",
-      "description": "TaskFlow Next.js web application",
+      "name": "Orbitask Web",
+      "description": "Orbitask Next.js web application",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,

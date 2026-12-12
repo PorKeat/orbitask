@@ -227,7 +227,7 @@ export function InviteDialog({
                     Search your Keycloak directory
                   </p>
                   <p className="mt-1 max-w-xs text-xs leading-relaxed text-muted-foreground">
-                    Type at least two characters. Existing TaskFlow users join
+                    Type at least two characters. Existing Orbitask users join
                     immediately; new users join on their next sign-in.
                   </p>
                 </div>
