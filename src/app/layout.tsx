@@ -19,12 +19,6 @@ export const metadata: Metadata = {
     "Plan, track, and ship together with real-time kanban boards, assignments, and effortless file sharing.",
   applicationName: "Orbitask",
   manifest: "/manifest.webmanifest",
-  icons: {
-    icon: [
-      { url: "/brand/orbitask-mark-square.png", sizes: "any", type: "image/png" },
-    ],
-    apple: "/brand/orbitask-app-icon-512.png",
-  },
   openGraph: {
     title: "Orbitask — Team boards that move with you",
     description:
