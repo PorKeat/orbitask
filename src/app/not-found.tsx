@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LayoutGrid, ListChecks, Orbit, Sparkles } from "lucide-react";
+import { ArrowLeft, LayoutGrid, ListChecks, Orbit } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
@@ -36,8 +36,8 @@ export default function NotFound() {
           <div className="mt-7 space-y-2">
             <Button asChild variant="brand" className="h-10 w-full rounded-xl">
               <Link href="/">
-                <Sparkles className="size-4" />
                 Back to home
+                <ArrowLeft className="size-4" />
               </Link>
             </Button>
             <div className="grid grid-cols-2 gap-2">
