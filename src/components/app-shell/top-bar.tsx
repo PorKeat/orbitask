@@ -17,7 +17,7 @@ export function TopBar({
   onOpenSidebar: () => void;
 }) {
   return (
-    <header className="relative z-40 flex h-14 shrink-0 items-center gap-3 border-b border-border/60 bg-background/40 px-3 backdrop-blur-2xl sm:px-4">
+    <header className="liquid-chrome relative z-40 flex h-14 shrink-0 items-center gap-3 border-b px-3 sm:px-4">
       <Button
         variant="ghost"
         size="icon"

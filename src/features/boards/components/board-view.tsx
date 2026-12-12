@@ -509,7 +509,7 @@ export function BoardView({
 
   return (
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-transparent">
-      <div className="shrink-0 border-b border-border/60 bg-background/35 backdrop-blur-2xl">
+      <div className="liquid-chrome shrink-0 border-b">
         <div className="h-0.5 w-full" style={background} />
         <BoardHeader
           board={board}

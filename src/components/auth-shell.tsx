@@ -17,7 +17,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
           <Logo href="/" size="lg" />
         </div>
 
-        <div className="rounded-xl border border-border/60 bg-card p-6 backdrop-blur-2xl sm:p-7">
+        <div className="liquid-panel rounded-xl border p-6 sm:p-7">
           {children}
         </div>
 

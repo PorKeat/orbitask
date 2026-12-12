@@ -12,7 +12,7 @@ export function Panel({
   return (
     <section
       className={cn(
-        "overflow-hidden rounded-xl border border-border bg-card",
+        "liquid-chrome overflow-hidden rounded-xl border",
         className,
       )}
     >

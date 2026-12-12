@@ -50,7 +50,7 @@ export function SidebarContent({
   ];
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-sidebar/50 text-sidebar-foreground backdrop-blur-2xl">
+    <div className="liquid-chrome flex h-full min-h-0 flex-col text-sidebar-foreground">
       <ScrollArea className="min-h-0 flex-1">
         <div className="space-y-1 p-3">
           {navigation.map((item) => {
@@ -66,7 +66,7 @@ export function SidebarContent({
                   navFocus,
                   active
                     ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                    : "text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+                    : "text-sidebar-foreground/85 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
                 )}
               >
                 <item.icon
@@ -96,7 +96,7 @@ export function SidebarContent({
         {recentBoards.length > 0 && (
           <div className="mt-2">
             <div className="px-4 pb-1">
-              <span className="text-xs font-medium text-sidebar-foreground/55">
+              <span className="text-xs font-medium text-sidebar-foreground/70">
                 Recent
               </span>
             </div>
@@ -122,7 +122,7 @@ export function SidebarContent({
         )}
 
         <div className="mt-3 flex items-center justify-between px-4 pb-1">
-          <span className="text-xs font-medium text-sidebar-foreground/55">
+          <span className="text-xs font-medium text-sidebar-foreground/70">
             Workspaces
           </span>
           <Button
@@ -206,7 +206,7 @@ export function SidebarContent({
                             navFocus,
                             active
                               ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                              : "text-sidebar-foreground/65 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+                              : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
                           )}
                         >
                           <span
@@ -224,7 +224,7 @@ export function SidebarContent({
                         href={`/w/${workspace.id}/members`}
                         onClick={onNavigate}
                         className={cn(
-                          "flex h-7 flex-1 items-center gap-2 rounded-md px-2 text-xs text-sidebar-foreground/50 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+                          "flex h-7 flex-1 items-center gap-2 rounded-md px-2 text-xs text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
                           navFocus,
                         )}
                       >
@@ -234,7 +234,7 @@ export function SidebarContent({
                       <Link
                         href={`/w/${workspace.id}/settings`}
                         onClick={onNavigate}
-                        className="flex size-7 items-center justify-center rounded-md text-sidebar-foreground/50 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
+                        className="flex size-7 items-center justify-center rounded-md text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
                         aria-label={`${workspace.name} settings`}
                       >
                         <Settings className="size-3.5" />
