@@ -65,7 +65,7 @@ export function CreateBoardDialog({
       const result = await createBoard({
         workspaceId,
         name,
-        coverPreset: "ocean",
+        coverPreset: "orbit",
         methodology: methodology as
           | "KANBAN"
           | "SCRUM"

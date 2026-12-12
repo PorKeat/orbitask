@@ -55,7 +55,7 @@ export async function createBoard(input: {
 
     const coverPreset = isCoverPreset(data.coverPreset ?? "")
       ? (data.coverPreset as string)
-      : "ocean";
+      : "orbit";
 
     const board = await prisma.$transaction(async (tx) => {
       const created = await tx.board.create({

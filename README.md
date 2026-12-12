@@ -31,7 +31,7 @@ Built with Next.js 16, PostgreSQL, Keycloak SSO, Prisma, shadcn/ui, dnd-kit, and
 - **Offline mode** — installable PWA with an offline shell and cached reads of recently visited pages
 - **Search** — boards, cards, comments, and files across every workspace you belong to
 - **Security** — Keycloak SSO, database sessions, hashed single-use invite links, authorization on every action
-- **UI** — refined graphite and cool-neutral palette, liquid-glass chrome with a fluid ambient background, compact metadata, recent boards, light / dark / system themes, compact density, Plus Jakarta Sans
+- **UI** — violet-forward liquid-glass palette with a fluid ambient background, compact metadata, recent boards, light / dark / system themes, compact density, Plus Jakarta Sans
 
 ## Methodologies and views
 

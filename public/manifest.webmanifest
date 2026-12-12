@@ -4,8 +4,8 @@
   "description": "Team boards that move with you.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0A0B0E",
-  "theme_color": "#0A0B0E",
+  "background_color": "#08050F",
+  "theme_color": "#08050F",
   "icons": [
     {
       "src": "/brand/orbitask-app-icon-512.png",

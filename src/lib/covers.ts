@@ -1,4 +1,14 @@
 export const BOARD_COVERS = {
+  orbit: {
+    label: "Orbit",
+    css: "linear-gradient(135deg, #22A6FF 0%, #7C3AED 52%, #E879F9 100%)",
+    swatch: "#7C3AED",
+  },
+  nebula: {
+    label: "Nebula",
+    css: "linear-gradient(135deg, #0B0714 0%, #4C1D95 55%, #C026D3 100%)",
+    swatch: "#4C1D95",
+  },
   ocean: {
     label: "Ocean",
     css: "linear-gradient(135deg, #0C66E4 0%, #0747A6 100%)",
@@ -38,11 +48,14 @@ export function isCoverPreset(value: string): value is CoverPreset {
 }
 
 export function coverStyle(preset: string) {
-  return (BOARD_COVERS[preset as CoverPreset] ?? BOARD_COVERS.ocean).css;
+  return (BOARD_COVERS[preset as CoverPreset] ?? BOARD_COVERS.orbit).css;
 }
 
 export const WORKSPACE_COLORS = [
-  "#2840FF",
+  "#7C3AED",
+  "#A78BFA",
+  "#E879F9",
+  "#22A6FF",
   "#EC4899",
   "#0EA5E9",
   "#14B8A6",

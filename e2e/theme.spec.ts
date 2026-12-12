@@ -17,7 +17,7 @@ test("light and dark mode switch, apply to boards, and persist", async ({
   await expect(page.locator("html")).toHaveClass(/light/);
   expect(
     await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
-  ).toBe("rgb(246, 247, 249)");
+  ).toBe("rgb(248, 245, 252)");
   await page.screenshot({ path: "test-results/theme-home-light.png" });
 
   const workspaceId = await createWorkspace(

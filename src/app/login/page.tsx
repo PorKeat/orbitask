@@ -22,28 +22,39 @@ export default async function LoginPage({
   return (
     <AuthShell>
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">
-          Sign in to Orbitask
+        <h1 className="text-[28px] leading-tight font-medium tracking-[-0.035em]">
+          Welcome back.
         </h1>
-        <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-          Plan, track, and ship together. Live updates, assignments, and files
-          in one calm workspace.
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+          Sign in to your little corner of Orbitask.
         </p>
       </div>
 
-      <form action={signInWithKeycloak} className="mt-6">
+      <form action={signInWithKeycloak} className="mt-7">
         <input type="hidden" name="next" value={safeNext} />
-        <SubmitButton variant="brand" className="gap-2">
+        <SubmitButton
+          variant="brand"
+          className="h-11 w-full gap-2 rounded-xl text-[13px] font-semibold"
+        >
           <KeycloakMark />
           Continue with Keycloak
           <ArrowRight className="ml-auto size-4" />
         </SubmitButton>
       </form>
 
-      <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
-        <ShieldCheck className="mt-0.5 size-3.5 shrink-0" />
-        You will be redirected to Keycloak. Your password never touches
-        Orbitask.
+      <div className="mt-4 rounded-xl border border-border/60 bg-muted/20 p-3">
+        <p className="flex items-start gap-2 text-[11px] leading-relaxed text-muted-foreground">
+          <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-brand" />
+          <span>
+            <span className="font-medium text-foreground">Single sign-on.</span>{" "}
+            You will be redirected to Keycloak. Your password never touches
+            Orbitask.
+          </span>
+        </p>
+      </div>
+
+      <p className="mt-4 text-center text-[11px] text-muted-foreground">
+        New to Orbitask? Ask your workspace admin for an invite.
       </p>
     </AuthShell>
   );

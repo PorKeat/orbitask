@@ -95,7 +95,7 @@ export function MapView({
               ? "#f43f5e"
               : card.priority === "HIGH"
                 ? "#f97316"
-                : "#3355ff",
+                : "#8b5cf6",
           fillOpacity: 1,
         });
         marker.bindTooltip(
