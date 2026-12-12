@@ -29,8 +29,9 @@ test("My Work refreshes while idle when a teammate edits a card", async ({
   await page.keyboard.press("Escape");
 
   await page.goto(`/w/${workspaceId}`);
+  const boardName = uniqueName("Idle Board");
   await page.getByRole("button", { name: /Create new board/i }).click();
-  await page.locator("#board-name").fill(uniqueName("Idle Board"));
+  await page.locator("#board-name").fill(boardName);
   await page.getByRole("button", { name: "Create board" }).click();
   await page.waitForURL(/\/b\//, { timeout: 30_000 });
   const boardId = new URL(page.url()).pathname.split("/")[2];
@@ -58,6 +59,10 @@ test("My Work refreshes while idle when a teammate edits a card", async ({
   const bobPage = await bobContext.newPage();
   await signIn(bobPage, "bob", "bob");
   await bobPage.goto(`/b/${boardId}`);
+  await expect(
+    bobPage.getByRole("heading", { name: boardName }),
+  ).toBeVisible();
+  await expect(bobPage.locator(".kanban-list")).toHaveCount(3);
   await bobPage.getByText(cardName, { exact: true }).click();
   await bobPage
     .getByRole("dialog")

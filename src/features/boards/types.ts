@@ -5,6 +5,33 @@ export type BoardCard = BoardList["cards"][number];
 export type BoardMember = BoardData["workspace"]["members"][number];
 export type BoardLabel = BoardData["labels"][number];
 
+export type CardComment = {
+  id: string;
+  body: string;
+  createdAt: string;
+  author: { id: string; name: string | null; image: string | null };
+  mentions: Array<{ user: { id: string; name: string | null } }>;
+};
+
+export type CardActivity = {
+  id: string;
+  summary: string;
+  createdAt: string;
+  actor: { id: string; name: string | null; image: string | null } | null;
+};
+
+export type BoardCommentEvent = {
+  boardId: string;
+  cardId: string;
+  delta: number;
+  actorId: string;
+};
+
+export type CardDetails = {
+  comments: CardComment[];
+  activity: CardActivity[];
+};
+
 export type PresenceUser = {
   id: string;
   name: string | null;

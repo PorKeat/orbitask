@@ -8,7 +8,9 @@ import { recordAudit } from "@/lib/audit";
 import type { ActionResult } from "@/lib/action-state";
 import { requireBoardAccess } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { getCardDetailData } from "@/lib/queries";
 import { notifyBoard } from "@/lib/realtime";
+import type { CardDetails } from "@/features/boards/types";
 
 const cardTitle = z
   .string()
@@ -43,6 +45,39 @@ function nextRecurrence(date: Date, recurrence: "DAILY" | "WEEKLY" | "MONTHLY") 
   if (recurrence === "WEEKLY") next.setDate(next.getDate() + 7);
   if (recurrence === "MONTHLY") next.setMonth(next.getMonth() + 1);
   return next;
+}
+
+export async function getCardDetails(
+  cardId: string,
+): Promise<ActionResult<CardDetails>> {
+  return safeAction(async () => {
+    const data = z.string().min(1).parse(cardId);
+    const card = await prisma.card.findUnique({
+      where: { id: data },
+      select: { boardId: true },
+    });
+    if (!card) throw new Error("Card not found.");
+    await requireBoardAccess(card.boardId);
+
+    const { comments, activity } = await getCardDetailData(data);
+    return {
+      comments: comments.map((comment) => ({
+        id: comment.id,
+        body: comment.body,
+        createdAt: comment.createdAt.toISOString(),
+        author: comment.author,
+        mentions: comment.mentions.map((mention) => ({
+          user: mention.user,
+        })),
+      })),
+      activity: activity.map((event) => ({
+        id: event.id,
+        summary: event.summary,
+        createdAt: event.createdAt.toISOString(),
+        actor: event.actor,
+      })),
+    };
+  });
 }
 
 const createCardSchema = z.object({

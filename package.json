@@ -14,7 +14,8 @@
     "realtime": "tsx services/realtime/index.ts",
     "realtime:dev": "tsx watch services/realtime/index.ts",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:load": "node scripts/loadtest.mjs"
   },
   "dependencies": {
     "@auth/prisma-adapter": "2.11.3",

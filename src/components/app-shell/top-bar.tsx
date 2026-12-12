@@ -7,14 +7,22 @@ import { ThemeToggle } from "@/components/app-shell/theme-toggle";
 import { UserMenu } from "@/components/app-shell/user-menu";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import type { CurrentUser } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 export function TopBar({
   user,
   onOpenSidebar,
+  realtimeConnected,
 }: {
   user: CurrentUser;
   onOpenSidebar: () => void;
+  realtimeConnected: boolean;
 }) {
   return (
     <header className="z-40 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background px-3 sm:px-4">
@@ -38,6 +46,35 @@ export function TopBar({
         <div className="md:hidden">
           <GlobalSearch compact />
         </div>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span
+              className="hidden items-center gap-1.5 rounded-md px-1.5 py-1 text-[11px] font-medium text-muted-foreground sm:flex"
+              aria-label={
+                realtimeConnected
+                  ? "Realtime connected"
+                  : "Realtime reconnecting"
+              }
+            >
+              <span
+                className={cn(
+                  "size-1.5 rounded-full",
+                  realtimeConnected
+                    ? "bg-emerald-500"
+                    : "animate-pulse bg-amber-500",
+                )}
+              />
+              <span className="hidden lg:inline">
+                {realtimeConnected ? "Live" : "Reconnecting"}
+              </span>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>
+            {realtimeConnected
+              ? "Live updates are connected."
+              : "Live updates are reconnecting. The app still works."}
+          </TooltipContent>
+        </Tooltip>
         <div className="hidden items-center sm:flex">
           <ThemeToggle />
         </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 
 type WorkspaceEvent = {
@@ -17,6 +17,7 @@ export function useAppRealtime({
   currentUserId: string;
   onEvent: () => void;
 }) {
+  const [connected, setConnected] = useState(false);
   const handler = useRef(onEvent);
   const timer = useRef<number | null>(null);
 
@@ -50,6 +51,8 @@ export function useAppRealtime({
         },
       });
 
+      socket.on("connect", () => setConnected(true));
+      socket.on("disconnect", () => setConnected(false));
       socket.on("workspace-event", (_event: WorkspaceEvent) => {
         if (cancelled) return;
         if (timer.current) window.clearTimeout(timer.current);
@@ -64,6 +67,9 @@ export function useAppRealtime({
       if (timer.current) window.clearTimeout(timer.current);
       socket?.disconnect();
       socket = null;
+      setConnected(false);
     };
   }, [currentUserId]);
+
+  return { connected };
 }

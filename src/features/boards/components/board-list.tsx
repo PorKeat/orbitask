@@ -18,6 +18,7 @@ import {
   CheckCircle2,
   Flag,
   Loader2,
+  MessageSquare,
   MoreHorizontal,
   Paperclip,
   Plus,
@@ -436,6 +437,7 @@ function SortableCard({
     card.priority !== "NONE" ||
     checklistTotal > 0 ||
     card.attachments.length > 0 ||
+    card._count.comments > 0 ||
     card.members.length > 0;
 
   return (
@@ -558,6 +560,12 @@ function SortableCard({
                 <span className="inline-flex items-center gap-1">
                   <Paperclip className="size-3.5" />
                   {card.attachments.length}
+                </span>
+              )}
+              {card._count.comments > 0 && (
+                <span className="inline-flex items-center gap-1">
+                  <MessageSquare className="size-3.5" />
+                  {card._count.comments}
                 </span>
               )}
               {card.members.length > 0 && (

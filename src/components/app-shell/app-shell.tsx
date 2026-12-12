@@ -36,7 +36,7 @@ export function AppShell({
   const isBoard = pathname.startsWith("/b/");
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  useAppRealtime({
+  const { connected: realtimeConnected } = useAppRealtime({
     currentUserId: user.id,
     onEvent: () => router.refresh(),
   });
@@ -54,6 +54,7 @@ export function AppShell({
         <TopBar
           user={user}
           onOpenSidebar={() => setMobileOpen(true)}
+          realtimeConnected={realtimeConnected}
         />
 
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>

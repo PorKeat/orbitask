@@ -2,11 +2,7 @@ import { notFound } from "next/navigation";
 
 import { BoardView } from "@/features/boards/components/board-view";
 import { getBoardAccess, requireUser } from "@/lib/auth";
-import {
-  getBoardData,
-  getWorkspaceBoards,
-  recordBoardView,
-} from "@/lib/queries";
+import { getBoardData, getWorkspaceBoards } from "@/lib/queries";
 
 export default async function BoardPage({
   params,
@@ -24,8 +20,6 @@ export default async function BoardPage({
 
   const board = await getBoardData(boardId, user.id);
   if (!board || board.archivedAt) notFound();
-
-  await recordBoardView(boardId, user.id);
 
   const workspaceBoards = (
     await getWorkspaceBoards(board.workspaceId, user.id)

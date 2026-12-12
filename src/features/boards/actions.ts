@@ -10,7 +10,8 @@ import type { ActionResult } from "@/lib/action-state";
 import { requireBoardAccess, requireWorkspaceAccess } from "@/lib/auth";
 import { isCoverPreset } from "@/lib/covers";
 import { prisma } from "@/lib/db";
-import { notifyWorkspace } from "@/lib/realtime";
+import { recordBoardView } from "@/lib/queries";
+import { notifyBoard, notifyWorkspace } from "@/lib/realtime";
 
 const boardName = z
   .string()
@@ -115,7 +116,10 @@ export async function updateBoard(input: {
       entityId: board.id,
       summary: `Updated board “${board.name}”`,
     });
-    await notifyWorkspace(board.workspaceId, user.id);
+    await Promise.all([
+      notifyBoard(board.id, user.id),
+      notifyWorkspace(board.workspaceId, user.id),
+    ]);
     revalidatePath("/");
     revalidatePath(`/b/${board.id}`);
     return undefined;
@@ -140,7 +144,10 @@ export async function archiveBoard(
       entityId: board.id,
       summary: `Archived board “${board.name}”`,
     });
-    await notifyWorkspace(board.workspaceId, user.id);
+    await Promise.all([
+      notifyBoard(board.id, user.id),
+      notifyWorkspace(board.workspaceId, user.id),
+    ]);
     revalidatePath("/");
     revalidatePath("/boards");
     revalidatePath(`/w/${board.workspaceId}`);
@@ -167,7 +174,10 @@ export async function restoreBoard(
       entityId: board.id,
       summary: `Restored board “${board.name}”`,
     });
-    await notifyWorkspace(board.workspaceId, user.id);
+    await Promise.all([
+      notifyBoard(board.id, user.id),
+      notifyWorkspace(board.workspaceId, user.id),
+    ]);
     revalidatePath("/");
     revalidatePath("/boards");
     revalidatePath(`/w/${board.workspaceId}`);
@@ -179,11 +189,24 @@ export async function restoreBoard(
 export async function deleteBoard(boardId: string): Promise<ActionResult<undefined>> {
   return safeAction(async () => {
     const { user, board } = await requireBoardAccess(boardId, "ADMIN");
-    await notifyWorkspace(board.workspaceId, user.id);
+    await Promise.all([
+      notifyBoard(board.id, user.id),
+      notifyWorkspace(board.workspaceId, user.id),
+    ]);
     await prisma.board.delete({ where: { id: board.id } });
     revalidatePath("/");
     revalidatePath("/boards");
     revalidatePath(`/w/${board.workspaceId}`);
+    return undefined;
+  });
+}
+
+export async function recordBoardViewAction(
+  boardId: string,
+): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const { user, board } = await requireBoardAccess(boardId);
+    await recordBoardView(board.id, user.id);
     return undefined;
   });
 }

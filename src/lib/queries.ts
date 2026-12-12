@@ -8,55 +8,90 @@ import { prisma } from "@/lib/db";
 export const boardInclude = (userId: string) =>
   ({
     workspace: {
-      include: {
+      select: {
+        id: true,
+        name: true,
+        color: true,
         members: {
-          include: { user: true },
+          select: {
+            id: true,
+            userId: true,
+            role: true,
+            user: { select: { id: true, name: true, image: true } },
+          },
           orderBy: { joinedAt: "asc" as const },
         },
       },
     },
-    labels: { orderBy: { name: "asc" as const } },
-    customFields: { orderBy: { position: "asc" as const } },
-    stars: { where: { userId } },
-    lists: {
+    labels: {
+      select: { id: true, name: true, color: true },
+      orderBy: { name: "asc" as const },
+    },
+    customFields: {
+      select: { id: true, name: true, type: true, options: true },
       orderBy: { position: "asc" as const },
-      include: {
+    },
+    stars: { where: { userId }, select: { boardId: true } },
+    lists: {
+      select: {
+        id: true,
+        title: true,
+        position: true,
         cards: {
           orderBy: { position: "asc" as const },
-          include: {
-            labels: { include: { label: true } },
-            members: { include: { user: true } },
-            watchers: { where: { userId } },
-            checklists: {
-              orderBy: { position: "asc" as const },
-              include: {
-                items: { orderBy: { position: "asc" as const } },
+          select: {
+            id: true,
+            listId: true,
+            title: true,
+            description: true,
+            position: true,
+            dueAt: true,
+            completed: true,
+            priority: true,
+            recurrence: true,
+            updatedAt: true,
+            labels: {
+              select: {
+                labelId: true,
+                label: { select: { id: true, name: true, color: true } },
               },
             },
-            attachments: { orderBy: { createdAt: "desc" as const } },
-            customFields: true,
-            comments: {
-              orderBy: { createdAt: "asc" as const },
-              take: 100,
-              include: {
-                author: { select: { id: true, name: true, image: true } },
-                mentions: {
-                  include: {
-                    user: { select: { id: true, name: true } },
-                  },
+            members: {
+              select: {
+                userId: true,
+                user: { select: { id: true, name: true, image: true } },
+              },
+            },
+            watchers: { where: { userId }, select: { userId: true } },
+            checklists: {
+              select: {
+                id: true,
+                title: true,
+                items: {
+                  select: { id: true, content: true, done: true },
+                  orderBy: { position: "asc" as const },
                 },
               },
+              orderBy: { position: "asc" as const },
             },
-            auditEvents: {
-              orderBy: { createdAt: "desc" as const },
-              take: 30,
-              include: {
-                actor: { select: { id: true, name: true, image: true } },
+            attachments: {
+              select: {
+                id: true,
+                fileName: true,
+                mimeType: true,
+                size: true,
+                width: true,
+                height: true,
+                isCover: true,
               },
+              orderBy: { createdAt: "desc" as const },
             },
+            customFields: { select: { fieldId: true, value: true } },
+            _count: { select: { comments: true } },
           },
         },
       },
+      orderBy: { position: "asc" as const },
     },
   }) satisfies Prisma.BoardInclude;
 
@@ -70,6 +105,34 @@ export async function recordBoardView(boardId: string, userId: string) {
     create: { userId, boardId },
     update: { viewedAt: new Date() },
   });
+}
+
+export async function getCardDetailData(cardId: string) {
+  const [comments, activity] = await Promise.all([
+    prisma.comment.findMany({
+      where: { cardId },
+      orderBy: { createdAt: "asc" },
+      take: 100,
+      include: {
+        author: { select: { id: true, name: true, image: true } },
+        mentions: {
+          include: {
+            user: { select: { id: true, name: true } },
+          },
+        },
+      },
+    }),
+    prisma.auditEvent.findMany({
+      where: { cardId },
+      orderBy: { createdAt: "desc" },
+      take: 30,
+      include: {
+        actor: { select: { id: true, name: true, image: true } },
+      },
+    }),
+  ]);
+
+  return { comments, activity };
 }
 
 export async function getBoardData(boardId: string, userId: string) {

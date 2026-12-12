@@ -34,9 +34,17 @@ const httpServer = createServer((request, response) => {
   response.end();
 });
 
+const allowedOrigins = (
+  process.env.REALTIME_CORS_ORIGINS ??
+  "http://localhost:3000,http://127.0.0.1:3000"
+)
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 const io = new Server(httpServer, {
   cors: {
-    origin: ["http://localhost:3000", "http://127.0.0.1:3000"],
+    origin: allowedOrigins,
     credentials: true,
   },
 });
@@ -124,6 +132,85 @@ io.on("connection", (socket) => {
   });
 });
 
+type RealtimePayload = {
+  boardId?: string;
+  workspaceId?: string;
+  actorId?: string;
+  actorIds?: string[];
+  at?: number;
+  kind?: string;
+  cardId?: string;
+  delta?: number;
+};
+
+type PendingBoardEvent = {
+  payload: RealtimePayload;
+  timer: ReturnType<typeof setTimeout>;
+};
+
+const pendingBoardEvents = new Map<string, PendingBoardEvent>();
+
+async function fanOutBoardEvent(payload: RealtimePayload) {
+  const boardId = payload.boardId;
+  if (!boardId) return;
+  try {
+    io.to(`board:${boardId}`).emit("board-event", payload);
+
+    const boardMembers = await pool.query(
+      `SELECT b."workspaceId", wm."userId"
+       FROM "Board" b
+       JOIN "WorkspaceMember" wm ON wm."workspaceId" = b."workspaceId"
+       WHERE b.id = $1`,
+      [boardId],
+    );
+    const workspaceId = boardMembers.rows[0]?.workspaceId as
+      | string
+      | undefined;
+    for (const member of boardMembers.rows) {
+      io.to(`user:${member.userId}`)
+        .except(`board:${boardId}`)
+        .emit("workspace-event", {
+          ...payload,
+          workspaceId,
+        });
+    }
+  } catch (error) {
+    console.error("Failed to fan out board event", error);
+  }
+}
+
+/**
+ * Coalesce rapid edits on the same board into one refresh. Comment events are
+ * targeted at the open card instead, so they are sent immediately.
+ */
+function queueBoardEvent(payload: RealtimePayload) {
+  const boardId = payload.boardId;
+  if (!boardId) return;
+
+  if (payload.kind === "comment") {
+    void fanOutBoardEvent(payload);
+    return;
+  }
+
+  const existing = pendingBoardEvents.get(boardId);
+  if (existing) clearTimeout(existing.timer);
+
+  const actorIds = new Set<string>(existing?.payload.actorIds ?? []);
+  if (payload.actorId) actorIds.add(payload.actorId);
+
+  const merged: RealtimePayload = {
+    ...payload,
+    actorIds: [...actorIds],
+  };
+
+  const timer = setTimeout(() => {
+    pendingBoardEvents.delete(boardId);
+    void fanOutBoardEvent(merged);
+  }, 120);
+
+  pendingBoardEvents.set(boardId, { payload: merged, timer });
+}
+
 async function startListener() {
   const listener = new Client({ connectionString: databaseUrl });
   listener.on("error", (error) => {
@@ -143,12 +230,7 @@ async function startListener() {
   listener.on("notification", async (message) => {
     if (!message.payload) return;
     try {
-      const payload = JSON.parse(message.payload) as {
-        boardId?: string;
-        workspaceId?: string;
-        actorId?: string;
-        at?: number;
-      };
+      const payload = JSON.parse(message.payload) as RealtimePayload;
 
       if (message.channel === "workspace_events") {
         if (!payload.workspaceId) return;
@@ -163,24 +245,7 @@ async function startListener() {
       }
 
       if (!payload.boardId) return;
-      io.to(`board:${payload.boardId}`).emit("board-event", payload);
-
-      const boardMembers = await pool.query(
-        `SELECT b."workspaceId", wm."userId"
-         FROM "Board" b
-         JOIN "WorkspaceMember" wm ON wm."workspaceId" = b."workspaceId"
-         WHERE b.id = $1`,
-        [payload.boardId],
-      );
-      const workspaceId = boardMembers.rows[0]?.workspaceId as
-        | string
-        | undefined;
-      for (const member of boardMembers.rows) {
-        io.to(`user:${member.userId}`).emit("workspace-event", {
-          ...payload,
-          workspaceId,
-        });
-      }
+      queueBoardEvent(payload);
     } catch (error) {
       console.error("Bad realtime event payload", error);
     }

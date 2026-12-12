@@ -90,6 +90,7 @@ import type {
   BoardCard,
   BoardLabel,
   BoardMember,
+  CardDetails,
   PresenceUser,
 } from "@/features/boards/types";
 import { deleteAttachment } from "@/features/attachments/actions";
@@ -101,6 +102,7 @@ import {
   deleteChecklist,
   deleteChecklistItem,
   duplicateCard,
+  getCardDetails,
   setCardCover,
   toggleCardLabel,
   toggleCardMember,
@@ -163,6 +165,8 @@ export function CardDialog({
   const [itemDrafts, setItemDrafts] = useState<Record<string, string>>({});
   const [commentBody, setCommentBody] = useState("");
   const [mentionOpen, setMentionOpen] = useState(false);
+  const [details, setDetails] = useState<CardDetails | null>(null);
+  const [detailsLoading, setDetailsLoading] = useState(false);
 
   useEffect(() => {
     setTitle(card.title);
@@ -171,6 +175,24 @@ export function CardDialog({
   useEffect(() => {
     setDescription(card.description);
   }, [card.id, card.description]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setDetailsLoading(true);
+    getCardDetails(card.id)
+      .then((result) => {
+        if (cancelled) return;
+        if (result.ok) setDetails(result.data);
+        else toast.error(result.error);
+      })
+      .finally(() => {
+        if (!cancelled) setDetailsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, card.id, card.updatedAt, card._count.comments]);
 
   const attachments = card.attachments;
   const cover = attachments.find((attachment) => attachment.isCover);
@@ -328,6 +350,11 @@ export function CardDialog({
     });
   }
 
+  async function refreshDetails() {
+    const result = await getCardDetails(card.id);
+    if (result.ok) setDetails(result.data);
+  }
+
   function submitComment() {
     const body = commentBody.trim();
     if (!body) return;
@@ -338,7 +365,7 @@ export function CardDialog({
         return;
       }
       setCommentBody("");
-      router.refresh();
+      await refreshDetails();
     });
   }
 
@@ -349,7 +376,7 @@ export function CardDialog({
         toast.error(result.error);
         return;
       }
-      router.refresh();
+      await refreshDetails();
     });
   }
 
@@ -1409,17 +1436,25 @@ export function CardDialog({
                     <h3 className="flex items-center gap-1.5 text-[13px] font-semibold">
                       <MessageSquare className="size-4 text-muted-foreground" />
                       Comments
-                      {card.comments.length > 0 && (
+                      {(details?.comments.length ?? card._count.comments) >
+                        0 && (
                         <span className="text-[11px] font-normal text-muted-foreground">
-                          {card.comments.length}
+                          {details?.comments.length ?? card._count.comments}
                         </span>
                       )}
                     </h3>
                   </div>
 
-                  {card.comments.length > 0 && (
+                  {detailsLoading && !details && (
+                    <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <Loader2 className="size-3 animate-spin" />
+                      Loading comments…
+                    </p>
+                  )}
+
+                  {details && details.comments.length > 0 && (
                     <div className="mt-3 space-y-4">
-                      {card.comments.map((comment) => {
+                      {details.comments.map((comment) => {
                         const canDelete =
                           comment.author.id === currentUser.id ||
                           members.some(
@@ -1540,11 +1575,11 @@ export function CardDialog({
                     </div>
                   </div>
 
-                  {card.auditEvents.length > 0 && (
+                  {details && details.activity.length > 0 && (
                     <div className="mt-5 border-t border-border/60 pt-4">
                       <h3 className="text-[13px] font-semibold">Activity</h3>
                       <ul className="mt-2 space-y-2">
-                        {card.auditEvents.slice(0, 8).map((event) => (
+                        {details.activity.slice(0, 8).map((event) => (
                           <li
                             key={event.id}
                             className="flex items-start gap-2 text-xs text-muted-foreground"

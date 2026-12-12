@@ -81,6 +81,12 @@ Open [http://localhost:3000](http://localhost:3000) and sign in with a local tes
 | --- | --- |
 | `alice` | `alice` |
 | `bob` | `bob` |
+| `charlie` | `charlie` |
+| `dave` | `dave` |
+| `erin` | `erin` |
+| `frank` | `frank` |
+
+The six accounts exist so you can run the realtime load test with distinct users.
 
 These accounts are defined in the local Keycloak realm import (`docker/keycloak/realm.json`). The first sign-in starts with an empty home. Create your first workspace, then a board. Keycloak admin console: <http://localhost:8082> (`admin` / `admin`).
 
@@ -139,6 +145,8 @@ docker/                   Postgres init + Keycloak realm import
 2. Mutations write to Postgres, then publish lightweight `pg_notify` events on `board_events` and `workspace_events`.
 3. `services/realtime` fans board events out to board rooms and user rooms; workspace events go to every member's user room.
 4. Clients subscribe using a short-lived signed ticket. Board pages use the board room for presence and refresh; the app shell uses the user room so Home and My Work refresh while idle. Board, list, card, comment, label, attachment, membership, archive, and workspace changes are published.
+5. A user already in a board room receives only the board event; the workspace event is sent to their other tabs (Home, My Work). This avoids a second full refresh on the open board.
+6. Comments and card activity are loaded on demand when a card is opened, keeping the board payload small as histories grow.
 
 ### Authorization model
 
@@ -150,6 +158,25 @@ docker/                   Postgres init + Keycloak realm import
 - Uploads are limited to 15 MB and stored outside `public/` in `uploads/`.
 - Audit events are best-effort and never roll back the mutation that produced them.
 
+## Realtime deployment
+
+Realtime runs as a separate Node process. For a production deployment:
+
+```env
+AUTH_URL="https://app.example.com"
+NEXT_PUBLIC_REALTIME_URL="https://realtime.example.com"
+REALTIME_CORS_ORIGINS="https://app.example.com"
+REALTIME_TICKET_SECRET="a-long-random-secret"
+```
+
+- Terminate TLS in front of both Next.js and the realtime service so browsers use `wss://`.
+- Set `REALTIME_CORS_ORIGINS` to the exact browser origin(s); it is comma-separated.
+- Run `pnpm build && pnpm start` plus `pnpm realtime` for multi-user use. Development mode compiles on demand and is not a realistic performance test.
+- Socket.IO prefers WebSocket and falls back to HTTP polling when WebSocket is blocked.
+- Presence is held in memory, so run one realtime instance unless you add a shared adapter.
+
+For 5–6 concurrent users, one app process and one realtime process are sufficient. The main scaling cost is board size, not socket count; comments and activity are intentionally lazy-loaded.
+
 ## Testing
 
 ```bash
@@ -158,6 +185,27 @@ pnpm test:e2e
 ```
 
 Playwright expects the Docker services, `pnpm dev`, and `pnpm realtime` to be running. Tests use the local Keycloak `alice`/`bob` accounts and create uniquely named workspaces to stay idempotent.
+
+### 6-user realtime load test
+
+Run the production build, then the load test:
+
+```bash
+pnpm build
+pnpm start          # terminal 1
+pnpm realtime       # terminal 2
+pnpm test:load      # terminal 3
+```
+
+The script signs in all six local users, creates a 120-card board, opens the same card in six browsers, posts comments concurrently, and reports:
+
+- socket connection status
+- time for all six comments to appear
+- single-writer latency
+- approximate app/realtime CPU
+- browser and console errors
+
+It deletes its workspace when finished. Do not run it against a database you care about.
 
 ## Development notes
 

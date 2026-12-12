@@ -6,8 +6,17 @@ import { prisma } from "@/lib/db";
  * Publish a lightweight board-change event through Postgres LISTEN/NOTIFY.
  * The realtime service fans this out to everyone in the board room.
  */
-export async function notifyBoard(boardId: string, actorId: string) {
-  const payload = JSON.stringify({ boardId, actorId, at: Date.now() });
+export async function notifyBoard(
+  boardId: string,
+  actorId: string,
+  meta?: { kind?: "comment"; cardId?: string; delta?: number },
+) {
+  const payload = JSON.stringify({
+    boardId,
+    actorId,
+    at: Date.now(),
+    ...meta,
+  });
   try {
     await prisma.$executeRaw`SELECT pg_notify('board_events', ${payload})`;
   } catch (error) {
@@ -15,7 +24,11 @@ export async function notifyBoard(boardId: string, actorId: string) {
   }
 }
 
-/** Publish a change to every board room in a workspace. */
+/**
+ * Publish a workspace-level change. Board-specific actions also call
+ * notifyBoard so an open board refreshes; workspace-level actions do not need
+ * to fan out to every board room.
+ */
 export async function notifyWorkspace(workspaceId: string, actorId: string) {
   const payload = JSON.stringify({
     workspaceId,
@@ -27,10 +40,4 @@ export async function notifyWorkspace(workspaceId: string, actorId: string) {
   } catch (error) {
     console.error("Failed to publish workspace event", error);
   }
-
-  const boards = await prisma.board.findMany({
-    where: { workspaceId },
-    select: { id: true },
-  });
-  await Promise.all(boards.map((board) => notifyBoard(board.id, actorId)));
 }

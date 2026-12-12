@@ -29,6 +29,7 @@ import {
   CheckCircle2,
   Flag,
   Loader2,
+  MessageSquare,
   MoreHorizontal,
   Paperclip,
   Plus,
@@ -73,6 +74,7 @@ import {
   applyFilters,
   emptyFilters,
   type BoardCard,
+  type BoardCommentEvent,
   type BoardFilters,
   type BoardList,
   type PresenceUser,
@@ -82,6 +84,7 @@ import {
   bulkUpdateCards,
   moveCard,
 } from "@/features/cards/actions";
+import { recordBoardViewAction } from "@/features/boards/actions";
 import { createList, moveList } from "@/features/lists/actions";
 import type { BoardData } from "@/lib/queries";
 import { coverStyle } from "@/lib/covers";
@@ -136,6 +139,38 @@ export function BoardView({
   useEffect(() => {
     setLists(board.lists);
   }, [board]);
+
+  useEffect(() => {
+    void recordBoardViewAction(board.id);
+  }, [board.id]);
+
+  useEffect(() => {
+    function onComment(event: Event) {
+      const detail = (event as CustomEvent<BoardCommentEvent>).detail;
+      if (!detail?.cardId || !detail.delta) return;
+      setLists((current) =>
+        current.map((list) => ({
+          ...list,
+          cards: list.cards.map((card) =>
+            card.id === detail.cardId
+              ? {
+                  ...card,
+                  _count: {
+                    comments: Math.max(
+                      0,
+                      card._count.comments + detail.delta,
+                    ),
+                  },
+                }
+              : card,
+          ),
+        })),
+      );
+    }
+    window.addEventListener("taskflow:board-comment", onComment);
+    return () =>
+      window.removeEventListener("taskflow:board-comment", onComment);
+  }, []);
 
   useEffect(() => {
     if (initialCardId) setSelectedCardId(initialCardId);
@@ -767,6 +802,7 @@ function CardDragPreview({
     card.priority !== "NONE" ||
     checklistTotal > 0 ||
     card.attachments.length > 0 ||
+    card._count.comments > 0 ||
     card.members.length > 0;
 
   return (
@@ -845,6 +881,12 @@ function CardDragPreview({
               <span className="inline-flex items-center gap-1">
                 <Paperclip className="size-3.5" />
                 {card.attachments.length}
+              </span>
+            )}
+            {card._count.comments > 0 && (
+              <span className="inline-flex items-center gap-1">
+                <MessageSquare className="size-3.5" />
+                {card._count.comments}
               </span>
             )}
             {card.members.length > 0 && (

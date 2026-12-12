@@ -98,7 +98,11 @@ export async function addComment(input: {
       entityId: comment.id,
       summary: `Commented on “${card.title}”`,
     });
-    await notifyBoard(card.boardId, user.id);
+    await notifyBoard(card.boardId, user.id, {
+      kind: "comment",
+      cardId: card.id,
+      delta: 1,
+    });
     return { commentId: comment.id };
   });
 }
@@ -122,7 +126,11 @@ export async function updateComment(input: {
       where: { id: comment.id },
       data: { body: data.body },
     });
-    await notifyBoard(comment.card.boardId, user.id);
+    await notifyBoard(comment.card.boardId, user.id, {
+      kind: "comment",
+      cardId: comment.card.id,
+      delta: 0,
+    });
     return undefined;
   });
 }
@@ -161,7 +169,11 @@ export async function deleteComment(
       entityId: comment.id,
       summary: `Deleted a comment on “${comment.card.title}”`,
     });
-    await notifyBoard(comment.card.boardId, user.id);
+    await notifyBoard(comment.card.boardId, user.id, {
+      kind: "comment",
+      cardId: comment.card.id,
+      delta: -1,
+    });
     return undefined;
   });
 }

@@ -8,7 +8,11 @@ import type { PresenceUser } from "@/features/boards/types";
 type BoardEvent = {
   boardId: string;
   actorId: string;
+  actorIds?: string[];
   at: number;
+  kind?: string;
+  cardId?: string;
+  delta?: number;
 };
 
 export function useBoardRealtime({
@@ -61,7 +65,19 @@ export function useBoardRealtime({
         if (!cancelled) setPresence(users);
       });
       socket.on("board-event", (event: BoardEvent) => {
-        if (cancelled || event.actorId === currentUserId) return;
+        if (cancelled) return;
+
+        if (event.kind === "comment" && event.cardId) {
+          window.dispatchEvent(
+            new CustomEvent("taskflow:board-comment", { detail: event }),
+          );
+          return;
+        }
+
+        const actors = event.actorIds?.length
+          ? event.actorIds
+          : [event.actorId];
+        if (actors.every((actorId) => actorId === currentUserId)) return;
         if (refreshTimer.current) window.clearTimeout(refreshTimer.current);
         refreshTimer.current = window.setTimeout(() => {
           eventHandler.current();
