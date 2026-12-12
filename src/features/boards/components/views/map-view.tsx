@@ -117,7 +117,7 @@ export function MapView({
   }, [cards]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-background lg:flex-row">
+    <div className="flex min-h-0 flex-1 flex-col bg-transparent lg:flex-row">
       <div className="relative min-h-[320px] flex-1">
         <div ref={containerRef} className="absolute inset-0 z-0" />
         {cards.length === 0 && (

@@ -5,15 +5,19 @@ import { Logo } from "@/components/brand/logo";
 
 export function AuthShell({ children }: { children: ReactNode }) {
   return (
-    <main className="relative flex min-h-dvh flex-col items-center justify-center bg-background px-4 py-12">
-      <ThemeToggle className="absolute top-4 right-4 text-muted-foreground" />
+    <main className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background px-4 py-12">
+      <div
+        aria-hidden
+        className="app-ambient pointer-events-none absolute inset-0"
+      />
+      <ThemeToggle className="absolute top-4 right-4 z-20 text-muted-foreground" />
 
-      <div className="w-full max-w-md">
+      <div className="relative z-10 w-full max-w-md">
         <div className="mb-7 flex justify-center">
           <Logo href="/" size="lg" />
         </div>
 
-        <div className="rounded-xl border border-border bg-card p-6 sm:p-7">
+        <div className="rounded-xl border border-border/60 bg-card p-6 backdrop-blur-2xl sm:p-7">
           {children}
         </div>
 

@@ -50,7 +50,7 @@ export function SidebarContent({
   ];
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
+    <div className="flex h-full min-h-0 flex-col bg-sidebar/50 text-sidebar-foreground backdrop-blur-2xl">
       <ScrollArea className="min-h-0 flex-1">
         <div className="space-y-1 p-3">
           {navigation.map((item) => {

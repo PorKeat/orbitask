@@ -38,7 +38,7 @@ test("light and dark mode switch, apply to boards, and persist", async ({
       .locator(".kanban-list")
       .first()
       .evaluate((node) => getComputedStyle(node).backgroundColor),
-  ).toBe("rgb(251, 251, 253)");
+  ).toBe("rgba(255, 255, 255, 0.46)");
 
   await page.getByRole("button", { name: "Add a card" }).first().click();
   const composer = page.getByPlaceholder("Enter a title…").first();

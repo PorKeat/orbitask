@@ -126,7 +126,6 @@ export function BoardHeader({
   role,
   currentUser,
   presence,
-  connected,
   cards,
   workspaceBoards,
   filters,
@@ -140,7 +139,6 @@ export function BoardHeader({
   role: Role;
   currentUser: PresenceUser;
   presence: PresenceUser[];
-  connected: boolean;
   cards: BoardCard[];
   workspaceBoards: Array<{ id: string; name: string }>;
   filters: BoardFilters;
@@ -435,10 +433,7 @@ export function BoardHeader({
                 <Search className="size-4.5" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>
-              Search this board
-              {connected ? " · live" : ""}
-            </TooltipContent>
+            <TooltipContent>Search this board</TooltipContent>
           </Tooltip>
 
           <Popover open={filterOpen} onOpenChange={setFilterOpen}>

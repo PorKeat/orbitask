@@ -2,7 +2,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export default function BoardLoading() {
   return (
-    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background">
+    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-transparent">
       <div className="shrink-0 border-b border-border bg-muted/40 px-4 py-3">
         <Skeleton className="h-2.5 w-40" />
         <Skeleton className="mt-2 h-6 w-56" />

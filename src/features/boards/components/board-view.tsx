@@ -150,7 +150,7 @@ export function BoardView({
   const [bulkPending, startBulkTransition] = useTransition();
   const overlayRef = useRef<HTMLDivElement>(null);
 
-  const { presence, connected } = useBoardRealtime({
+  const { presence } = useBoardRealtime({
     boardId: board.id,
     currentUserId: currentUser.id,
     onBoardEvent: () => router.refresh(),
@@ -508,15 +508,14 @@ export function BoardView({
       : { backgroundImage: coverStyle(board.coverPreset) };
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background">
-      <div className="shrink-0 border-b border-border/70 bg-background">
+    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-transparent">
+      <div className="shrink-0 border-b border-border/60 bg-background/35 backdrop-blur-2xl">
         <div className="h-0.5 w-full" style={background} />
         <BoardHeader
           board={board}
           role={role}
           currentUser={currentUser}
           presence={presence}
-          connected={connected}
           cards={allCards}
           workspaceBoards={workspaceBoards.map((item) => ({
             id: item.id,
@@ -593,7 +592,7 @@ export function BoardView({
         onDragEnd={onDragEnd}
         onDragCancel={finishDrag}
       >
-        <div className="relative flex min-h-0 flex-1 items-start gap-3 overflow-x-auto overflow-y-hidden bg-muted/25 px-3 py-3 sm:px-4">
+        <div className="relative flex min-h-0 flex-1 items-start gap-3 overflow-x-auto overflow-y-hidden bg-transparent px-3 py-3 sm:px-4">
           <SortableContext
             items={lists.map((list) => list.id)}
             strategy={horizontalListSortingStrategy}

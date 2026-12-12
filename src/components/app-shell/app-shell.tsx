@@ -38,7 +38,7 @@ export function AppShell({
   const isBoard = pathname.startsWith("/b/");
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const { connected: realtimeConnected } = useAppRealtime({
+  useAppRealtime({
     currentUserId: user.id,
     onEvent: () => router.refresh(),
   });
@@ -46,7 +46,11 @@ export function AppShell({
   return (
     <>
       <OfflineProvider userId={user.id} />
-      <div className="flex h-dvh flex-col overflow-hidden bg-background">
+      <div className="relative flex h-dvh flex-col overflow-hidden bg-transparent">
+        <div
+          aria-hidden
+          className="app-ambient pointer-events-none absolute inset-0 overflow-hidden"
+        />
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-3 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:ring-2 focus:ring-ring"
@@ -56,7 +60,6 @@ export function AppShell({
         <TopBar
           user={user}
           onOpenSidebar={() => setMobileOpen(true)}
-          realtimeConnected={realtimeConnected}
         />
 
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -91,8 +94,8 @@ export function AppShell({
           </SheetContent>
         </Sheet>
 
-        <div className="flex min-h-0 flex-1">
-          <aside className="hidden w-[240px] shrink-0 border-r border-sidebar-border lg:block">
+        <div className="relative z-10 flex min-h-0 flex-1">
+          <aside className="hidden w-[240px] shrink-0 border-r border-sidebar-border/70 lg:block">
             <SidebarContent
             workspaces={workspaces}
             myWorkCount={myWorkCount}

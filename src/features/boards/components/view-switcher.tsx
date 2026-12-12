@@ -49,9 +49,9 @@ export function ViewSwitcher({
   return (
     <nav
       aria-label="Board views"
-      className="flex shrink-0 items-center gap-3 overflow-x-auto border-b border-border/70 bg-background px-2 py-2 sm:px-3"
+      className="flex shrink-0 items-center gap-3 overflow-x-auto border-b border-border/60 bg-background/20 px-2 py-2 backdrop-blur-xl sm:px-3"
     >
-      <div className="flex items-center gap-0.5 rounded-lg border border-border/60 bg-muted/35 p-0.5">
+      <div className="flex items-center gap-0.5 rounded-lg border border-border/50 bg-background/45 p-0.5 backdrop-blur-md">
         {VIEWS.map((view) => {
           const Icon = view.icon;
           const selected = view.value === active;

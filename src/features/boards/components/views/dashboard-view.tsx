@@ -300,7 +300,7 @@ export function DashboardView({
   }
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto bg-muted/15">
+    <div className="min-h-0 flex-1 overflow-y-auto bg-transparent">
       <div className="space-y-4 px-3 py-4 sm:px-5">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat
