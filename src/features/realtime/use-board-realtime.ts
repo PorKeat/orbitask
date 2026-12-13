@@ -5,6 +5,8 @@ import { io, type Socket } from "socket.io-client";
 
 import type { PresenceUser } from "@/features/boards/types";
 
+import { realtimeConnection } from "./config";
+
 type BoardEvent = {
   boardId: string;
   actorId: string;
@@ -34,8 +36,8 @@ export function useBoardRealtime({
   }, [onBoardEvent]);
 
   useEffect(() => {
-    const url = process.env.NEXT_PUBLIC_REALTIME_URL;
-    if (!url) return;
+    const connection = realtimeConnection();
+    if (!connection) return;
 
     let cancelled = false;
     let socket: Socket | null = null;
@@ -48,7 +50,8 @@ export function useBoardRealtime({
     }
 
     try {
-      socket = io(url, {
+      socket = io(connection.url, {
+        path: connection.path,
         transports: ["websocket", "polling"],
         auth: async (callback: (data: { token?: string }) => void) => {
           try {

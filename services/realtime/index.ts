@@ -42,7 +42,10 @@ const allowedOrigins = (
   .map((origin) => origin.trim())
   .filter(Boolean);
 
+const socketPath = process.env.REALTIME_PATH?.trim() || "/socket.io";
+
 const io = new Server(httpServer, {
+  path: socketPath,
   cors: {
     origin: allowedOrigins,
     credentials: true,
@@ -265,6 +268,20 @@ async function startListener() {
 httpServer.listen(port, () => {
   console.log(`Realtime service listening on http://localhost:${port}`);
 });
+
+let shuttingDown = false;
+async function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log("Realtime service shutting down…");
+  io.close();
+  httpServer.close();
+  await pool.end().catch(() => undefined);
+  process.exit(0);
+}
+
+process.on("SIGINT", () => void shutdown());
+process.on("SIGTERM", () => void shutdown());
 
 startListener().catch((error) => {
   console.error("Failed to start realtime listener", error);

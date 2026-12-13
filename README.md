@@ -154,7 +154,8 @@ pnpm build        # Production build
 pnpm start        # Production server
 pnpm lint         # ESLint
 pnpm typecheck    # tsc --noEmit
-pnpm db:push      # Sync Prisma schema
+pnpm db:push      # Sync Prisma schema (local development)
+pnpm db:migrate   # Apply versioned migrations (production)
 pnpm db:studio    # Prisma Studio
 pnpm realtime     # Socket.IO realtime service
 pnpm worker       # Email outbox worker (log driver locally, Resend in production)
@@ -211,23 +212,53 @@ docker/                   Postgres init + Keycloak realm import
 
 ## Realtime deployment
 
-Realtime runs as a separate Node process. For a production deployment:
+Realtime runs as a separate Node process. In Kubernetes it is exposed by the
+same Traefik ingress as the web app under `/realtime/socket.io`, so the browser
+uses the current origin and needs no separate DNS record:
 
 ```env
-AUTH_URL="https://app.example.com"
-NEXT_PUBLIC_REALTIME_URL="https://realtime.example.com"
-REALTIME_CORS_ORIGINS="https://app.example.com"
+AUTH_URL="https://orbitask.unity-workspace.com"
+REALTIME_PATH="/realtime/socket.io"
+REALTIME_CORS_ORIGINS="https://orbitask.unity-workspace.com"
 REALTIME_TICKET_SECRET="a-long-random-secret"
 ```
 
-- Terminate TLS in front of both Next.js and the realtime service so browsers use `wss://`.
+- For local development, set `NEXT_PUBLIC_REALTIME_URL="http://localhost:3001"`
+  and leave `REALTIME_PATH` unset. The client then uses the standalone realtime
+  port and the default `/socket.io` path.
+- Terminate TLS in front of the ingress so browsers use `wss://`.
 - Set `REALTIME_CORS_ORIGINS` to the exact browser origin(s); it is comma-separated.
-- Run `pnpm build && pnpm start`, `pnpm realtime`, and `pnpm worker` for multi-user use. Development mode compiles on demand and is not a realistic performance test.
+- Run `pnpm build`, `pnpm realtime`, and `pnpm worker` for multi-user use. Development mode compiles on demand and is not a realistic performance test.
 - Set `EMAIL_DRIVER=resend`, `RESEND_API_KEY`, and a verified `EMAIL_FROM` in production. Local development uses `EMAIL_DRIVER=log`.
 - Configure SPF, DKIM, and DMARC for the sending domain before enabling production email.
 - Socket.IO prefers WebSocket and falls back to HTTP polling when WebSocket is blocked.
 - Presence is held in memory, so run one realtime instance unless you add a shared adapter.
 - The service worker caches recently visited pages for offline reads. Bump `VERSION` in `public/sw.js` with every deploy that changes client chunks, so old caches are discarded.
+
+## Production deployment
+
+The container image, Helm chart, Vault bootstrap script, and Woodpecker pipeline
+are documented in [`deploy/README.md`](./deploy/README.md). The GitOps values
+and Argo CD Applications live in the private
+[`PorKeat/orbitask-gitops`](https://github.com/PorKeat/orbitask-gitops)
+repository.
+
+High-level flow:
+
+```text
+push main  -> Woodpecker verify + build SHA image + scan
+           -> bump orbitask-gitops staging image tag
+           -> Argo CD syncs orbitask-staging
+
+push v*    -> Woodpecker verify + build release image + scan
+           -> bump orbitask-gitops production image tag
+           -> Argo CD syncs orbitask
+```
+
+The Helm chart runs the web, realtime, worker, PostgreSQL, migration hook, and
+Traefik ingress in the `orbitask` and `orbitask-staging` namespaces. Secrets are
+created from Vault into `orbitask-secrets`; MinIO's private CA is mounted for
+S3 TLS. See `deploy/README.md` for the first-rollout checklist.
 
 For 5–6 concurrent users, one app process and one realtime process are sufficient. The main scaling cost is board size, not socket count; comments and activity are intentionally lazy-loaded.
 

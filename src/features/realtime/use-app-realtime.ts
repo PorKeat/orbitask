@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 
+import { realtimeConnection } from "./config";
+
 type WorkspaceEvent = {
   workspaceId: string;
   boardId?: string;
@@ -26,8 +28,8 @@ export function useAppRealtime({
   }, [onEvent]);
 
   useEffect(() => {
-    const url = process.env.NEXT_PUBLIC_REALTIME_URL;
-    if (!url) return;
+    const connection = realtimeConnection();
+    if (!connection) return;
 
     let cancelled = false;
     let socket: Socket | null = null;
@@ -40,7 +42,8 @@ export function useAppRealtime({
     }
 
     try {
-      socket = io(url, {
+      socket = io(connection.url, {
+        path: connection.path,
         transports: ["websocket", "polling"],
         auth: async (callback: (data: { token?: string }) => void) => {
           try {

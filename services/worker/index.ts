@@ -1,11 +1,14 @@
 import "dotenv/config";
 
+import { createServer } from "node:http";
+
 import { prisma } from "../../src/lib/db";
 
 const driver = (process.env.EMAIL_DRIVER ?? "log").toLowerCase();
 const resendKey = process.env.RESEND_API_KEY?.trim();
 const from = process.env.EMAIL_FROM?.trim();
 const intervalMs = Number(process.env.EMAIL_WORKER_INTERVAL_MS ?? 5000);
+const healthPort = Number(process.env.WORKER_HEALTH_PORT ?? 3002);
 
 if (driver === "resend" && (!resendKey || !from)) {
   console.error("RESEND_API_KEY and EMAIL_FROM are required for resend.");
@@ -130,20 +133,40 @@ async function main() {
     data: { status: "PENDING", scheduledAt: new Date() },
   });
 
+  const healthServer = createServer(async (request, response) => {
+    if (request.url !== "/health") {
+      response.writeHead(404);
+      response.end();
+      return;
+    }
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ status: "ok" }));
+    } catch {
+      response.writeHead(503, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ status: "error" }));
+    }
+  });
+  healthServer.listen(healthPort, "0.0.0.0", () => {
+    console.log(`Email worker health endpoint on :${healthPort}/health`);
+  });
+
   console.log(`Email worker started (driver=${driver}).`);
   await processOutbox();
   setInterval(() => {
     void processOutbox();
   }, intervalMs);
-}
 
-async function shutdown() {
-  await prisma.$disconnect();
-  process.exit(0);
+  process.on("SIGINT", () => {
+    healthServer.close();
+    void prisma.$disconnect().finally(() => process.exit(0));
+  });
+  process.on("SIGTERM", () => {
+    healthServer.close();
+    void prisma.$disconnect().finally(() => process.exit(0));
+  });
 }
-
-process.on("SIGINT", () => void shutdown());
-process.on("SIGTERM", () => void shutdown());
 
 main().catch(async (error) => {
   console.error("Email worker failed to start", error);

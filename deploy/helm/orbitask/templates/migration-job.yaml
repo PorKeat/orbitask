@@ -1,0 +1,69 @@
+{{- if .Values.migration.enabled }}
+{{- if and (not .Values.postgres.enabled) (not .Values.migration.databaseHost) }}
+{{- fail "migration.databaseHost is required when postgres.enabled is false" }}
+{{- end }}
+{{- $databaseHost := .Values.migration.databaseHost | default (include "orbitask.postgresName" .) }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "orbitask.fullname" . }}-migrate
+  labels:
+    {{- include "orbitask.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migration
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: {{ .Values.migration.backoffLimit }}
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        {{- include "orbitask.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: migration
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ include "orbitask.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      initContainers:
+        - name: wait-for-postgres
+          image: {{ .Values.postgres.image }}
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -c
+            - |
+              until pg_isready -h {{ $databaseHost }} -p {{ .Values.migration.databasePort }}; do
+                echo "waiting for postgres";
+                sleep 2;
+              done
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+      containers:
+        - name: migrate
+          image: {{ include "orbitask.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - node_modules/.bin/prisma
+            - migrate
+            - deploy
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          envFrom:
+            {{- include "orbitask.envFrom" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}

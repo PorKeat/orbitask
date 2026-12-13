@@ -1,0 +1,146 @@
+# Woodpecker CI for PorKeat/orbitask.
+#
+# Required repository secrets:
+#   ghcr_username       GitHub username or bot account
+#   ghcr_token          PAT with write:packages
+#   gitops_deploy_key   private SSH deploy key with write access to
+#                       PorKeat/orbitask-gitops
+#
+# The docker-buildx steps are privileged. The Woodpecker repository must be
+# trusted and the instance must allow the plugin image.
+#
+# Flow:
+#   pull_request -> verify only
+#   push main    -> verify, build SHA image, scan, bump staging values
+#   tag v*       -> verify, build release image, scan, bump production values
+
+steps:
+  - name: verify
+    image: node:22-bookworm-slim
+    commands:
+      - corepack enable
+      - corepack prepare pnpm@11.9.0 --activate
+      - pnpm install --frozen-lockfile
+      - pnpm typecheck
+      - pnpm lint
+      - pnpm test
+    when:
+      - event: [pull_request, push, tag]
+
+  - name: build-staging
+    image: woodpeckerci/plugin-docker-buildx:6.1.2
+    privileged: true
+    depends_on: [verify]
+    settings:
+      repo: ghcr.io/por-keat/orbitask
+      registry: ghcr.io
+      dockerfile: Dockerfile
+      platforms: linux/amd64
+      tags: ${CI_COMMIT_SHA}
+      cache_images:
+        - ghcr.io/por-keat/orbitask:buildcache
+      username:
+        from_secret: ghcr_username
+      password:
+        from_secret: ghcr_token
+    when:
+      - event: push
+        branch: main
+
+  - name: scan-staging
+    image: aquasec/trivy:0.62.1
+    depends_on: [build-staging]
+    environment:
+      TRIVY_USERNAME:
+        from_secret: ghcr_username
+      TRIVY_PASSWORD:
+        from_secret: ghcr_token
+    commands:
+      - trivy image --no-progress --ignore-unfixed --exit-code 1 --severity HIGH,CRITICAL ghcr.io/por-keat/orbitask:${CI_COMMIT_SHA}
+    when:
+      - event: push
+        branch: main
+
+  - name: deploy-staging
+    image: alpine:3.21
+    depends_on: [scan-staging]
+    environment:
+      GITOPS_REPO: git@github.com:PorKeat/orbitask-gitops.git
+      GITOPS_DEPLOY_KEY:
+        from_secret: gitops_deploy_key
+    commands:
+      - apk add --no-cache git openssh-client yq
+      - mkdir -p /root/.ssh
+      - printf '%s\n' "$GITOPS_DEPLOY_KEY" > /root/.ssh/id_ed25519
+      - chmod 600 /root/.ssh/id_ed25519
+      - export GIT_SSH_COMMAND="ssh -i /root/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new"
+      - git clone --depth 1 "$GITOPS_REPO" /tmp/orbitask-gitops
+      - cd /tmp/orbitask-gitops
+      - yq -i '.image.tag = strenv(CI_COMMIT_SHA)' apps/orbitask/staging/values.yaml
+      - git config user.name "woodpecker"
+      - git config user.email "woodpecker@unity-workspace.com"
+      - git add apps/orbitask/staging/values.yaml
+      - git diff --cached --quiet || git commit -m "Deploy orbitask ${CI_COMMIT_SHA} to staging"
+      - git push origin HEAD:main
+    when:
+      - event: push
+        branch: main
+
+  - name: build-prod
+    image: woodpeckerci/plugin-docker-buildx:6.1.2
+    privileged: true
+    depends_on: [verify]
+    settings:
+      repo: ghcr.io/por-keat/orbitask
+      registry: ghcr.io
+      dockerfile: Dockerfile
+      platforms: linux/amd64
+      tags: ${CI_COMMIT_TAG}
+      cache_images:
+        - ghcr.io/por-keat/orbitask:buildcache
+      username:
+        from_secret: ghcr_username
+      password:
+        from_secret: ghcr_token
+    when:
+      - event: tag
+        ref: refs/tags/v*
+
+  - name: scan-prod
+    image: aquasec/trivy:0.62.1
+    depends_on: [build-prod]
+    environment:
+      TRIVY_USERNAME:
+        from_secret: ghcr_username
+      TRIVY_PASSWORD:
+        from_secret: ghcr_token
+    commands:
+      - trivy image --no-progress --ignore-unfixed --exit-code 1 --severity HIGH,CRITICAL ghcr.io/por-keat/orbitask:${CI_COMMIT_TAG}
+    when:
+      - event: tag
+        ref: refs/tags/v*
+
+  - name: deploy-prod
+    image: alpine:3.21
+    depends_on: [scan-prod]
+    environment:
+      GITOPS_REPO: git@github.com:PorKeat/orbitask-gitops.git
+      GITOPS_DEPLOY_KEY:
+        from_secret: gitops_deploy_key
+    commands:
+      - apk add --no-cache git openssh-client yq
+      - mkdir -p /root/.ssh
+      - printf '%s\n' "$GITOPS_DEPLOY_KEY" > /root/.ssh/id_ed25519
+      - chmod 600 /root/.ssh/id_ed25519
+      - export GIT_SSH_COMMAND="ssh -i /root/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new"
+      - git clone --depth 1 "$GITOPS_REPO" /tmp/orbitask-gitops
+      - cd /tmp/orbitask-gitops
+      - yq -i '.image.tag = strenv(CI_COMMIT_TAG)' apps/orbitask/prod/values.yaml
+      - git config user.name "woodpecker"
+      - git config user.email "woodpecker@unity-workspace.com"
+      - git add apps/orbitask/prod/values.yaml
+      - git diff --cached --quiet || git commit -m "Release orbitask ${CI_COMMIT_TAG}"
+      - git push origin HEAD:main
+    when:
+      - event: tag
+        ref: refs/tags/v*

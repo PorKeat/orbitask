@@ -1,0 +1,17 @@
+.git
+.gitignore
+.github
+.woodpecker.yml
+.next
+node_modules
+uploads
+test-results
+playwright-report
+coverage
+.env
+.env.*
+!.env.example
+*.log
+*.tsbuildinfo
+tmp-*
+create-board-*.png
