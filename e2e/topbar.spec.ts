@@ -27,6 +27,7 @@ test("topbar help, notifications, and account menu actions", async ({ page }) =>
   await expect(
     page.getByRole("menuitem", { name: "Shortcuts" }),
   ).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Settings" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
 
   await page.getByRole("menuitem", { name: "Create workspace" }).click();

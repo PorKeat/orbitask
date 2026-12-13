@@ -4,12 +4,17 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  ArrowLeft,
+  Bell,
   ChevronRight,
   Home,
+  Keyboard,
   LayoutGrid,
   ListChecks,
+  Palette,
   Plus,
   Settings,
+  UserRound,
   Users,
 } from "lucide-react";
 
@@ -57,6 +62,68 @@ function SidebarLabel({
   );
 }
 
+const SETTINGS_SECTIONS = [
+  { href: "/settings/profile", label: "Profile", icon: UserRound },
+  { href: "/settings/appearance", label: "Appearance", icon: Palette },
+  { href: "/settings/notifications", label: "Notifications", icon: Bell },
+  { href: "/settings/workspaces", label: "Workspaces", icon: LayoutGrid },
+  { href: "/settings/shortcuts", label: "Shortcuts", icon: Keyboard },
+];
+
+function SettingsSidebar({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = usePathname();
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
+      <div className="border-b border-sidebar-border/70 px-3 py-3">
+        <Link
+          href="/"
+          onClick={onNavigate}
+          className="flex h-8 w-fit items-center gap-1.5 rounded-md px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring/60 focus-visible:outline-none"
+        >
+          <ArrowLeft className="size-3.5" />
+          Back to app
+        </Link>
+        <div className="mt-3 flex items-center gap-2 px-1.5">
+          <Settings className="size-4 text-brand" />
+          <p className="text-sm font-semibold">Settings</p>
+        </div>
+      </div>
+
+      <nav aria-label="Settings" className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-3">
+        {SETTINGS_SECTIONS.map((section) => {
+          const Icon = section.icon;
+          const active =
+            pathname === section.href ||
+            (pathname === "/settings" && section.href === "/settings/appearance");
+          return (
+            <Link
+              key={section.href}
+              href={section.href}
+              onClick={onNavigate}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors",
+                active
+                  ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                  : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+              )}
+            >
+              <Icon
+                className={cn(
+                  "size-4 shrink-0",
+                  active ? "text-brand" : "text-sidebar-foreground/60",
+                )}
+              />
+              {section.label}
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
+
 export function SidebarContent({
   workspaces,
   myWorkCount = 0,
@@ -94,6 +161,11 @@ export function SidebarContent({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sidebarCollapsedDefault]);
   const [createOpen, setCreateOpen] = useState(false);
+
+  if (pathname === "/settings" || pathname.startsWith("/settings/")) {
+    return <SettingsSidebar onNavigate={onNavigate} />;
+  }
+
   const navigation = [
     { label: "Home", href: "/", icon: Home, count: 0 },
     { label: "My work", href: "/my-work", icon: ListChecks, count: myWorkCount },

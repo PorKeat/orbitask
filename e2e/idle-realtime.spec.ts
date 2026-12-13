@@ -53,7 +53,10 @@ test("My Work refreshes while idle when a teammate edits a card", async ({
   await page.keyboard.press("Escape");
 
   await page.goto("/my-work");
-  await expect(page.getByText(cardName, { exact: true })).toBeVisible();
+  const myWorkCard = page
+    .locator("#main-content")
+    .getByText(cardName, { exact: true });
+  await expect(myWorkCard.first()).toBeVisible();
 
   const bobContext = await browser.newContext();
   const bobPage = await bobContext.newPage();
@@ -71,7 +74,7 @@ test("My Work refreshes while idle when a teammate edits a card", async ({
   await bobPage.keyboard.press("Escape");
 
   // Alice never navigates or reloads: the app shell's user socket refreshes it.
-  await expect(page.getByText(cardName, { exact: true })).toHaveCount(0, {
+  await expect(myWorkCard).toHaveCount(0, {
     timeout: 15_000,
   });
 

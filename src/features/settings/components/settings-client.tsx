@@ -24,6 +24,13 @@ import { setThemeWithTransition } from "@/lib/theme";
 import type { CurrentUser } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+export type SettingsSection =
+  | "profile"
+  | "appearance"
+  | "notifications"
+  | "workspaces"
+  | "shortcuts";
+
 type ThemeValue = "light" | "dark" | "system";
 type DensityValue = "comfortable" | "compact";
 
@@ -90,9 +97,11 @@ function SwitchRow({
 export function SettingsClient({
   user,
   workspaces,
+  section,
 }: {
   user: CurrentUser;
   workspaces: Array<{ id: string; name: string; color: string }>;
+  section: SettingsSection;
 }) {
   const { theme, setTheme } = useTheme();
   const { density, setDensity } = useDensity();
@@ -113,6 +122,7 @@ export function SettingsClient({
 
   return (
     <div className="space-y-6">
+      {section === "appearance" && (
       <Section
         title="Appearance"
         description="Choose how Orbitask looks and moves on this device."
@@ -215,7 +225,9 @@ export function SettingsClient({
           </div>
         </div>
       </Section>
+      )}
 
+      {section === "notifications" && (
       <Section
         title="Notifications"
         description="Control in-app alerts. Orbitask does not send email or push notifications."
@@ -227,7 +239,9 @@ export function SettingsClient({
           onCheckedChange={setMentionNotifications}
         />
       </Section>
+      )}
 
+      {section === "profile" && (
       <Section
         title="Profile"
         description="Your identity comes from Keycloak and is shown across your workspaces."
@@ -244,7 +258,9 @@ export function SettingsClient({
           </div>
         </div>
       </Section>
+      )}
 
+      {section === "workspaces" && (
       <Section
         title="Workspaces"
         description="Open workspace settings to manage members, permissions, and defaults."
@@ -274,7 +290,9 @@ export function SettingsClient({
           </div>
         )}
       </Section>
+      )}
 
+      {section === "shortcuts" && (
       <Section
         title="Shortcuts"
         description="The shortcuts Orbitask actually implements."
@@ -309,6 +327,8 @@ export function SettingsClient({
           help.
         </p>
       </Section>
+      )}
+
     </div>
   );
 }

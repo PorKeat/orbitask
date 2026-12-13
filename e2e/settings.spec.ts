@@ -28,12 +28,37 @@ test("settings control appearance and workspace defaults", async ({ page }) => {
   await page.getByRole("switch", { name: "Reduce motion" }).click();
   await expect(page.locator("html")).toHaveClass(/reduce-motion/);
 
+  const settingsNav = page.getByRole("navigation", { name: "Settings" });
+  await settingsNav.getByRole("link", { name: "Notifications" }).click();
+  await expect(page).toHaveURL(/\/settings\/notifications/);
   const bell = page.getByRole("button", { name: /Notifications/ });
   await expect(bell).toBeVisible();
   await page.getByRole("switch", { name: "Mention notifications" }).click();
   await expect(bell).toHaveCount(0);
   await page.getByRole("switch", { name: "Mention notifications" }).click();
   await expect(bell).toBeVisible();
+
+  await settingsNav.getByRole("link", { name: "Profile" }).click();
+  await expect(page).toHaveURL(/\/settings\/profile/);
+  await expect(page.getByText("alice@example.com")).toBeVisible();
+
+  await settingsNav.getByRole("link", { name: "Workspaces" }).click();
+  await expect(page).toHaveURL(/\/settings\/workspaces/);
+  await expect(
+    page.getByRole("link", { name: new RegExp("Settings Space") }).first(),
+  ).toBeVisible();
+
+  await settingsNav.getByRole("link", { name: "Shortcuts" }).click();
+  await expect(page).toHaveURL(/\/settings\/shortcuts/);
+  await expect(
+    page.getByText("Search boards, cards, comments, and files", { exact: true }),
+  ).toBeVisible();
+
+  await settingsNav.getByRole("link", { name: "Appearance" }).click();
+  await expect(page).toHaveURL(/\/settings\/appearance/);
+  await expect(
+    page.getByRole("button", { name: "Light", exact: true }),
+  ).toBeVisible();
 
   await page.goto(`/w/${workspaceId}/settings`);
   await page
