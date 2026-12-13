@@ -45,11 +45,13 @@ export function InviteDialog({
   workspaceName,
   open,
   onOpenChange,
+  canInviteAdmins = true,
 }: {
   workspaceId: string;
   workspaceName: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  canInviteAdmins?: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -192,7 +194,11 @@ export function InviteDialog({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="MEMBER">Member — can edit work</SelectItem>
-              <SelectItem value="ADMIN">Admin — can manage people</SelectItem>
+              {canInviteAdmins && (
+                <SelectItem value="ADMIN">
+                  Admin — can manage people
+                </SelectItem>
+              )}
             </SelectContent>
           </Select>
         </div>

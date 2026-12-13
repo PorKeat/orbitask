@@ -67,8 +67,12 @@ test("methodology views, sprints, table, calendar, timeline, dashboard, and map"
   await page.waitForTimeout(800);
   await page.reload();
   await expect(
-    page.locator("tr").filter({ hasText: cardName }).getByText("High"),
-  ).toBeVisible();
+    page
+      .locator("tr")
+      .filter({ hasText: cardName })
+      .getByRole("combobox")
+      .nth(1),
+  ).toContainText("High");
 
   // Give the card a due date and location from the card detail.
   await page.locator("tr").filter({ hasText: cardName }).getByRole("button", { name: cardName, exact: true }).click();

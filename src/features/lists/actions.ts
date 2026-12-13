@@ -4,6 +4,7 @@ import { generateKeyBetween } from "fractional-indexing";
 import { z } from "zod";
 
 import { safeAction } from "@/lib/actions";
+import { recordAudit } from "@/lib/audit";
 import type { ActionResult } from "@/lib/action-state";
 import { requireBoardAccess } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -139,5 +140,276 @@ export async function updateListWipLimit(input: {
     });
     await notifyBoard(list.boardId, user.id);
     return undefined;
+  });
+}
+
+
+const listColorSchema = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{6}$/, "Pick a valid color")
+  .nullable();
+
+const listSortSchema = z.enum(["MANUAL", "DUE", "PRIORITY", "CREATED"]);
+
+export async function updateListColor(input: {
+  listId: string;
+  color: string | null;
+}): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const data = z
+      .object({
+        listId: z.string().min(1),
+        color: listColorSchema,
+      })
+      .parse(input);
+    const list = await prisma.list.findUnique({
+      where: { id: data.listId },
+      select: { boardId: true },
+    });
+    if (!list) throw new Error("List not found.");
+    const { user } = await requireBoardAccess(list.boardId);
+    await prisma.list.update({
+      where: { id: data.listId },
+      data: { color: data.color },
+    });
+    await notifyBoard(list.boardId, user.id);
+    return undefined;
+  });
+}
+
+export async function updateListSortMode(input: {
+  listId: string;
+  sortMode: "MANUAL" | "DUE" | "PRIORITY" | "CREATED";
+}): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const data = z
+      .object({
+        listId: z.string().min(1),
+        sortMode: listSortSchema,
+      })
+      .parse(input);
+    const list = await prisma.list.findUnique({
+      where: { id: data.listId },
+      select: { boardId: true },
+    });
+    if (!list) throw new Error("List not found.");
+    const { user } = await requireBoardAccess(list.boardId);
+    await prisma.list.update({
+      where: { id: data.listId },
+      data: { sortMode: data.sortMode },
+    });
+    await notifyBoard(list.boardId, user.id);
+    return undefined;
+  });
+}
+
+export async function archiveList(
+  listId: string,
+): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const data = z.string().min(1).parse(listId);
+    const list = await prisma.list.findUnique({
+      where: { id: data },
+      select: { boardId: true, title: true },
+    });
+    if (!list) throw new Error("List not found.");
+    const { user } = await requireBoardAccess(list.boardId);
+    await prisma.list.update({
+      where: { id: data },
+      data: { archivedAt: new Date() },
+    });
+    await recordAudit({
+      workspaceId: (await prisma.board.findUnique({
+        where: { id: list.boardId },
+        select: { workspaceId: true },
+      }))!.workspaceId,
+      boardId: list.boardId,
+      actorId: user.id,
+      action: "list.archived",
+      entityType: "list",
+      entityId: data,
+      summary: `Archived list “${list.title}”`,
+    });
+    await notifyBoard(list.boardId, user.id);
+    return undefined;
+  });
+}
+
+export async function restoreList(
+  listId: string,
+): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const data = z.string().min(1).parse(listId);
+    const list = await prisma.list.findUnique({
+      where: { id: data },
+      select: { boardId: true, title: true },
+    });
+    if (!list) throw new Error("List not found.");
+    const { user } = await requireBoardAccess(list.boardId);
+    await prisma.list.update({
+      where: { id: data },
+      data: { archivedAt: null },
+    });
+    await recordAudit({
+      workspaceId: (await prisma.board.findUnique({
+        where: { id: list.boardId },
+        select: { workspaceId: true },
+      }))!.workspaceId,
+      boardId: list.boardId,
+      actorId: user.id,
+      action: "list.restored",
+      entityType: "list",
+      entityId: data,
+      summary: `Restored list “${list.title}”`,
+    });
+    await notifyBoard(list.boardId, user.id);
+    return undefined;
+  });
+}
+
+export async function duplicateList(
+  listId: string,
+): Promise<ActionResult<{ listId: string }>> {
+  return safeAction(async () => {
+    const data = z.string().min(1).parse(listId);
+    const list = await prisma.list.findUnique({
+      where: { id: data },
+      include: {
+        cards: {
+          orderBy: { position: "asc" },
+          include: {
+            labels: true,
+            members: true,
+            checklists: { include: { items: true } },
+          },
+        },
+      },
+    });
+    if (!list) throw new Error("List not found.");
+    const { user } = await requireBoardAccess(list.boardId);
+
+    const next = await prisma.list.findFirst({
+      where: { boardId: list.boardId, position: { gt: list.position } },
+      orderBy: { position: "asc" },
+      select: { position: true },
+    });
+    const position = generateKeyBetween(list.position, next?.position ?? null);
+
+    const copy = await prisma.$transaction(async (tx) => {
+      const created = await tx.list.create({
+        data: {
+          boardId: list.boardId,
+          title: `${list.title} (copy)`,
+          color: list.color,
+          position,
+          wipLimit: list.wipLimit,
+          sortMode: list.sortMode,
+        },
+      });
+
+      let previousCardPosition: string | null = null;
+      for (const card of list.cards) {
+        previousCardPosition = generateKeyBetween(
+          previousCardPosition,
+          null,
+        );
+        await tx.card.create({
+          data: {
+            boardId: list.boardId,
+            listId: created.id,
+            title: card.title,
+            description: card.description,
+            acceptanceCriteria: card.acceptanceCriteria,
+            position: previousCardPosition,
+            dueAt: card.dueAt,
+            startDate: card.startDate,
+            completed: card.completed,
+            completedAt: card.completedAt,
+            priority: card.priority,
+            recurrence: card.recurrence,
+            storyPoints: card.storyPoints,
+            sprintId: card.sprintId,
+            milestoneId: card.milestoneId,
+            locationName: card.locationName,
+            latitude: card.latitude,
+            longitude: card.longitude,
+            createdById: user.id,
+            labels: {
+              create: card.labels.map((label) => ({
+                labelId: label.labelId,
+              })),
+            },
+            members: {
+              create: card.members.map((member) => ({
+                userId: member.userId,
+              })),
+            },
+            checklists: {
+              create: card.checklists.map((checklist) => ({
+                title: checklist.title,
+                position: checklist.position,
+                items: {
+                  create: checklist.items.map((item) => ({
+                    content: item.content,
+                    done: item.done,
+                    position: item.position,
+                  })),
+                },
+              })),
+            },
+          },
+        });
+      }
+
+      return created;
+    });
+
+    await recordAudit({
+      workspaceId: (await prisma.board.findUnique({
+        where: { id: list.boardId },
+        select: { workspaceId: true },
+      }))!.workspaceId,
+      boardId: list.boardId,
+      actorId: user.id,
+      action: "list.duplicated",
+      entityType: "list",
+      entityId: copy.id,
+      summary: `Duplicated list “${list.title}”`,
+    });
+    await notifyBoard(list.boardId, user.id);
+    return { listId: copy.id };
+  });
+}
+
+export async function clearCompletedCards(
+  listId: string,
+): Promise<ActionResult<{ count: number }>> {
+  return safeAction(async () => {
+    const data = z.string().min(1).parse(listId);
+    const list = await prisma.list.findUnique({
+      where: { id: data },
+      select: { boardId: true, title: true },
+    });
+    if (!list) throw new Error("List not found.");
+    const { user } = await requireBoardAccess(list.boardId);
+    const result = await prisma.card.deleteMany({
+      where: { listId: data, completed: true },
+    });
+    if (result.count > 0) {
+      await recordAudit({
+        workspaceId: (await prisma.board.findUnique({
+          where: { id: list.boardId },
+          select: { workspaceId: true },
+        }))!.workspaceId,
+        boardId: list.boardId,
+        actorId: user.id,
+        action: "list.completed_cleared",
+        entityType: "list",
+        entityId: data,
+        summary: `Cleared ${result.count} completed ${result.count === 1 ? "card" : "cards"} from “${list.title}”`,
+      });
+    }
+    await notifyBoard(list.boardId, user.id);
+    return { count: result.count };
   });
 }

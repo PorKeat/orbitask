@@ -23,7 +23,10 @@ export function setThemeWithTransition(
     flushSync(() => setTheme(theme));
   };
 
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+    document.documentElement.classList.contains("reduce-motion")
+  ) {
     apply();
     return;
   }

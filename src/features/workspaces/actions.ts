@@ -24,10 +24,25 @@ const createWorkspaceSchema = z.object({
   color: hexColor.optional(),
 });
 
+const boardVisibilitySchema = z.enum(["PRIVATE", "WORKSPACE", "PUBLIC"]);
+const boardMethodologySchema = z.enum([
+  "KANBAN",
+  "SCRUM",
+  "SCRUMBAN",
+  "AGILE",
+  "WATERFALL",
+  "HYBRID",
+]);
+
 const updateWorkspaceSchema = z.object({
   workspaceId: z.string().min(1),
   name: z.string().trim().min(2, "Workspace name must be at least 2 characters").max(60).optional(),
   color: hexColor.optional(),
+  description: z.string().trim().max(500).nullable().optional(),
+  defaultBoardVisibility: boardVisibilitySchema.optional(),
+  defaultMethodology: boardMethodologySchema.optional(),
+  membersCanCreateBoards: z.boolean().optional(),
+  membersCanInvite: z.boolean().optional(),
 });
 
 const inviteSchema = z.object({
@@ -70,6 +85,17 @@ export async function updateWorkspace(input: {
   workspaceId: string;
   name?: string;
   color?: string;
+  description?: string | null;
+  defaultBoardVisibility?: "PRIVATE" | "WORKSPACE" | "PUBLIC";
+  defaultMethodology?:
+    | "KANBAN"
+    | "SCRUM"
+    | "SCRUMBAN"
+    | "AGILE"
+    | "WATERFALL"
+    | "HYBRID";
+  membersCanCreateBoards?: boolean;
+  membersCanInvite?: boolean;
 }): Promise<ActionResult<{ workspaceId: string }>> {
   return safeAction(async () => {
     const data = updateWorkspaceSchema.parse(input);
@@ -79,6 +105,21 @@ export async function updateWorkspace(input: {
       data: {
         ...(data.name ? { name: data.name } : {}),
         ...(data.color ? { color: data.color } : {}),
+        ...(data.description !== undefined
+          ? { description: data.description }
+          : {}),
+        ...(data.defaultBoardVisibility
+          ? { defaultBoardVisibility: data.defaultBoardVisibility }
+          : {}),
+        ...(data.defaultMethodology
+          ? { defaultMethodology: data.defaultMethodology }
+          : {}),
+        ...(data.membersCanCreateBoards !== undefined
+          ? { membersCanCreateBoards: data.membersCanCreateBoards }
+          : {}),
+        ...(data.membersCanInvite !== undefined
+          ? { membersCanInvite: data.membersCanInvite }
+          : {}),
       },
     });
     await recordAudit({
@@ -91,6 +132,7 @@ export async function updateWorkspace(input: {
     });
     await notifyWorkspace(data.workspaceId, user.id);
     revalidatePath("/");
+    revalidatePath("/settings");
     revalidatePath(`/w/${data.workspaceId}`);
     revalidatePath(`/w/${data.workspaceId}/settings`);
     return { workspaceId: data.workspaceId };
@@ -118,7 +160,16 @@ export async function createWorkspaceInvite(input: {
 > {
   return safeAction(async () => {
     const data = inviteSchema.parse(input);
-    const { user } = await requireWorkspaceAccess(data.workspaceId, "ADMIN");
+    const { user, workspace, membership } = await requireWorkspaceAccess(
+      data.workspaceId,
+      "MEMBER",
+    );
+    if (!workspace.membersCanInvite && membership.role === "MEMBER") {
+      throw new Error("Only workspace admins can create invite links.");
+    }
+    if (membership.role === "MEMBER" && data.role === "ADMIN") {
+      throw new Error("Only workspace admins can invite admins.");
+    }
 
     const recent = await prisma.workspaceInvite.count({
       where: {

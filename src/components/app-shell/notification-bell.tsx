@@ -5,6 +5,7 @@ import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
 import { Bell, CheckCheck, MessageSquare } from "lucide-react";
 
+import { usePreferences } from "@/components/preferences-provider";
 import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,6 +22,7 @@ export function NotificationBell({
 }: {
   notifications: MentionNotification[];
 }) {
+  const { mentionNotifications } = usePreferences();
   const [open, setOpen] = useState(false);
   const [readIds, setReadIds] = useState<string[]>([]);
 
@@ -32,6 +34,8 @@ export function NotificationBell({
       setReadIds([]);
     }
   }, []);
+
+  if (!mentionNotifications) return null;
 
   const unread = notifications.filter(
     (notification) => !readIds.includes(notification.id),

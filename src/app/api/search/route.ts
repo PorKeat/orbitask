@@ -39,6 +39,7 @@ export async function GET(request: NextRequest) {
           workspace: { members: { some: { userId } } },
           ...boardVisibilityWhere(userId),
         },
+        list: { archivedAt: null },
         OR: [
           { title: { contains: query, mode: "insensitive" } },
           { description: { contains: query, mode: "insensitive" } },
@@ -61,6 +62,7 @@ export async function GET(request: NextRequest) {
             workspace: { members: { some: { userId } } },
             ...boardVisibilityWhere(userId),
           },
+          list: { archivedAt: null },
         },
       },
       take: 5,
@@ -87,6 +89,7 @@ export async function GET(request: NextRequest) {
             workspace: { members: { some: { userId } } },
             ...boardVisibilityWhere(userId),
           },
+          list: { archivedAt: null },
         },
       },
       take: 5,

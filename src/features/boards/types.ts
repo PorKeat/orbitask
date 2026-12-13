@@ -77,14 +77,18 @@ export type BoardFilters = {
   completed: "all" | "open" | "done";
 };
 
-export function emptyFilters(): BoardFilters {
+export function emptyFilters({
+  showCompleted = true,
+}: {
+  showCompleted?: boolean;
+} = {}): BoardFilters {
   return {
     labelIds: [],
     memberIds: [],
     priorities: [],
     sprint: "all",
     due: "any",
-    completed: "all",
+    completed: showCompleted ? "all" : "open",
   };
 }
 

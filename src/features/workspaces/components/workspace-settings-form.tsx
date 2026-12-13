@@ -19,6 +19,16 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { BoardVisibilitySelect } from "@/features/boards/components/board-visibility-select";
 import { deleteWorkspace, updateWorkspace } from "@/features/workspaces/actions";
 import { WORKSPACE_COLORS } from "@/lib/covers";
 import { cn } from "@/lib/utils";
@@ -27,18 +37,41 @@ export function WorkspaceSettingsForm({
   workspaceId,
   name,
   color,
+  description,
+  defaultBoardVisibility,
+  defaultMethodology,
+  membersCanCreateBoards,
+  membersCanInvite,
   canManage,
   isOwner,
 }: {
   workspaceId: string;
   name: string;
   color: string;
+  description: string | null;
+  defaultBoardVisibility: "PRIVATE" | "WORKSPACE" | "PUBLIC";
+  defaultMethodology:
+    | "KANBAN"
+    | "SCRUM"
+    | "SCRUMBAN"
+    | "AGILE"
+    | "WATERFALL"
+    | "HYBRID";
+  membersCanCreateBoards: boolean;
+  membersCanInvite: boolean;
   canManage: boolean;
   isOwner: boolean;
 }) {
   const router = useRouter();
   const [nextName, setNextName] = useState(name);
   const [nextColor, setNextColor] = useState(color);
+  const [nextDescription, setNextDescription] = useState(description ?? "");
+  const [nextVisibility, setNextVisibility] = useState(defaultBoardVisibility);
+  const [nextMethodology, setNextMethodology] = useState(defaultMethodology);
+  const [canCreateBoards, setCanCreateBoards] = useState(
+    membersCanCreateBoards,
+  );
+  const [canInvite, setCanInvite] = useState(membersCanInvite);
   const [pending, startTransition] = useTransition();
   const [deleting, startDelete] = useTransition();
 
@@ -52,6 +85,11 @@ export function WorkspaceSettingsForm({
         workspaceId,
         name: nextName,
         color: nextColor,
+        description: nextDescription.trim() || null,
+        defaultBoardVisibility: nextVisibility,
+        defaultMethodology: nextMethodology,
+        membersCanCreateBoards: canCreateBoards,
+        membersCanInvite: canInvite,
       });
       if (!result.ok) {
         toast.error(result.error);
@@ -85,9 +123,9 @@ export function WorkspaceSettingsForm({
 
         <div className="mt-5 grid gap-5 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="workspace-name">Name</Label>
+            <Label htmlFor="workspace-settings-name">Name</Label>
             <Input
-              id="workspace-name"
+              id="workspace-settings-name"
               value={nextName}
               onChange={(event) => setNextName(event.target.value)}
               disabled={!canManage}
@@ -116,6 +154,22 @@ export function WorkspaceSettingsForm({
           </div>
         </div>
 
+        <div className="mt-5 space-y-2">
+          <Label htmlFor="workspace-description">Description</Label>
+          <Textarea
+            id="workspace-description"
+            value={nextDescription}
+            onChange={(event) => setNextDescription(event.target.value)}
+            disabled={!canManage}
+            placeholder="What is this workspace for?"
+            maxLength={500}
+            rows={3}
+          />
+          <p className="text-xs text-muted-foreground">
+            Shown on the workspace settings page to help the team align.
+          </p>
+        </div>
+
         {canManage && (
           <div className="mt-5 flex justify-end">
             <Button onClick={save} disabled={pending} className="gap-1.5">
@@ -125,6 +179,119 @@ export function WorkspaceSettingsForm({
                 <Save className="size-4" />
               )}
               Save changes
+            </Button>
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-xl border border-border/70 bg-card p-5">
+        <h2 className="text-base font-semibold tracking-tight">New board defaults</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          These apply when someone creates a board in this workspace.
+        </p>
+
+        <div className="mt-5 grid gap-5 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label id="workspace-default-visibility-label">
+              Default visibility
+            </Label>
+            <BoardVisibilitySelect
+              value={nextVisibility}
+              onChange={setNextVisibility}
+              workspaceName={nextName}
+              labelId="workspace-default-visibility-label"
+              disabled={!canManage}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="workspace-default-methodology">
+              Default methodology
+            </Label>
+            <Select
+              value={nextMethodology}
+              onValueChange={(value) =>
+                setNextMethodology(
+                  value as
+                    | "KANBAN"
+                    | "SCRUM"
+                    | "SCRUMBAN"
+                    | "AGILE"
+                    | "WATERFALL"
+                    | "HYBRID",
+                )
+              }
+              disabled={!canManage}
+            >
+              <SelectTrigger
+                id="workspace-default-methodology"
+                className="w-full"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="KANBAN">Kanban — continuous flow</SelectItem>
+                <SelectItem value="SCRUM">Scrum — sprints and backlog</SelectItem>
+                <SelectItem value="SCRUMBAN">
+                  Scrumban — sprints plus WIP limits
+                </SelectItem>
+                <SelectItem value="AGILE">
+                  Agile / XP — stories and iterations
+                </SelectItem>
+                <SelectItem value="WATERFALL">
+                  Waterfall — phases and milestones
+                </SelectItem>
+                <SelectItem value="HYBRID">
+                  Hybrid — board plus milestones
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        <div className="mt-5 grid gap-2 sm:grid-cols-2">
+          <label className="flex items-start justify-between gap-4 rounded-lg border border-border/60 px-3 py-3">
+            <span className="min-w-0">
+              <span className="block text-sm font-medium">
+                Members can create boards
+              </span>
+              <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                Turn off to restrict board creation to admins.
+              </span>
+            </span>
+            <Switch
+              checked={canCreateBoards}
+              onCheckedChange={setCanCreateBoards}
+              disabled={!canManage}
+              aria-label="Members can create boards"
+            />
+          </label>
+          <label className="flex items-start justify-between gap-4 rounded-lg border border-border/60 px-3 py-3">
+            <span className="min-w-0">
+              <span className="block text-sm font-medium">
+                Members can invite people
+              </span>
+              <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                Members can create invite links and invite others.
+              </span>
+            </span>
+            <Switch
+              checked={canInvite}
+              onCheckedChange={setCanInvite}
+              disabled={!canManage}
+              aria-label="Members can invite people"
+            />
+          </label>
+        </div>
+
+        {canManage && (
+          <div className="mt-5 flex justify-end">
+            <Button onClick={save} disabled={pending} className="gap-1.5">
+              {pending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Save className="size-4" />
+              )}
+              Save workspace settings
             </Button>
           </div>
         )}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -13,6 +13,7 @@ import {
   Users,
 } from "lucide-react";
 
+import { usePreferences } from "@/components/preferences-provider";
 import { WorkspaceAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -70,9 +71,28 @@ export function SidebarContent({
   const pathname = usePathname();
   const navFocus =
     "focus-visible:ring-2 focus-visible:ring-sidebar-ring/60 focus-visible:outline-none";
+  const { sidebarCollapsedDefault } = usePreferences();
   const [open, setOpen] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(workspaces.map((workspace) => [workspace.id, true])),
+    Object.fromEntries(
+      workspaces.map((workspace) => [
+        workspace.id,
+        !sidebarCollapsedDefault,
+      ]),
+    ),
   );
+
+  useEffect(() => {
+    setOpen(
+      Object.fromEntries(
+        workspaces.map((workspace) => [
+          workspace.id,
+          !sidebarCollapsedDefault,
+        ]),
+      ),
+    );
+    // Only reset when the default changes; per-workspace toggles are local.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sidebarCollapsedDefault]);
   const [createOpen, setCreateOpen] = useState(false);
   const navigation = [
     { label: "Home", href: "/", icon: Home, count: 0 },

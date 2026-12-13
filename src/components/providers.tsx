@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { DensityProvider } from "@/components/density-provider";
+import { PreferencesProvider } from "@/components/preferences-provider";
 import { ThemeProvider } from "@/components/theme-provider";
 
 import { Toaster } from "@/components/ui/sonner";
@@ -11,6 +12,7 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <ThemeProvider>
       <DensityProvider>
+        <PreferencesProvider>
         <TooltipProvider delayDuration={200}>
         {children}
         <Toaster
@@ -20,6 +22,7 @@ export function Providers({ children }: { children: ReactNode }) {
           toastOptions={{ className: "font-sans" }}
         />
         </TooltipProvider>
+        </PreferencesProvider>
       </DensityProvider>
     </ThemeProvider>
   );

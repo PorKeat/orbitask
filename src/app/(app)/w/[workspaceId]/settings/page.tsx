@@ -32,6 +32,11 @@ export default async function WorkspaceSettingsPage({
         workspaceId={workspace.id}
         name={workspace.name}
         color={workspace.color}
+        description={workspace.description}
+        defaultBoardVisibility={workspace.defaultBoardVisibility}
+        defaultMethodology={workspace.defaultMethodology}
+        membersCanCreateBoards={workspace.membersCanCreateBoards}
+        membersCanInvite={workspace.membersCanInvite}
         canManage={membership.role !== "MEMBER"}
         isOwner={membership.role === "OWNER"}
       />

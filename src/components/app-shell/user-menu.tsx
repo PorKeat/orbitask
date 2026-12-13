@@ -82,6 +82,12 @@ export function UserMenu({
               My work
             </Link>
           </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link href="/settings">
+              <Settings className="size-4" />
+              Settings
+            </Link>
+          </DropdownMenuItem>
           {activeWorkspaceId && (
             <>
               <DropdownMenuItem asChild>

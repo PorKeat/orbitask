@@ -30,6 +30,7 @@ export default async function WorkspaceMembersPage({
   if (!workspace) notFound();
 
   const canManage = membership.role !== "MEMBER";
+  const canInvite = canManage || workspace.membersCanInvite;
 
   return (
     <div className="space-y-7">
@@ -42,7 +43,8 @@ export default async function WorkspaceMembersPage({
           <InviteButton
             workspaceId={workspace.id}
             workspaceName={workspace.name}
-            canManage={canManage}
+            canManage={canInvite}
+            canInviteAdmins={canManage}
           />
         }
       />

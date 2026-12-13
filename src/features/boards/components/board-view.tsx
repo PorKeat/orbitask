@@ -98,6 +98,7 @@ import { createList, moveList } from "@/features/lists/actions";
 import type { BoardData } from "@/lib/queries";
 import { coverStyle } from "@/lib/covers";
 import { formatDueDate, isOverdue } from "@/lib/format";
+import { sortCardsForList } from "@/lib/list-sort";
 import { priorityMeta } from "@/lib/priorities";
 import { cn } from "@/lib/utils";
 
@@ -107,6 +108,14 @@ type WorkspaceBoard = {
   coverType: "GRADIENT" | "IMAGE";
   coverPreset: string;
   coverImagePath: string | null;
+};
+
+type ArchivedList = {
+  id: string;
+  title: string;
+  color: string | null;
+  archivedAt: Date | string | null;
+  _count: { cards: number };
 };
 
 type BoardActivity = {
@@ -123,6 +132,8 @@ export function BoardView({
   initialCardId,
   workspaceBoards,
   view,
+  showCompletedByDefault = true,
+  archivedLists,
   activity = [],
 }: {
   board: BoardData;
@@ -131,6 +142,8 @@ export function BoardView({
   initialCardId: string | null;
   workspaceBoards: WorkspaceBoard[];
   view: BoardViewMode;
+  showCompletedByDefault?: boolean;
+  archivedLists: ArchivedList[];
   activity?: BoardActivity[];
 }) {
   const router = useRouter();
@@ -139,7 +152,9 @@ export function BoardView({
     role === "ADMIN" ||
     (board.visibility === "PRIVATE" && board.createdById === currentUser.id);
   const [lists, setLists] = useState<BoardList[]>(board.lists);
-  const [filters, setFilters] = useState<BoardFilters>(emptyFilters());
+  const [filters, setFilters] = useState<BoardFilters>(() =>
+    emptyFilters({ showCompleted: showCompletedByDefault }),
+  );
   const [selectedCardId, setSelectedCardId] = useState<string | null>(
     initialCardId,
   );
@@ -216,7 +231,10 @@ export function BoardView({
   const filtered = useMemo(
     () =>
       new Map(
-        lists.map((list) => [list.id, applyFilters(list.cards, filters)]),
+        lists.map((list) => [
+          list.id,
+          sortCardsForList(applyFilters(list.cards, filters), list.sortMode),
+        ]),
       ),
     [lists, filters],
   );
@@ -229,6 +247,12 @@ export function BoardView({
     if (!activeCard && !activeList) return;
     const node = overlayRef.current;
     if (!node) return;
+    if (
+      document.documentElement.classList.contains("reduce-motion") ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
 
     gsap.set(node, { transformOrigin: "42% 18%" });
     const lift = gsap.fromTo(
@@ -554,6 +578,7 @@ export function BoardView({
           selecting={selecting}
           onToggleSelecting={toggleSelecting}
           showSelection={view === "board"}
+          archivedLists={archivedLists}
         />
       </div>
 

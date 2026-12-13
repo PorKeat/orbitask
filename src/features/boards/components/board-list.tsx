@@ -11,15 +11,22 @@ import {
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
+  ArrowDownUp,
   ArrowLeft,
   ArrowRight,
+  Archive,
   CalendarDays,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Eraser,
   Hash,
   Loader2,
   MessageSquare,
   MoreHorizontal,
+  Palette,
   Paperclip,
   Plus,
   SquareCheckBig,
@@ -57,6 +64,12 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -66,11 +79,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { UserAvatar } from "@/components/user-avatar";
 import { createCard } from "@/features/cards/actions";
 import {
+  archiveList,
+  clearCompletedCards,
   deleteList,
+  duplicateList,
   renameList,
+  updateListColor,
+  updateListSortMode,
   updateListWipLimit,
 } from "@/features/lists/actions";
 import type { BoardCard, BoardList } from "@/features/boards/types";
+import { WORKSPACE_COLORS } from "@/lib/covers";
 import { formatDueDate, isOverdue } from "@/lib/format";
 import { priorityMeta } from "@/lib/priorities";
 import { cn } from "@/lib/utils";
@@ -104,8 +123,13 @@ export const SortableList = memo(function SortableList({
   );
   const [title, setTitle] = useState(list.title);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [colorOpen, setColorOpen] = useState(false);
+  const [colorDraft, setColorDraft] = useState(list.color ?? "");
+  const [clearOpen, setClearOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [pending, startTransition] = useTransition();
   const [adding, setAdding] = useState(false);
+  const completedCount = list.cards.filter((card) => card.completed).length;
 
   const {
     setNodeRef,
@@ -128,6 +152,99 @@ export const SortableList = memo(function SortableList({
   useEffect(() => {
     setTitle(list.title);
   }, [list.title]);
+
+  useEffect(() => {
+    try {
+      setCollapsed(
+        window.localStorage.getItem(`orbitask-list-collapsed:${list.id}`) ===
+          "true",
+      );
+    } catch {
+      setCollapsed(false);
+    }
+  }, [list.id]);
+
+  function toggleCollapsed() {
+    const next = !collapsed;
+    setCollapsed(next);
+    try {
+      window.localStorage.setItem(
+        `orbitask-list-collapsed:${list.id}`,
+        String(next),
+      );
+    } catch {
+      // Storage can be unavailable in private mode.
+    }
+  }
+
+  function saveColor() {
+    startTransition(async () => {
+      const result = await updateListColor({
+        listId: list.id,
+        color: colorDraft || null,
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("List color updated.");
+      setColorOpen(false);
+      router.refresh();
+    });
+  }
+
+  function changeSort(sortMode: "MANUAL" | "DUE" | "PRIORITY" | "CREATED") {
+    startTransition(async () => {
+      const result = await updateListSortMode({ listId: list.id, sortMode });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("List sorting updated.");
+      router.refresh();
+    });
+  }
+
+  function archive() {
+    startTransition(async () => {
+      const result = await archiveList(list.id);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("List archived.");
+      router.refresh();
+    });
+  }
+
+  function duplicate() {
+    startTransition(async () => {
+      const result = await duplicateList(list.id);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("List duplicated.");
+      router.refresh();
+    });
+  }
+
+  function clearCompleted() {
+    startTransition(async () => {
+      const result = await clearCompletedCards(list.id);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(
+        result.data.count > 0
+          ? `${result.data.count} completed ${result.data.count === 1 ? "card" : "cards"} cleared.`
+          : "No completed cards to clear.",
+      );
+      setClearOpen(false);
+      router.refresh();
+    });
+  }
 
   function saveTitle() {
     setEditing(false);
@@ -169,6 +286,26 @@ export const SortableList = memo(function SortableList({
         }}
         style={{ cursor: isDragging ? "grabbing" : "grab" }}
       >
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground"
+          onClick={toggleCollapsed}
+          onPointerDown={(event) => event.stopPropagation()}
+          aria-label={
+            collapsed
+              ? `Expand ${list.title} list`
+              : `Collapse ${list.title} list`
+          }
+          aria-expanded={!collapsed}
+        >
+          {collapsed ? (
+            <ChevronRight className="size-3.5" />
+          ) : (
+            <ChevronDown className="size-3.5" />
+          )}
+        </Button>
+
         {editing ? (
           <Input
             value={title}
@@ -192,6 +329,13 @@ export const SortableList = memo(function SortableList({
             onClick={() => setEditing(true)}
             className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-0.5 text-left"
           >
+            {list.color && (
+              <span
+                className="size-2 shrink-0 rounded-full ring-1 ring-black/10 dark:ring-white/15"
+                style={{ backgroundColor: list.color }}
+                aria-hidden="true"
+              />
+            )}
             <span className="truncate text-sm font-semibold text-foreground">
               {list.title}
             </span>
@@ -237,11 +381,15 @@ export const SortableList = memo(function SortableList({
               <MoreHorizontal className="size-4" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-44">
-            <DropdownMenuItem onSelect={() => setEditing(true)}>
+          <DropdownMenuContent align="start" className="w-52">
+            <DropdownMenuItem
+              disabled={pending}
+              onSelect={() => setEditing(true)}
+            >
               Rename list
             </DropdownMenuItem>
             <DropdownMenuItem
+              disabled={pending}
               onSelect={() => {
                 setWipDraft(list.wipLimit ? String(list.wipLimit) : "");
                 setWipOpen(true);
@@ -249,17 +397,57 @@ export const SortableList = memo(function SortableList({
             >
               Set WIP limit
             </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={pending}
+              onSelect={() => {
+                setColorDraft(list.color ?? "");
+                setColorOpen(true);
+              }}
+            >
+              <Palette className="size-4" />
+              List color
+            </DropdownMenuItem>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <ArrowDownUp className="size-4" />
+                Sort cards
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="w-44">
+                <DropdownMenuRadioGroup
+                  value={list.sortMode}
+                  onValueChange={(value) =>
+                    changeSort(
+                      value as "MANUAL" | "DUE" | "PRIORITY" | "CREATED",
+                    )
+                  }
+                >
+                  <DropdownMenuRadioItem value="MANUAL">
+                    Manual
+                  </DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="DUE">
+                    Due date
+                  </DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="PRIORITY">
+                    Priority
+                  </DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="CREATED">
+                    Created date
+                  </DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
             {total > 1 && (
               <>
+                <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  disabled={index === 0}
+                  disabled={pending || index === 0}
                   onSelect={() => onMove(index, index - 1)}
                 >
                   <ArrowLeft className="size-4" />
                   Move left
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  disabled={index === total - 1}
+                  disabled={pending || index === total - 1}
                   onSelect={() => onMove(index, index + 1)}
                 >
                   <ArrowRight className="size-4" />
@@ -267,7 +455,24 @@ export const SortableList = memo(function SortableList({
                 </DropdownMenuItem>
               </>
             )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem disabled={pending} onSelect={duplicate}>
+              <Copy className="size-4" />
+              Duplicate list
+            </DropdownMenuItem>
             <DropdownMenuItem
+              disabled={pending || completedCount === 0}
+              onSelect={() => setClearOpen(true)}
+            >
+              <Eraser className="size-4" />
+              Clear completed
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={pending} onSelect={archive}>
+              <Archive className="size-4" />
+              Archive list
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={pending}
               variant="destructive"
               onSelect={() => setDeleteOpen(true)}
             >
@@ -278,6 +483,8 @@ export const SortableList = memo(function SortableList({
         </DropdownMenu>
       </div>
 
+      {!collapsed && (
+        <>
       <ScrollArea className="min-h-0 flex-1">
         <div className="space-y-2 px-2 py-1.5">
           <SortableContext
@@ -329,6 +536,8 @@ export const SortableList = memo(function SortableList({
           </Button>
         )}
       </div>
+        </>
+      )}
 
       <Dialog open={wipOpen} onOpenChange={setWipOpen}>
         <DialogContent className="sm:max-w-sm">
@@ -378,6 +587,90 @@ export const SortableList = memo(function SortableList({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <Dialog open={colorOpen} onOpenChange={setColorOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>List color</DialogTitle>
+            <DialogDescription>
+              Use a color to group this list visually. Leave it empty for no
+              color.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-6 gap-2">
+            <button
+              type="button"
+              onClick={() => setColorDraft("")}
+              aria-label="No color"
+              aria-pressed={!colorDraft}
+              className={cn(
+                "grid h-9 place-items-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-muted",
+                !colorDraft && "ring-2 ring-foreground",
+              )}
+            >
+              <Eraser className="size-3.5" />
+            </button>
+            {WORKSPACE_COLORS.map((option) => {
+              const selected = colorDraft === option;
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => setColorDraft(option)}
+                  aria-label={`Use list color ${option}`}
+                  aria-pressed={selected}
+                  className={cn(
+                    "grid h-9 place-items-center rounded-lg transition-transform hover:scale-105",
+                    selected && "ring-2 ring-foreground ring-offset-2 ring-offset-card",
+                  )}
+                  style={{ backgroundColor: option }}
+                >
+                  {selected && <Check className="size-3.5 text-white" />}
+                </button>
+              );
+            })}
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setColorOpen(false)}
+              disabled={pending}
+            >
+              Cancel
+            </Button>
+            <Button onClick={saveColor} disabled={pending}>
+              {pending && <Loader2 className="size-4 animate-spin" />}
+              Save color
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={clearOpen} onOpenChange={setClearOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Clear completed cards?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently removes {completedCount} completed{" "}
+              {completedCount === 1 ? "card" : "cards"} from “{list.title}”.
+              This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={pending}
+              onClick={(event) => {
+                event.preventDefault();
+                clearCompleted();
+              }}
+            >
+              {pending && <Loader2 className="size-4 animate-spin" />}
+              Clear cards
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent>

@@ -60,7 +60,9 @@ test("invite link: generate, copy, join, manage member, revoke", async ({
 
   // The invite was single-use, and Bob now appears as a member.
   await page.reload();
-  await expect(page.getByText("Bob Chen")).toBeVisible();
+  await expect(
+    page.locator("#main-content").getByText("Bob Chen"),
+  ).toBeVisible();
 
   // Promote to admin, demote, then remove.
   await page.getByRole("button", { name: "Manage Bob Chen" }).click();
@@ -80,7 +82,9 @@ test("invite link: generate, copy, join, manage member, revoke", async ({
     .getByRole("alertdialog")
     .getByRole("button", { name: "Remove member" })
     .click();
-  await expect(page.getByText("Bob Chen")).toHaveCount(0);
+  await expect(
+    page.locator("#main-content").getByText("Bob Chen"),
+  ).toHaveCount(0);
 
   // Generate a fresh invite and revoke it.
   await page.getByRole("button", { name: "Invite people" }).click();
@@ -98,7 +102,7 @@ test("invite link: generate, copy, join, manage member, revoke", async ({
   // Update workspace settings.
   const renamed = uniqueName("Renamed Space");
   await page.goto(`/w/${workspaceId}/settings`);
-  await page.locator("#workspace-name").fill(renamed);
+  await page.locator("#workspace-settings-name").first().fill(renamed);
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("heading", { name: renamed })).toBeVisible();
 

@@ -23,10 +23,12 @@ export function InviteButton({
   workspaceId,
   workspaceName,
   canManage,
+  canInviteAdmins = true,
 }: {
   workspaceId: string;
   workspaceName: string;
   canManage: boolean;
+  canInviteAdmins?: boolean;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -46,6 +48,7 @@ export function InviteButton({
         workspaceName={workspaceName}
         open={open}
         onOpenChange={setOpen}
+        canInviteAdmins={canInviteAdmins}
       />
     </>
   );

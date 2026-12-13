@@ -30,6 +30,15 @@ const methodologySchema = z.enum([
 ]);
 
 const visibilitySchema = z.enum(["PRIVATE", "WORKSPACE", "PUBLIC"]);
+const boardViewSchema = z.enum([
+  "board",
+  "backlog",
+  "table",
+  "calendar",
+  "timeline",
+  "dashboard",
+  "map",
+]);
 
 const createBoardSchema = z.object({
   workspaceId: z.string().min(1),
@@ -45,6 +54,8 @@ const updateBoardSchema = z.object({
   coverPreset: z.string().optional(),
   methodology: methodologySchema.optional(),
   visibility: visibilitySchema.optional(),
+  defaultView: boardViewSchema.nullable().optional(),
+  showCompletedByDefault: z.boolean().optional(),
   definitionOfDone: z.string().max(10_000).nullable().optional(),
 });
 
@@ -57,12 +68,19 @@ export async function createBoard(input: {
 }): Promise<ActionResult<{ boardId: string; workspaceId: string }>> {
   return safeAction(async () => {
     const data = createBoardSchema.parse(input);
-    const { user } = await requireWorkspaceAccess(data.workspaceId, "MEMBER");
+    const { user, workspace, membership } = await requireWorkspaceAccess(
+      data.workspaceId,
+      "MEMBER",
+    );
+    if (!workspace.membersCanCreateBoards && membership.role === "MEMBER") {
+      throw new Error("Only workspace admins can create boards.");
+    }
 
     const coverPreset = isCoverPreset(data.coverPreset ?? "")
       ? (data.coverPreset as string)
       : "orbit";
-    const methodology = data.methodology ?? "KANBAN";
+    const methodology = data.methodology ?? workspace.defaultMethodology;
+    const visibility = data.visibility ?? workspace.defaultBoardVisibility;
     const profile = methodologyProfile(methodology);
 
     const board = await prisma.$transaction(async (tx) => {
@@ -73,7 +91,7 @@ export async function createBoard(input: {
           coverPreset,
           methodology,
           definitionOfDone: profile.defaultDefinitionOfDone,
-          visibility: data.visibility ?? "WORKSPACE",
+          visibility,
           createdById: user.id,
         },
       });
@@ -118,6 +136,8 @@ export async function updateBoard(input: {
   coverPreset?: string;
   methodology?: z.infer<typeof methodologySchema>;
   visibility?: z.infer<typeof visibilitySchema>;
+  defaultView?: z.infer<typeof boardViewSchema> | null;
+  showCompletedByDefault?: boolean;
   definitionOfDone?: string | null;
 }): Promise<ActionResult<undefined>> {
   return safeAction(async () => {
@@ -139,6 +159,12 @@ export async function updateBoard(input: {
           : {}),
         ...(data.methodology ? { methodology: data.methodology } : {}),
         ...(data.visibility ? { visibility: data.visibility } : {}),
+        ...(data.defaultView !== undefined
+          ? { defaultView: data.defaultView }
+          : {}),
+        ...(data.showCompletedByDefault !== undefined
+          ? { showCompletedByDefault: data.showCompletedByDefault }
+          : {}),
         ...(data.definitionOfDone !== undefined
           ? { definitionOfDone: data.definitionOfDone }
           : {}),

@@ -9,6 +9,14 @@ export type WorkspaceOption = {
   id: string;
   name: string;
   color: string;
+  defaultBoardVisibility?: "PRIVATE" | "WORKSPACE" | "PUBLIC";
+  defaultMethodology?:
+    | "KANBAN"
+    | "SCRUM"
+    | "SCRUMBAN"
+    | "AGILE"
+    | "WATERFALL"
+    | "HYBRID";
 };
 
 export type SidebarBoard = {

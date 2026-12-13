@@ -27,6 +27,9 @@ export default async function WorkspaceBoardsPage({
   ]);
   if (!workspace) notFound();
 
+  const canCreateBoard =
+    membership.role !== "MEMBER" || workspace.membersCanCreateBoards;
+
   return (
     <div className="space-y-5">
       <SectionHeader
@@ -36,7 +39,10 @@ export default async function WorkspaceBoardsPage({
           <InviteButton
             workspaceId={workspace.id}
             workspaceName={workspace.name}
-            canManage={membership.role !== "MEMBER"}
+            canManage={
+              membership.role !== "MEMBER" || workspace.membersCanInvite
+            }
+            canInviteAdmins={membership.role !== "MEMBER"}
           />
         }
       />
@@ -50,13 +56,17 @@ export default async function WorkspaceBoardsPage({
             workspaceColor={workspace.color}
           />
         ))}
-        <CreateBoardTile
-          workspace={{
-            id: workspace.id,
-            name: workspace.name,
-            color: workspace.color,
-          }}
-        />
+        {canCreateBoard && (
+          <CreateBoardTile
+            workspace={{
+              id: workspace.id,
+              name: workspace.name,
+              color: workspace.color,
+              defaultBoardVisibility: workspace.defaultBoardVisibility,
+              defaultMethodology: workspace.defaultMethodology,
+            }}
+          />
+        )}
       </div>
     </div>
   );

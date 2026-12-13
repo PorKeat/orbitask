@@ -29,7 +29,13 @@ export async function searchWorkspacePeople(input: {
 }): Promise<ActionResult<KeycloakCandidate[]>> {
   return safeAction(async () => {
     const data = searchSchema.parse(input);
-    await requireWorkspaceAccess(data.workspaceId, "ADMIN");
+    const { workspace, membership } = await requireWorkspaceAccess(
+      data.workspaceId,
+      "MEMBER",
+    );
+    if (!workspace.membersCanInvite && membership.role === "MEMBER") {
+      throw new Error("Only workspace admins can invite people.");
+    }
 
     const users = await searchKeycloakUsers(data.query, 10);
     const emails = users.map((user) => user.email);
@@ -103,7 +109,16 @@ export async function inviteKeycloakUser(input: {
 > {
   return safeAction(async () => {
     const data = inviteSchema.parse(input);
-    const { user } = await requireWorkspaceAccess(data.workspaceId, "ADMIN");
+    const { user, workspace, membership } = await requireWorkspaceAccess(
+      data.workspaceId,
+      "MEMBER",
+    );
+    if (!workspace.membersCanInvite && membership.role === "MEMBER") {
+      throw new Error("Only workspace admins can invite people.");
+    }
+    if (membership.role === "MEMBER" && data.role === "ADMIN") {
+      throw new Error("Only workspace admins can invite admins.");
+    }
     const keycloakUser = await getKeycloakUser(data.keycloakUserId);
     if (!keycloakUser) {
       throw new Error("That Keycloak user is unavailable or has no email.");

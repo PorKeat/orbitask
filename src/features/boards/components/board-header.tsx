@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import type { BoardVisibility, Role } from "@prisma/client";
 import {
   Archive,
+  ArchiveRestore,
   ArrowRightLeft,
   CheckCircle2,
   CheckSquare,
@@ -19,6 +20,7 @@ import {
   Pencil,
   Rocket,
   Search,
+  Settings2,
   Share2,
   SlidersHorizontal,
   Star,
@@ -75,6 +77,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { ArchivedListsDialog } from "@/features/boards/components/archived-lists-dialog";
+import { BoardPreferencesDialog } from "@/features/boards/components/board-preferences-dialog";
 import { BoardVisibilityDialog } from "@/features/boards/components/board-visibility-dialog";
 import { visibilityMeta } from "@/features/boards/components/board-visibility-select";
 import { methodologyProfile } from "@/lib/methodology";
@@ -100,6 +104,14 @@ import {
 import { PRIORITY_OPTIONS } from "@/lib/priorities";
 import { cn } from "@/lib/utils";
 
+type ArchivedList = {
+  id: string;
+  title: string;
+  color: string | null;
+  archivedAt: Date | string | null;
+  _count: { cards: number };
+};
+
 type HeaderBoard = {
   id: string;
   name: string;
@@ -109,6 +121,8 @@ type HeaderBoard = {
   methodology: string;
   definitionOfDone: string | null;
   visibility: BoardVisibility;
+  defaultView: string | null;
+  showCompletedByDefault: boolean;
   createdById: string | null;
   labels: BoardLabel[];
   sprints: BoardSprint[];
@@ -123,6 +137,7 @@ type HeaderBoard = {
     id: string;
     name: string;
     color: string;
+    membersCanInvite: boolean;
     members: BoardMember[];
   };
 };
@@ -140,6 +155,7 @@ export function BoardHeader({
   selecting,
   onToggleSelecting,
   showSelection = true,
+  archivedLists,
 }: {
   board: HeaderBoard;
   role: Role;
@@ -153,6 +169,7 @@ export function BoardHeader({
   selecting: boolean;
   onToggleSelecting: () => void;
   showSelection?: boolean;
+  archivedLists: ArchivedList[];
 }) {
   const router = useRouter();
   const [starPending, startStarTransition] = useTransition();
@@ -170,6 +187,8 @@ export function BoardHeader({
   const [fieldsOpen, setFieldsOpen] = useState(false);
   const [methodologyOpen, setMethodologyOpen] = useState(false);
   const [visibilityOpen, setVisibilityOpen] = useState(false);
+  const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const [archivedListsOpen, setArchivedListsOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -192,6 +211,7 @@ export function BoardHeader({
   const visibility = visibilityMeta(board.visibility);
   const VisibilityIcon = visibility.icon;
   const profile = methodologyProfile(board.methodology);
+  const canInvite = role !== "MEMBER" || board.workspace.membersCanInvite;
   const onlineIds = useMemo(
     () => new Set(presence.map((member) => member.id)),
     [presence],
@@ -690,16 +710,18 @@ export function BoardHeader({
             </PopoverContent>
           </Popover>
 
-          <Button
-            variant="outline"
-            onClick={() => setInviteOpen(true)}
-            className="gap-1.5"
-            size="lg"
-            aria-label="Share workspace"
-          >
-            <Share2 className="size-4" />
-            <span className="hidden sm:inline">Share</span>
-          </Button>
+          {canInvite && (
+            <Button
+              variant="outline"
+              onClick={() => setInviteOpen(true)}
+              className="gap-1.5"
+              size="lg"
+              aria-label="Share workspace"
+            >
+              <Share2 className="size-4" />
+              <span className="hidden sm:inline">Share</span>
+            </Button>
+          )}
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -775,6 +797,13 @@ export function BoardHeader({
                 <VisibilityIcon className="size-4" />
                 Visibility
               </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!canManage}
+                onSelect={() => setPreferencesOpen(true)}
+              >
+                <Settings2 className="size-4" />
+                Preferences
+              </DropdownMenuItem>
               {board.visibility === "PUBLIC" && (
                 <DropdownMenuItem onSelect={copyPublicLink}>
                   <Link2 className="size-4" />
@@ -782,6 +811,12 @@ export function BoardHeader({
                 </DropdownMenuItem>
               )}
               <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onSelect={() => setArchivedListsOpen(true)}
+              >
+                <ArchiveRestore className="size-4" />
+                Archived lists
+              </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={!canManage}
                 onSelect={() => setArchiveOpen(true)}
@@ -807,6 +842,7 @@ export function BoardHeader({
         workspaceName={board.workspace.name}
         open={inviteOpen}
         onOpenChange={setInviteOpen}
+        canInviteAdmins={role !== "MEMBER"}
       />
       <BoardCoverDialog
         boardId={board.id}
@@ -839,6 +875,19 @@ export function BoardHeader({
         workspaceName={board.workspace.name}
         open={visibilityOpen}
         onOpenChange={setVisibilityOpen}
+      />
+      <BoardPreferencesDialog
+        boardId={board.id}
+        methodology={board.methodology}
+        defaultView={board.defaultView}
+        showCompletedByDefault={board.showCompletedByDefault}
+        open={preferencesOpen}
+        onOpenChange={setPreferencesOpen}
+      />
+      <ArchivedListsDialog
+        lists={archivedLists}
+        open={archivedListsOpen}
+        onOpenChange={setArchivedListsOpen}
       />
 
       <Dialog open={switchOpen} onOpenChange={setSwitchOpen}>

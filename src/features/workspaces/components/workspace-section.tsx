@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Role } from "@prisma/client";
 import { ArrowUpRight } from "lucide-react";
 
 import { WorkspaceAvatar } from "@/components/user-avatar";
@@ -10,6 +11,16 @@ type WorkspaceSectionData = {
   id: string;
   name: string;
   color: string;
+  defaultBoardVisibility?: "PRIVATE" | "WORKSPACE" | "PUBLIC";
+  defaultMethodology?:
+    | "KANBAN"
+    | "SCRUM"
+    | "SCRUMBAN"
+    | "AGILE"
+    | "WATERFALL"
+    | "HYBRID";
+  membersCanCreateBoards: boolean;
+  members: Array<{ role: Role }>;
   boards: Array<{
     id: string;
     name: string;
@@ -29,10 +40,18 @@ export function WorkspaceSection({
   showActions?: boolean;
   memberCount?: number;
 }) {
+  const role = workspace.members[0]?.role;
+  const canCreateBoard =
+    workspace.membersCanCreateBoards ||
+    role === "ADMIN" ||
+    role === "OWNER";
+
   const option: WorkspaceOption = {
     id: workspace.id,
     name: workspace.name,
     color: workspace.color,
+    defaultBoardVisibility: workspace.defaultBoardVisibility,
+    defaultMethodology: workspace.defaultMethodology,
   };
 
   return (
@@ -95,7 +114,9 @@ export function WorkspaceSection({
             compact
           />
         ))}
-        <CreateBoardTile workspace={option} className="min-h-24" />
+        {canCreateBoard && (
+          <CreateBoardTile workspace={option} className="min-h-24" />
+        )}
       </div>
     </section>
   );

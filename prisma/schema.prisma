@@ -78,11 +78,16 @@ enum Role {
 }
 
 model Workspace {
-  id        String   @id @default(cuid())
-  name      String
-  color     String   @default("#3B82F6")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                     String           @id @default(cuid())
+  name                   String
+  color                  String           @default("#3B82F6")
+  description            String?
+  defaultBoardVisibility BoardVisibility  @default(WORKSPACE)
+  defaultMethodology     BoardMethodology @default(KANBAN)
+  membersCanCreateBoards Boolean          @default(true)
+  membersCanInvite       Boolean          @default(true)
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
 
   members     WorkspaceMember[]
   invites     WorkspaceInvite[]
@@ -174,19 +179,21 @@ enum SprintStatus {
 }
 
 model Board {
-  id               String           @id @default(cuid())
-  workspaceId      String
-  name             String
-  coverType        CoverType        @default(GRADIENT)
-  coverPreset      String           @default("ocean")
-  coverImagePath   String?
-  archivedAt       DateTime?
-  methodology      BoardMethodology @default(KANBAN)
-  definitionOfDone String?
-  visibility       BoardVisibility  @default(WORKSPACE)
-  createdById      String?
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  id                     String           @id @default(cuid())
+  workspaceId            String
+  name                   String
+  coverType              CoverType        @default(GRADIENT)
+  coverPreset            String           @default("ocean")
+  coverImagePath         String?
+  archivedAt             DateTime?
+  methodology            BoardMethodology @default(KANBAN)
+  definitionOfDone       String?
+  visibility             BoardVisibility  @default(WORKSPACE)
+  defaultView            String?
+  showCompletedByDefault Boolean          @default(true)
+  createdById            String?
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
 
   createdBy    User?         @relation(fields: [createdById], references: [id], onDelete: SetNull)
   workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -230,18 +237,29 @@ model BoardView {
 
 // ────────────────────────────── Lists ─────────────────────────────
 
+enum ListSortMode {
+  MANUAL
+  DUE
+  PRIORITY
+  CREATED
+}
+
 model List {
-  id        String   @id @default(cuid())
-  boardId   String
-  title     String
-  position  String
-  wipLimit  Int?
-  createdAt DateTime @default(now())
+  id         String       @id @default(cuid())
+  boardId    String
+  title      String
+  color      String?
+  position   String
+  wipLimit   Int?
+  sortMode   ListSortMode @default(MANUAL)
+  archivedAt DateTime?
+  createdAt  DateTime     @default(now())
 
   board Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
   cards Card[]
 
   @@index([boardId, position])
+  @@index([boardId, archivedAt])
 }
 
 // ────────────────────────────── Cards ─────────────────────────────

@@ -63,13 +63,30 @@ export function CreateBoardDialog({
 
   useEffect(() => {
     if (!open) return;
+    const initial =
+      workspaces.find(
+        (workspace) => workspace.id === defaultWorkspaceId,
+      ) ?? workspaces[0];
     setName("");
-    setWorkspaceId(defaultWorkspaceId ?? workspaces[0]?.id ?? "");
-    setMethodology("KANBAN");
+    setWorkspaceId(initial?.id ?? "");
+    setMethodology(initial?.defaultMethodology ?? "KANBAN");
     setCoverPreset("orbit");
-    setVisibility("WORKSPACE");
+    setVisibility(initial?.defaultBoardVisibility ?? "WORKSPACE");
     setTouched(false);
   }, [open, defaultWorkspaceId, workspaces]);
+
+  function changeWorkspace(nextWorkspaceId: string) {
+    setWorkspaceId(nextWorkspaceId);
+    const workspace = workspaces.find(
+      (entry) => entry.id === nextWorkspaceId,
+    );
+    if (workspace?.defaultMethodology) {
+      setMethodology(workspace.defaultMethodology);
+    }
+    if (workspace?.defaultBoardVisibility) {
+      setVisibility(workspace.defaultBoardVisibility);
+    }
+  }
 
   const selectedWorkspace = workspaces.find(
     (workspace) => workspace.id === workspaceId,
@@ -219,7 +236,7 @@ export function CreateBoardDialog({
 
         <div className="space-y-1.5">
           <Label htmlFor="board-workspace">Workspace</Label>
-          <Select value={workspaceId} onValueChange={setWorkspaceId}>
+          <Select value={workspaceId} onValueChange={changeWorkspace}>
             <SelectTrigger
               id="board-workspace"
               size="lg"
