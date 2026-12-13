@@ -462,7 +462,7 @@ const myCardsWhere = (userId: string) => ({
   },
 });
 
-export async function getRecentBoards(userId: string, limit = 5) {
+export async function getRecentBoards(userId: string, limit = 3) {
   return prisma.boardView.findMany({
     where: {
       userId,

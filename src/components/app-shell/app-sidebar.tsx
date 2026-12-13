@@ -62,6 +62,8 @@ function SidebarLabel({
   );
 }
 
+const RECENT_BOARDS_LIMIT = 3;
+
 const SETTINGS_SECTIONS = [
   { href: "/settings/profile", label: "Profile", icon: UserRound },
   { href: "/settings/appearance", label: "Appearance", icon: Palette },
@@ -161,6 +163,7 @@ export function SidebarContent({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sidebarCollapsedDefault]);
   const [createOpen, setCreateOpen] = useState(false);
+  const visibleRecentBoards = recentBoards.slice(0, RECENT_BOARDS_LIMIT);
 
   if (pathname === "/settings" || pathname.startsWith("/settings/")) {
     return <SettingsSidebar onNavigate={onNavigate} />;
@@ -218,15 +221,15 @@ export function SidebarContent({
         })}
       </div>
 
-      {recentBoards.length > 0 && (
-        <div className="min-w-0 shrink-0">
+      {visibleRecentBoards.length > 0 && (
+        <nav aria-label="Recent boards" className="min-w-0 shrink-0">
           <div className="px-4 pb-1">
             <span className="text-xs font-medium text-sidebar-foreground/70">
               Recent
             </span>
           </div>
           <div className="min-w-0 space-y-0.5 px-2">
-            {recentBoards.map((board) => {
+            {visibleRecentBoards.map((board) => {
               const active = pathname === `/b/${board.id}`;
               return (
                 <Link
@@ -248,7 +251,7 @@ export function SidebarContent({
               );
             })}
           </div>
-        </div>
+        </nav>
       )}
 
       <div className="mt-3 flex shrink-0 items-center justify-between px-4 pb-1">

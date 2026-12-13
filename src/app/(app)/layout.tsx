@@ -24,7 +24,7 @@ export default async function AppLayout({
     await Promise.all([
       getSidebarWorkspaces(user.id),
       getMyWorkCount(user.id),
-      getRecentBoards(user.id),
+      getRecentBoards(user.id, 3),
       getNotifications(user.id),
     ]);
 
