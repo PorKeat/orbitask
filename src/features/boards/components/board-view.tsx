@@ -96,7 +96,6 @@ import {
 import { recordBoardViewAction } from "@/features/boards/actions";
 import { createList, moveList } from "@/features/lists/actions";
 import type { BoardData } from "@/lib/queries";
-import { coverStyle } from "@/lib/covers";
 import { formatDueDate, isOverdue } from "@/lib/format";
 import { sortCardsForList } from "@/lib/list-sort";
 import { priorityMeta } from "@/lib/priorities";
@@ -549,19 +548,9 @@ export function BoardView({
     });
   }
 
-  const background =
-    board.coverType === "IMAGE" && board.coverImagePath
-      ? {
-          backgroundImage: `url(/api/board-cover/${board.id})`,
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-        }
-      : { backgroundImage: coverStyle(board.coverPreset) };
-
   return (
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-transparent">
       <div className="liquid-chrome shrink-0 border-b">
-        <div className="h-0.5 w-full" style={background} />
         <BoardHeader
           board={board}
           role={role}

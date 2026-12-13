@@ -309,16 +309,12 @@ export function BoardHeader({
               />
               <span className="truncate">{board.workspace.name}</span>
             </Link>
-            <span className="hidden sm:inline">/</span>
-            <span className="hidden truncate text-foreground/80 sm:inline">
-              {board.name}
-            </span>
           </div>
 
           <div className="mt-1 flex min-w-0 items-center gap-2">
             <BoardCover
               board={board}
-              className="hidden size-10 shrink-0 rounded-xl sm:block"
+              className="h-8 w-11 shrink-0 rounded-lg sm:h-10 sm:w-14 sm:rounded-xl"
             />
             {renaming ? (
               <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -349,9 +345,22 @@ export function BoardHeader({
               </div>
             ) : (
               <>
-                <h1 className="min-w-0 flex-1 truncate text-xl font-semibold tracking-tight sm:text-2xl">
-                  {board.name}
-                </h1>
+                <div className="flex min-w-0 flex-1 items-center gap-1">
+                  <h1 className="min-w-0 truncate text-xl font-semibold tracking-tight sm:text-2xl">
+                    {board.name}
+                  </h1>
+                  {canManage && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground"
+                      onClick={beginRename}
+                      aria-label="Rename board"
+                    >
+                      <Pencil className="size-3.5" />
+                    </Button>
+                  )}
+                </div>
                 {canManage ? (
                   <Button
                     variant="ghost"
@@ -370,17 +379,6 @@ export function BoardHeader({
                       {visibility.label}
                     </span>
                   </span>
-                )}
-                {canManage && (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground"
-                    onClick={beginRename}
-                    aria-label="Rename board"
-                  >
-                    <Pencil className="size-3.5" />
-                  </Button>
                 )}
               </>
             )}
