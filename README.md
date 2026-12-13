@@ -21,7 +21,8 @@ Built with Next.js 16, PostgreSQL, Keycloak SSO, Prisma, shadcn/ui, React Bits, 
 - **Views** — Board, Backlog, Table, Calendar, Timeline, Dashboard, and Map; each methodology exposes the views that make sense and opens on its default view
 - **Scrum** — product backlog, sprint goals, sprint lifecycle, story points, capacity, velocity, burndown, and retrospectives
 - **Agile extras** — WIP limits, Definition of Done, epics, dependencies, milestones, workload, and flow visibility
-- **Boards** — gradient or uploaded covers, per-user stars, rename, archive/restore, delete, board switching
+- **Boards** — gradient or uploaded covers, an optional cover-tinted board background, per-user stars, rename, archive/restore, delete, board switching
+- **Favorites** — a dedicated page for starred boards across every workspace
 - **Board visibility** — private, workspace, and public boards with read-only public links; private boards stay out of every list, search result, mention, and activity feed for members without access
 - **Kanban** — drag & drop cards and full lists (mouse + keyboard + menu move actions), GSAP drag lift, inline card composer, filters, ⌘K search
 - **Rich cards** — labels, assignments, priorities, due dates, recurrence, custom fields, checklists, attachments, full-bleed covers, completed/watch toggles

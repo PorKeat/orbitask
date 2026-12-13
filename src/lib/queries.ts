@@ -286,6 +286,7 @@ export async function getBoardExportData(boardId: string) {
       visibility: true,
       coverType: true,
       coverPreset: true,
+      useCoverBackground: true,
       definitionOfDone: true,
       defaultView: true,
       showCompletedByDefault: true,
@@ -691,6 +692,27 @@ export async function getBoardsForUser(userId: string) {
         orderBy: { updatedAt: "desc" },
         include: { stars: { where: { userId }, select: { boardId: true } } },
       },
+    },
+  });
+}
+
+export async function getFavoriteBoards(userId: string) {
+  return prisma.board.findMany({
+    where: {
+      archivedAt: null,
+      stars: { some: { userId } },
+      workspace: { members: { some: { userId } } },
+      ...boardVisibilityWhere(userId),
+    },
+    orderBy: { updatedAt: "desc" },
+    select: {
+      id: true,
+      name: true,
+      coverType: true,
+      coverPreset: true,
+      coverImagePath: true,
+      visibility: true,
+      workspace: { select: { id: true, name: true, color: true } },
     },
   });
 }

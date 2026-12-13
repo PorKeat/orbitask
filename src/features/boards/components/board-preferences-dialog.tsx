@@ -42,6 +42,7 @@ export function BoardPreferencesDialog({
   methodology,
   defaultView,
   showCompletedByDefault,
+  useCoverBackground,
   open,
   onOpenChange,
 }: {
@@ -49,6 +50,7 @@ export function BoardPreferencesDialog({
   methodology: string;
   defaultView: string | null;
   showCompletedByDefault: boolean;
+  useCoverBackground: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -57,6 +59,7 @@ export function BoardPreferencesDialog({
   const [showCompleted, setShowCompleted] = useState(
     showCompletedByDefault,
   );
+  const [coverBackground, setCoverBackground] = useState(useCoverBackground);
   const [pending, startTransition] = useTransition();
   const profile = methodologyProfile(methodology);
 
@@ -64,7 +67,8 @@ export function BoardPreferencesDialog({
     if (!open) return;
     setView(defaultView ?? "__default");
     setShowCompleted(showCompletedByDefault);
-  }, [open, defaultView, showCompletedByDefault]);
+    setCoverBackground(useCoverBackground);
+  }, [open, defaultView, showCompletedByDefault, useCoverBackground]);
 
   function save() {
     startTransition(async () => {
@@ -73,6 +77,7 @@ export function BoardPreferencesDialog({
         defaultView:
           view === "__default" ? null : (view as BoardViewMode),
         showCompletedByDefault: showCompleted,
+        useCoverBackground: coverBackground,
       });
       if (!result.ok) {
         toast.error(result.error);
@@ -117,6 +122,23 @@ export function BoardPreferencesDialog({
               {profile.label}.
             </p>
           </div>
+
+          <label className="flex items-start justify-between gap-4 rounded-lg border border-border/60 px-3 py-3">
+            <span className="min-w-0">
+              <span className="block text-sm font-medium">
+                Use cover as board background
+              </span>
+              <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                Add a soft gradient or image tint behind the board. Lists stay
+                readable on top.
+              </span>
+            </span>
+            <Switch
+              checked={coverBackground}
+              onCheckedChange={setCoverBackground}
+              aria-label="Use cover as board background"
+            />
+          </label>
 
           <label className="flex items-start justify-between gap-4 rounded-lg border border-border/60 px-3 py-3">
             <span className="min-w-0">

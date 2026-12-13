@@ -57,6 +57,7 @@ const updateBoardSchema = z.object({
   visibility: visibilitySchema.optional(),
   defaultView: boardViewSchema.nullable().optional(),
   showCompletedByDefault: z.boolean().optional(),
+  useCoverBackground: z.boolean().optional(),
   definitionOfDone: z.string().max(10_000).nullable().optional(),
 });
 
@@ -139,6 +140,7 @@ export async function updateBoard(input: {
   visibility?: z.infer<typeof visibilitySchema>;
   defaultView?: z.infer<typeof boardViewSchema> | null;
   showCompletedByDefault?: boolean;
+  useCoverBackground?: boolean;
   definitionOfDone?: string | null;
 }): Promise<ActionResult<undefined>> {
   return safeAction(async () => {
@@ -166,6 +168,9 @@ export async function updateBoard(input: {
           : {}),
         ...(data.showCompletedByDefault !== undefined
           ? { showCompletedByDefault: data.showCompletedByDefault }
+          : {}),
+        ...(data.useCoverBackground !== undefined
+          ? { useCoverBackground: data.useCoverBackground }
           : {}),
         ...(data.definitionOfDone !== undefined
           ? { definitionOfDone: data.definitionOfDone }

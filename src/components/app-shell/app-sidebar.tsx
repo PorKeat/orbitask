@@ -14,6 +14,7 @@ import {
   Palette,
   Plus,
   Settings,
+  Star,
   UserRound,
   Users,
 } from "lucide-react";
@@ -172,6 +173,7 @@ export function SidebarContent({
   const navigation = [
     { label: "Home", href: "/", icon: Home, count: 0 },
     { label: "My work", href: "/my-work", icon: ListChecks, count: myWorkCount },
+    { label: "Favorites", href: "/favorites", icon: Star, count: 0 },
     { label: "Boards", href: "/boards", icon: LayoutGrid, count: 0 },
   ];
 
@@ -258,15 +260,20 @@ export function SidebarContent({
         <span className="text-xs font-medium text-sidebar-foreground/70">
           Workspaces
         </span>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-          onClick={() => setCreateOpen(true)}
-          aria-label="Create workspace"
-        >
-          <Plus className="size-3.5" />
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+              onClick={() => setCreateOpen(true)}
+              aria-label="Create workspace"
+            >
+              <Plus className="size-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Create workspace</TooltipContent>
+        </Tooltip>
       </div>
 
       <ScrollArea
@@ -311,21 +318,30 @@ export function SidebarContent({
                       className="text-sm font-medium"
                     />
                   </Link>
-                  <CollapsibleTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={isOpen ? "Collapse workspace" : "Expand workspace"}
-                      className="shrink-0 text-sidebar-foreground/50 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-                    >
-                      <ChevronRight
-                        className={cn(
-                          "size-3.5 transition-transform duration-200",
-                          isOpen && "rotate-90",
-                        )}
-                      />
-                    </Button>
-                  </CollapsibleTrigger>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <CollapsibleTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label={
+                            isOpen ? "Collapse workspace" : "Expand workspace"
+                          }
+                          className="shrink-0 text-sidebar-foreground/50 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                        >
+                          <ChevronRight
+                            className={cn(
+                              "size-3.5 transition-transform duration-200",
+                              isOpen && "rotate-90",
+                            )}
+                          />
+                        </Button>
+                      </CollapsibleTrigger>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {isOpen ? "Collapse workspace" : "Expand workspace"}
+                    </TooltipContent>
+                  </Tooltip>
                 </div>
 
                 <CollapsibleContent className="sidebar-collapsible overflow-hidden">
@@ -373,14 +389,19 @@ export function SidebarContent({
                         <Users className="size-3.5 shrink-0" />
                         <span className="truncate">Members</span>
                       </Link>
-                      <Link
-                        href={`/w/${workspace.id}/settings`}
-                        onClick={onNavigate}
-                        className="flex size-7 shrink-0 items-center justify-center rounded-md text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
-                        aria-label={`${workspace.name} settings`}
-                      >
-                        <Settings className="size-3.5" />
-                      </Link>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Link
+                            href={`/w/${workspace.id}/settings`}
+                            onClick={onNavigate}
+                            className="flex size-7 shrink-0 items-center justify-center rounded-md text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
+                            aria-label={`${workspace.name} settings`}
+                          >
+                            <Settings className="size-3.5" />
+                          </Link>
+                        </TooltipTrigger>
+                        <TooltipContent>Workspace settings</TooltipContent>
+                      </Tooltip>
                     </div>
                   </div>
                 </CollapsibleContent>

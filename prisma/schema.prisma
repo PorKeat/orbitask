@@ -188,6 +188,7 @@ model Board {
   coverType              CoverType        @default(GRADIENT)
   coverPreset            String           @default("ocean")
   coverImagePath         String?
+  useCoverBackground     Boolean          @default(false)
   archivedAt             DateTime?
   methodology            BoardMethodology @default(KANBAN)
   definitionOfDone       String?

@@ -133,6 +133,7 @@ type HeaderBoard = {
   visibility: BoardVisibility;
   defaultView: string | null;
   showCompletedByDefault: boolean;
+  useCoverBackground: boolean;
   createdById: string | null;
   labels: BoardLabel[];
   sprints: BoardSprint[];
@@ -326,10 +327,22 @@ export function BoardHeader({
           </div>
 
           <div className="mt-1 flex min-w-0 items-center gap-2">
-            <BoardCover
-              board={board}
-              className="h-8 w-11 shrink-0 rounded-lg sm:h-10 sm:w-14 sm:rounded-xl"
-            />
+            <Tooltip disableHoverableContent>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={() => setCoverOpen(true)}
+                  aria-label="Change board background"
+                  className="block shrink-0 rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+                >
+                  <BoardCover
+                    board={board}
+                    className="h-8 w-11 rounded-lg sm:h-10 sm:w-14 sm:rounded-xl"
+                  />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>Change board background</TooltipContent>
+            </Tooltip>
             {renaming ? (
               <div className="flex min-w-0 flex-1 items-center gap-1.5">
                 <input
@@ -364,28 +377,41 @@ export function BoardHeader({
                     {board.name}
                   </h1>
                   {canManage && (
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className="shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground"
-                      onClick={beginRename}
-                      aria-label="Rename board"
-                    >
-                      <Pencil className="size-3.5" />
-                    </Button>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground"
+                          onClick={beginRename}
+                          aria-label="Rename board"
+                        >
+                          <Pencil className="size-4" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Rename board</TooltipContent>
+                    </Tooltip>
                   )}
                 </div>
                 {canManage ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="shrink-0 gap-1.5 px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-                    onClick={() => setVisibilityOpen(true)}
-                    aria-label={`Board visibility: ${visibility.label}. Change visibility`}
-                  >
-                    <VisibilityIcon className="size-3.5" />
-                    <span className="hidden sm:inline">{visibility.label}</span>
-                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        className="h-8 shrink-0 gap-1.5 px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                        onClick={() => setVisibilityOpen(true)}
+                        aria-label={`Board visibility: ${visibility.label}. Change visibility`}
+                      >
+                        <VisibilityIcon className="size-3.5" />
+                        <span className="hidden sm:inline">
+                          {visibility.label}
+                        </span>
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      Visibility: {visibility.label}
+                    </TooltipContent>
+                  </Tooltip>
                 ) : (
                   <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
                     <VisibilityIcon className="size-3.5" aria-hidden="true" />
@@ -397,25 +423,32 @@ export function BoardHeader({
               </>
             )}
             {!renaming && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="shrink-0 text-muted-foreground hover:bg-muted hover:text-amber-500"
-                onClick={toggleStar}
-                aria-label={starred ? "Unstar board" : "Star board"}
-                aria-pressed={starred}
-              >
-                {starPending ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <Star
-                    className={cn(
-                      "size-4 transition-colors",
-                      starred && "fill-amber-400 text-amber-400",
+              <Tooltip disableHoverableContent>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="shrink-0 text-muted-foreground hover:bg-muted hover:text-amber-500"
+                    onClick={toggleStar}
+                    aria-label={starred ? "Unstar board" : "Star board"}
+                    aria-pressed={starred}
+                  >
+                    {starPending ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <Star
+                        className={cn(
+                          "size-4.5 transition-colors",
+                          starred && "fill-amber-400 text-amber-400",
+                        )}
+                      />
                     )}
-                  />
-                )}
-              </Button>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {starred ? "Unstar board" : "Star board"}
+                </TooltipContent>
+              </Tooltip>
             )}
           </div>
         </div>
@@ -726,8 +759,7 @@ export function BoardHeader({
             <Button
               variant="outline"
               onClick={() => setInviteOpen(true)}
-              className="gap-1.5"
-              size="lg"
+              className="h-8 gap-1.5"
               aria-label="Share workspace"
             >
               <Share2 className="size-4" />
@@ -742,6 +774,7 @@ export function BoardHeader({
                 size="icon"
                 className="text-muted-foreground hover:bg-muted hover:text-foreground"
                 aria-label="Board menu"
+                title="Board menu"
               >
                 <MoreHorizontal className="size-4.5" />
               </Button>
@@ -903,6 +936,7 @@ export function BoardHeader({
         methodology={board.methodology}
         defaultView={board.defaultView}
         showCompletedByDefault={board.showCompletedByDefault}
+        useCoverBackground={board.useCoverBackground}
         open={preferencesOpen}
         onOpenChange={setPreferencesOpen}
       />

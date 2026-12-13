@@ -96,6 +96,7 @@ import {
 import { recordBoardViewAction } from "@/features/boards/actions";
 import { createList, moveList } from "@/features/lists/actions";
 import type { BoardData } from "@/lib/queries";
+import { coverStyle } from "@/lib/covers";
 import { formatDueDate, isOverdue } from "@/lib/format";
 import { sortCardsForList } from "@/lib/list-sort";
 import { enqueueOfflineMutation } from "@/lib/offline-queue";
@@ -584,7 +585,28 @@ export function BoardView({
   }
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-transparent">
+    <div className="relative isolate flex h-full min-h-0 flex-col overflow-hidden bg-transparent">
+      {board.useCoverBackground && (
+        <div
+          aria-hidden
+          data-testid="board-cover-background"
+          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
+        >
+          <div
+            className="absolute inset-0 opacity-30"
+            style={
+              board.coverType === "IMAGE" && board.coverImagePath
+                ? {
+                    backgroundImage: `url(/api/board-cover/${board.id})`,
+                    backgroundSize: "cover",
+                    backgroundPosition: "center",
+                  }
+                : { backgroundImage: coverStyle(board.coverPreset) }
+            }
+          />
+          <div className="absolute inset-0 bg-background/75" />
+        </div>
+      )}
       <div className="liquid-chrome shrink-0 border-b">
         <BoardHeader
           board={board}

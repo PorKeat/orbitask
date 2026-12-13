@@ -22,6 +22,11 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
   markAllNotificationsRead,
   markNotificationRead,
 } from "@/features/notifications/actions";
@@ -59,25 +64,34 @@ export function NotificationBell({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="relative text-muted-foreground hover:bg-muted hover:text-foreground"
-          aria-label={
-            unreadCount > 0
-              ? `Notifications, ${unreadCount} unread`
-              : "Notifications"
-          }
-        >
-          <Bell className="size-4.5" />
-          {unreadCount > 0 && (
-            <span className="absolute top-1 right-1 grid min-w-3.5 place-items-center rounded-full bg-brand px-0.5 text-[9px] font-bold tabular-nums text-white">
-              {unreadCount > 9 ? "9+" : unreadCount}
-            </span>
-          )}
-        </Button>
-      </PopoverTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="relative text-muted-foreground hover:bg-muted hover:text-foreground"
+              aria-label={
+                unreadCount > 0
+                  ? `Notifications, ${unreadCount} unread`
+                  : "Notifications"
+              }
+            >
+              <Bell className="size-4.5" />
+              {unreadCount > 0 && (
+                <span className="absolute top-1 right-1 grid min-w-3.5 place-items-center rounded-full bg-brand px-0.5 text-[9px] font-bold tabular-nums text-white">
+                  {unreadCount > 9 ? "9+" : unreadCount}
+                </span>
+              )}
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>
+          {unreadCount > 0
+            ? `Notifications · ${unreadCount} unread`
+            : "Notifications"}
+        </TooltipContent>
+      </Tooltip>
       <PopoverContent align="end" className="w-[22rem] max-w-[calc(100vw-1.5rem)] p-0">
         <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2.5">
           <Bell className="size-4 text-muted-foreground" />

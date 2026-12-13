@@ -86,6 +86,11 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { Progress } from "@/components/ui/progress";
 import {
   Select,
@@ -761,39 +766,53 @@ export function CardDialog({
                     </span>
                   </Button>
 
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={watching ? "Stop watching card" : "Watch card"}
-                    aria-pressed={watching}
-                    onClick={toggleWatching}
-                  >
-                    {watching ? (
-                      <Eye className="size-4" />
-                    ) : (
-                      <EyeOff className="size-4" />
-                    )}
-                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={
+                          watching ? "Stop watching card" : "Watch card"
+                        }
+                        aria-pressed={watching}
+                        onClick={toggleWatching}
+                      >
+                        {watching ? (
+                          <Eye className="size-4" />
+                        ) : (
+                          <EyeOff className="size-4" />
+                        )}
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {watching ? "Stop watching card" : "Watch card"}
+                    </TooltipContent>
+                  </Tooltip>
 
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="lg:hidden"
-                    aria-label="Jump to comments"
-                    onClick={() => {
-                      const reduced = window.matchMedia(
-                        "(prefers-reduced-motion: reduce)",
-                      ).matches;
-                      document
-                        .getElementById("card-comments-panel")
-                        ?.scrollIntoView({
-                          behavior: reduced ? "auto" : "smooth",
-                          block: "start",
-                        });
-                    }}
-                  >
-                    <MessageSquare className="size-4" />
-                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className="lg:hidden"
+                        aria-label="Jump to comments"
+                        onClick={() => {
+                          const reduced = window.matchMedia(
+                            "(prefers-reduced-motion: reduce)",
+                          ).matches;
+                          document
+                            .getElementById("card-comments-panel")
+                            ?.scrollIntoView({
+                              behavior: reduced ? "auto" : "smooth",
+                              block: "start",
+                            });
+                        }}
+                      >
+                        <MessageSquare className="size-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Jump to comments</TooltipContent>
+                  </Tooltip>
 
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -801,6 +820,7 @@ export function CardDialog({
                         variant="ghost"
                         size="icon-sm"
                         aria-label="Card actions"
+                        title="Card actions"
                       >
                         <MoreHorizontal className="size-4" />
                       </Button>
@@ -840,15 +860,20 @@ export function CardDialog({
                     </DropdownMenuContent>
                   </DropdownMenu>
 
-                  <DialogClose asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="Close card"
-                    >
-                      <X className="size-4" />
-                    </Button>
-                  </DialogClose>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <DialogClose asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Close card"
+                        >
+                          <X className="size-4" />
+                        </Button>
+                      </DialogClose>
+                    </TooltipTrigger>
+                    <TooltipContent>Close card</TooltipContent>
+                  </Tooltip>
                 </div>
               </div>
 
