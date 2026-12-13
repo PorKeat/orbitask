@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { BoardVisibility } from "@prisma/client";
-import { Check, Hand, LayoutGrid, Loader2, Plus } from "lucide-react";
+import { Check, Hand, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -24,7 +24,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { createBoard } from "@/features/boards/actions";
-import { BoardVisibilitySelect } from "@/features/boards/components/board-visibility-select";
+import {
+  BoardVisibilitySelect,
+  visibilityMeta,
+} from "@/features/boards/components/board-visibility-select";
 import {
   BOARD_COVERS,
   coverStyle,
@@ -37,6 +40,10 @@ import { cn } from "@/lib/utils";
 const COVER_PRESETS = Object.entries(BOARD_COVERS) as Array<
   [CoverPreset, (typeof BOARD_COVERS)[CoverPreset]]
 >;
+
+function viewLabel(value: string) {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
 
 export function CreateBoardDialog({
   open,
@@ -94,6 +101,20 @@ export function CreateBoardDialog({
   const profile = methodologyProfile(methodology);
   const showTitleError = touched && !name.trim();
   const canCreate = Boolean(name.trim() && workspaceId && !pending);
+  const previewLists = profile.lists.slice(0, 4);
+  const extraLists = profile.lists.length - previewLists.length;
+  const visibilityHint = visibilityMeta(visibility).description.replace(
+    "{workspace}",
+    selectedWorkspace?.name || "this",
+  );
+  const featureChips = [
+    `${profile.lists.length} lists`,
+    profile.features.sprints ? "Sprints" : null,
+    profile.features.backlog ? "Backlog" : null,
+    profile.features.wipLimits ? "WIP limits" : null,
+    profile.features.milestones ? "Milestones" : null,
+    profile.features.acceptanceCriteria ? "Acceptance criteria" : null,
+  ].filter((chip): chip is string => Boolean(chip));
 
   function submit() {
     setTouched(true);
@@ -129,214 +150,283 @@ export function CreateBoardDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[560px]">
-        <DialogHeader>
-          <DialogTitle>Create board</DialogTitle>
-          <DialogDescription className="sr-only">
-            Choose a cover, title, workspace, and visibility for the new board.
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent className="h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0 sm:h-[min(92dvh,640px)] sm:max-w-[960px]">
+        <div className="flex h-full min-h-0 flex-col">
+          <DialogHeader className="shrink-0 gap-1 border-b border-border/70 px-5 py-4 pr-14">
+            <DialogTitle>Create board</DialogTitle>
+            <DialogDescription className="text-xs">
+              Set up the basics now — you can change the cover, visibility,
+              and methodology later.
+            </DialogDescription>
+          </DialogHeader>
 
-        <div
-          aria-hidden
-          className="relative h-40 overflow-hidden rounded-xl border border-border/60"
-          style={{ backgroundImage: coverStyle(coverPreset) }}
-        >
-          <div className="absolute inset-0 bg-black/10" />
-          <div className="absolute inset-x-5 top-5 flex gap-2.5">
-            {[0, 1, 2].map((column) => (
-              <div
-                key={column}
-                className="min-w-0 flex-1 rounded-lg bg-white/90 p-2 shadow-sm"
-              >
-                <div className="mb-2 h-1.5 w-6 rounded-full bg-slate-300" />
-                {[0, 1, 2, 3].map((row) => (
-                  <div
-                    key={row}
-                    className="mb-1.5 rounded bg-slate-100 p-1.5 last:mb-0"
-                  >
-                    <div className="h-1.5 w-3/4 rounded-full bg-slate-300" />
-                    <div className="mt-1 h-1 w-1/2 rounded-full bg-slate-200" />
+          <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[minmax(0,320px)_minmax(0,1fr)] md:overflow-hidden">
+            <div className="border-b border-border/70 bg-muted/20 p-4 md:min-h-0 md:overflow-y-auto md:border-r md:border-b-0">
+              <div className="space-y-4">
+                <div
+                  aria-hidden
+                  className="relative h-44 overflow-hidden rounded-xl border border-border/60 md:h-52"
+                  style={{ backgroundImage: coverStyle(coverPreset) }}
+                >
+                  <div className="absolute inset-0 bg-black/15" />
+
+                  <div className="absolute inset-x-4 top-3.5 min-w-0">
+                    <p
+                      className={cn(
+                        "truncate text-sm font-semibold text-white drop-shadow-sm",
+                        !name.trim() && "text-white/70",
+                      )}
+                    >
+                      {name.trim() || "Untitled board"}
+                    </p>
+                    <p className="mt-0.5 truncate text-[10px] font-medium text-white/75">
+                      {profile.label}
+                      {selectedWorkspace
+                        ? ` · ${selectedWorkspace.name}`
+                        : ""}
+                    </p>
                   </div>
-                ))}
-              </div>
-            ))}
-          </div>
-          <div className="absolute top-2 left-1/2 -translate-x-1/2 rounded-md bg-white/20 p-1.5 backdrop-blur-sm">
-            <LayoutGrid className="size-4 text-white" />
-          </div>
-        </div>
 
-        <div className="space-y-2">
-          <Label>Background</Label>
-          <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
-            {COVER_PRESETS.map(([preset, cover]) => {
-              const selected = coverPreset === preset;
-              return (
-                <button
-                  key={preset}
-                  type="button"
-                  aria-label={`${cover.label} cover`}
-                  aria-pressed={selected}
-                  title={cover.label}
-                  onClick={() => setCoverPreset(preset)}
-                  className={cn(
-                    "relative h-11 overflow-hidden rounded-lg border-2 transition-[border-color,transform] duration-150",
-                    "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none",
-                    selected
-                      ? "border-foreground/70"
-                      : "border-transparent hover:border-border",
-                  )}
-                  style={{ backgroundImage: cover.css }}
-                >
-                  {selected && (
-                    <span className="absolute top-1 right-1 grid size-4 place-items-center rounded-full bg-white text-slate-900 shadow-sm">
-                      <Check className="size-2.5" />
+                  <div className="absolute inset-x-3.5 top-14 bottom-3.5 flex gap-1.5">
+                    {previewLists.map((list) => (
+                      <div
+                        key={list.title}
+                        className="min-w-0 flex-1 rounded-md bg-white/95 p-1.5 shadow-sm"
+                      >
+                        <p className="mb-1.5 truncate text-[8px] font-semibold text-slate-500">
+                          {list.title}
+                        </p>
+                        <div className="space-y-1">
+                          {[0, 1, 2, 3, 4].map((row) => (
+                            <div
+                              key={row}
+                              className={cn(
+                                "rounded bg-slate-100 p-1",
+                                row === 4 && "hidden md:block",
+                              )}
+                            >
+                              <div className="h-1 w-3/4 rounded-full bg-slate-300" />
+                              <div className="mt-0.5 h-1 w-1/2 rounded-full bg-slate-200" />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                    {extraLists > 0 && (
+                      <div className="grid min-w-0 flex-1 place-items-center rounded-md bg-white/25">
+                        <span className="text-[9px] font-medium text-white/85">
+                          +{extraLists}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label>Background</Label>
+                    <span className="text-[11px] text-muted-foreground">
+                      {BOARD_COVERS[coverPreset].label}
                     </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+                  </div>
+                  <div className="grid grid-cols-4 gap-2">
+                    {COVER_PRESETS.map(([preset, cover]) => {
+                      const selected = coverPreset === preset;
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          aria-label={`${cover.label} cover`}
+                          aria-pressed={selected}
+                          title={cover.label}
+                          onClick={() => setCoverPreset(preset)}
+                          className={cn(
+                            "relative h-9 overflow-hidden rounded-lg border-2 transition-[border-color,transform] duration-150",
+                            "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none",
+                            selected
+                              ? "border-foreground/70"
+                              : "border-transparent hover:border-border",
+                          )}
+                          style={{ backgroundImage: cover.css }}
+                        >
+                          {selected && (
+                            <span className="absolute top-1 right-1 grid size-4 place-items-center rounded-full bg-white text-slate-900 shadow-sm">
+                              <Check className="size-2.5" />
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="board-name">
-            Board title <span className="text-destructive">*</span>
-          </Label>
-          <Input
-            id="board-name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            onBlur={() => setTouched(true)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                submit();
-              }
-            }}
-            placeholder="e.g. Website launch"
-            maxLength={80}
-            autoFocus
-            aria-invalid={showTitleError}
-            aria-describedby={showTitleError ? "board-name-error" : undefined}
-            className="h-11"
-          />
-          {showTitleError && (
-            <p
-              id="board-name-error"
-              role="alert"
-              className="flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400"
-            >
-              <Hand className="size-3.5 shrink-0" />
-              Board title is required
-            </p>
-          )}
-        </div>
+                <div className="hidden rounded-lg border border-border/70 bg-background/70 p-3 md:block">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="text-xs font-semibold">{profile.label}</p>
+                    <span className="text-[10px] text-muted-foreground">
+                      {profile.cadence}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                    {profile.shortDescription}
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {featureChips.map((chip) => (
+                      <span
+                        key={chip}
+                        className="rounded-md border border-border/60 bg-muted/30 px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                      >
+                        {chip}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="board-workspace">Workspace</Label>
-          <Select value={workspaceId} onValueChange={changeWorkspace}>
-            <SelectTrigger
-              id="board-workspace"
-              size="lg"
-              className="w-full"
-            >
-              <SelectValue placeholder="Choose a workspace" />
-            </SelectTrigger>
-            <SelectContent>
-              {workspaces.map((workspace) => (
-                <SelectItem key={workspace.id} value={workspace.id}>
-                  <span
-                    className="size-2.5 rounded-sm"
-                    style={{ backgroundColor: workspace.color }}
+            <div className="min-w-0 p-4 sm:p-5 md:min-h-0 md:overflow-y-auto">
+              <div className="space-y-5">
+                <div className="space-y-1.5">
+                  <Label htmlFor="board-name">
+                    Board title <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id="board-name"
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    onBlur={() => setTouched(true)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        submit();
+                      }
+                    }}
+                    placeholder="e.g. Website launch"
+                    maxLength={80}
+                    autoFocus
+                    aria-invalid={showTitleError}
+                    aria-describedby={
+                      showTitleError ? "board-name-error" : undefined
+                    }
+                    className="h-11"
                   />
-                  {workspace.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+                  {showTitleError && (
+                    <p
+                      id="board-name-error"
+                      role="alert"
+                      className="flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400"
+                    >
+                      <Hand className="size-3.5 shrink-0" />
+                      Board title is required
+                    </p>
+                  )}
+                </div>
 
-        <div className="space-y-1.5">
-          <Label id="board-visibility-label">Visibility</Label>
-          <BoardVisibilitySelect
-            value={visibility}
-            onChange={setVisibility}
-            workspaceName={selectedWorkspace?.name ?? "this"}
-            labelId="board-visibility-label"
-            className="h-11"
-          />
-        </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="board-workspace">Workspace</Label>
+                  <Select value={workspaceId} onValueChange={changeWorkspace}>
+                    <SelectTrigger
+                      id="board-workspace"
+                      size="lg"
+                      className="w-full"
+                    >
+                      <SelectValue placeholder="Choose a workspace" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {workspaces.map((workspace) => (
+                        <SelectItem key={workspace.id} value={workspace.id}>
+                          <span
+                            className="size-2.5 rounded-sm"
+                            style={{ backgroundColor: workspace.color }}
+                          />
+                          {workspace.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="board-methodology">Methodology</Label>
-          <Select value={methodology} onValueChange={setMethodology}>
-            <SelectTrigger
-              id="board-methodology"
-              size="lg"
-              className="w-full"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="KANBAN">Kanban — continuous flow</SelectItem>
-              <SelectItem value="SCRUM">Scrum — sprints and backlog</SelectItem>
-              <SelectItem value="SCRUMBAN">
-                Scrumban — sprints plus WIP limits
-              </SelectItem>
-              <SelectItem value="AGILE">
-                Agile / XP — stories and iterations
-              </SelectItem>
-              <SelectItem value="WATERFALL">
-                Waterfall — phases and milestones
-              </SelectItem>
-              <SelectItem value="HYBRID">
-                Hybrid — board plus milestones
-              </SelectItem>
-            </SelectContent>
-          </Select>
-          <div className="rounded-lg border border-border/70 bg-muted/20 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-medium">Recommended setup</p>
-              <span className="text-[10px] text-muted-foreground">
-                {profile.cadence}
-              </span>
+                <div className="space-y-1.5">
+                  <Label id="board-visibility-label">Visibility</Label>
+                  <BoardVisibilitySelect
+                    value={visibility}
+                    onChange={setVisibility}
+                    workspaceName={selectedWorkspace?.name ?? "this"}
+                    labelId="board-visibility-label"
+                    className="h-11"
+                  />
+                  <p className="text-[11px] leading-relaxed text-muted-foreground">
+                    {visibilityHint}
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="board-methodology">Methodology</Label>
+                  <Select value={methodology} onValueChange={setMethodology}>
+                    <SelectTrigger
+                      id="board-methodology"
+                      size="lg"
+                      className="w-full"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="KANBAN">
+                        Kanban — continuous flow
+                      </SelectItem>
+                      <SelectItem value="SCRUM">
+                        Scrum — sprints and backlog
+                      </SelectItem>
+                      <SelectItem value="SCRUMBAN">
+                        Scrumban — sprints plus WIP limits
+                      </SelectItem>
+                      <SelectItem value="AGILE">
+                        Agile / XP — stories and iterations
+                      </SelectItem>
+                      <SelectItem value="WATERFALL">
+                        Waterfall — phases and milestones
+                      </SelectItem>
+                      <SelectItem value="HYBRID">
+                        Hybrid — board plus milestones
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-[11px] leading-relaxed text-muted-foreground">
+                    Opens in {viewLabel(profile.defaultView)} view ·{" "}
+                    {profile.lists.length} lists ·{" "}
+                    {profile.features.wipLimits
+                      ? "WIP limits on"
+                      : "WIP limits off"}
+                  </p>
+                </div>
+              </div>
             </div>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {profile.lists.map((list) => (
-                <span
-                  key={list.title}
-                  className="rounded-md border border-border/60 bg-background/60 px-1.5 py-0.5 text-[10px] text-muted-foreground"
-                >
-                  {list.title}
-                  {list.wipLimit ? ` · WIP ${list.wipLimit}` : ""}
-                </span>
-              ))}
-            </div>
-            <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-              {profile.shortDescription}
-            </p>
           </div>
-        </div>
 
-        <div className="space-y-2 pt-1">
-          <Button
-            onClick={submit}
-            disabled={!canCreate}
-            className="h-10 w-full"
-            aria-label="Create board"
-          >
-            {pending ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <Plus className="size-4" />
-            )}
-            Create
-          </Button>
-          <p className="text-center text-[11px] text-muted-foreground">
-            You can change the cover, visibility, and methodology later.
-          </p>
+          <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-border/70 bg-muted/20 px-4 py-3 sm:px-5">
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-9"
+              onClick={() => onOpenChange(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={submit}
+              disabled={!canCreate}
+              className="h-9 min-w-28"
+              aria-label="Create board"
+            >
+              {pending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Plus className="size-4" />
+              )}
+              Create
+            </Button>
+          </footer>
         </div>
       </DialogContent>
     </Dialog>
