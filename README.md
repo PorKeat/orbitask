@@ -25,9 +25,9 @@ Built with Next.js 16, PostgreSQL, Keycloak SSO, Prisma, shadcn/ui, React Bits, 
 - **Favorites** — a dedicated page for starred boards across every workspace
 - **Board visibility** — private, workspace, and public boards with read-only public links; private boards stay out of every list, search result, mention, and activity feed for members without access
 - **Kanban** — drag & drop cards and full lists (mouse + keyboard + menu move actions), GSAP drag lift, inline card composer, filters, ⌘K search
-- **Rich cards** — labels, assignments, priorities, due dates, recurrence, custom fields, checklists, attachments, full-bleed covers, completed/watch toggles
+- **Rich cards** — labels, assignments, priorities, due dates, recurrence, custom fields, checklists, attachments, full-bleed covers, completed/watch toggles, and a map location picker with a draggable pin and Google Maps link parsing
 - **Bulk actions** — select cards on a board to move, prioritize, label, or delete them in one pass
-- **Collaboration** — live board updates, app-wide Home/My Work refresh, presence avatars, comments with @mentions, a persisted notification center, and per-card activity
+- **Collaboration** — live board updates, app-wide Home/My Work refresh, presence avatars, comments with @mentions, a persisted notification center, avatar activity trails, and per-card activity
 - **Notifications** — in-app unread/read state stored in Postgres, server-side preferences, and email delivery through a retrying outbox worker
 - **Card archive** — archive cards instead of deleting them, restore them later, or permanently delete from the archived-cards dialog
 - **Export** — download a full board as JSON or a flat CSV; downloads are permission-checked, audited, and rate-limited

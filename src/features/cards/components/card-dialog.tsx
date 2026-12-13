@@ -103,6 +103,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   ManageLabelsDialog,
 } from "@/features/boards/components/board-settings";
+import { LocationPickerDialog } from "@/features/cards/components/location-picker-dialog";
 import type {
   BoardCard,
   BoardLabel,
@@ -140,6 +141,12 @@ import { formatDueDate, isOverdue } from "@/lib/format";
 import { enqueueOfflineMutation } from "@/lib/offline-queue";
 import { PRIORITY_OPTIONS, priorityMeta } from "@/lib/priorities";
 import { cn } from "@/lib/utils";
+
+function numericCoordinate(value: string) {
+  if (!value.trim()) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
 
 export function CardDialog({
   open,
@@ -216,6 +223,7 @@ export function CardDialog({
   const [longitude, setLongitude] = useState(
     card.longitude !== null ? String(card.longitude) : "",
   );
+  const [locationOpen, setLocationOpen] = useState(false);
 
   useEffect(() => {
     setTitle(card.title);
@@ -1597,10 +1605,21 @@ export function CardDialog({
                 )}
 
                 <section>
-                  <h3 className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold">
-                    <MapPin className="size-4 text-muted-foreground" />
-                    Location
-                  </h3>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <h3 className="flex items-center gap-1.5 text-[13px] font-semibold">
+                      <MapPin className="size-4 text-muted-foreground" />
+                      Location
+                    </h3>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      className="gap-1 text-muted-foreground"
+                      onClick={() => setLocationOpen(true)}
+                    >
+                      <MapPin className="size-3.5" />
+                      Pick on map
+                    </Button>
+                  </div>
                   <div className="grid gap-2 sm:grid-cols-[1fr_120px_120px]">
                     <Input
                       value={locationName}
@@ -2280,7 +2299,11 @@ export function CardDialog({
                             key={event.id}
                             className="flex items-start gap-2 text-xs text-muted-foreground"
                           >
-                            <span className="mt-1 size-1.5 shrink-0 rounded-full bg-muted-foreground/40" />
+                            <UserAvatar
+                              name={event.actor?.name ?? "System"}
+                              image={event.actor?.image ?? null}
+                              className="mt-0.5 size-6 shrink-0 rounded-full text-[10px]"
+                            />
                             <span className="min-w-0 flex-1">
                               <span className="font-medium text-foreground">
                                 {event.actor?.name ?? "Someone"}
@@ -2312,6 +2335,25 @@ export function CardDialog({
         labels={labels}
         open={manageLabelsOpen}
         onOpenChange={setManageLabelsOpen}
+      />
+
+      <LocationPickerDialog
+        open={locationOpen}
+        onOpenChange={setLocationOpen}
+        initialName={locationName}
+        initialLatitude={numericCoordinate(latitude)}
+        initialLongitude={numericCoordinate(longitude)}
+        onApply={({ name, latitude: lat, longitude: lng }) => {
+          setLocationName(name);
+          setLatitude(lat === null ? "" : String(lat));
+          setLongitude(lng === null ? "" : String(lng));
+          saveCardField({
+            cardId: card.id,
+            locationName: name || null,
+            latitude: lat,
+            longitude: lng,
+          });
+        }}
       />
 
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>

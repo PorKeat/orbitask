@@ -697,7 +697,11 @@ export function DashboardView({
               <ul className="mt-3 space-y-2">
                 {activity.slice(0, 6).map((event) => (
                   <li key={event.id} className="flex items-start gap-2 text-xs">
-                    <span className="mt-1 size-1.5 shrink-0 rounded-full bg-muted-foreground/40" />
+                    <UserAvatar
+                      name={event.actor?.name ?? "System"}
+                      image={event.actor?.image ?? null}
+                      className="mt-0.5 size-6 shrink-0 rounded-full text-[10px]"
+                    />
                     <span className="min-w-0 flex-1">
                       <span className="font-medium">
                         {event.actor?.name ?? "Someone"}
