@@ -174,99 +174,102 @@ export function SidebarContent({
 
   return (
     <div className="liquid-chrome flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-sidebar-foreground">
-      <ScrollArea className="min-h-0 min-w-0 flex-1">
-        <div className="min-w-0 space-y-1 p-3">
-          {navigation.map((item) => {
-            const active =
-              item.href === "/"
-                ? pathname === "/"
-                : pathname.startsWith(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={onNavigate}
-                aria-current={active ? "page" : undefined}
+      <div className="min-w-0 shrink-0 space-y-1 p-3">
+        {navigation.map((item) => {
+          const active =
+            item.href === "/"
+              ? pathname === "/"
+              : pathname.startsWith(item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={onNavigate}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "group flex h-9 min-w-0 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors duration-150",
+                navFocus,
+                active
+                  ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                  : "text-sidebar-foreground/85 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+              )}
+            >
+              <item.icon
                 className={cn(
-                  "group flex h-9 min-w-0 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors duration-150",
-                  navFocus,
-                  active
-                    ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                    : "text-sidebar-foreground/85 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+                  "size-4 shrink-0",
+                  active ? "text-brand" : "opacity-60",
                 )}
-              >
-                <item.icon
+              />
+              <span className="min-w-0 truncate">{item.label}</span>
+              {item.count > 0 && (
+                <span
                   className={cn(
-                    "size-4 shrink-0",
-                    active ? "text-brand" : "opacity-60",
+                    "ml-auto rounded px-1.5 py-0.5 text-[11px] font-medium tabular-nums",
+                    active
+                      ? "bg-sidebar text-sidebar-foreground"
+                      : "bg-sidebar-accent text-sidebar-foreground/75",
                   )}
-                />
-                <span className="min-w-0 truncate">{item.label}</span>
-                {item.count > 0 && (
-                  <span
-                    className={cn(
-                      "ml-auto rounded px-1.5 py-0.5 text-[11px] font-medium tabular-nums",
-                      active
-                        ? "bg-sidebar text-sidebar-foreground"
-                        : "bg-sidebar-accent text-sidebar-foreground/75",
-                    )}
-                  >
-                    {item.count}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-        </div>
+                >
+                  {item.count}
+                </span>
+              )}
+            </Link>
+          );
+        })}
+      </div>
 
-        {recentBoards.length > 0 && (
-          <div className="min-w-0">
-            <div className="px-4 pb-1">
-              <span className="text-xs font-medium text-sidebar-foreground/70">
-                Recent
-              </span>
-            </div>
-            <div className="min-w-0 space-y-0.5 px-2">
-              {recentBoards.map((board) => {
-                const active = pathname === `/b/${board.id}`;
-                return (
-                  <Link
-                    key={board.id}
-                    href={`/b/${board.id}`}
-                    onClick={onNavigate}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "flex h-7 min-w-0 items-center gap-2 rounded-md px-2 text-[13px] transition-colors duration-150",
-                      active
-                        ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                        : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
-                      navFocus,
-                    )}
-                  >
-                    <span className="size-1.5 shrink-0 rounded-full bg-brand/70" />
-                    <SidebarLabel name={board.name} />
-                  </Link>
-                );
-              })}
-            </div>
+      {recentBoards.length > 0 && (
+        <div className="min-w-0 shrink-0">
+          <div className="px-4 pb-1">
+            <span className="text-xs font-medium text-sidebar-foreground/70">
+              Recent
+            </span>
           </div>
-        )}
-
-        <div className="mt-3 flex items-center justify-between px-4 pb-1">
-          <span className="text-xs font-medium text-sidebar-foreground/70">
-            Workspaces
-          </span>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className="text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-            onClick={() => setCreateOpen(true)}
-            aria-label="Create workspace"
-          >
-            <Plus className="size-3.5" />
-          </Button>
+          <div className="min-w-0 space-y-0.5 px-2">
+            {recentBoards.map((board) => {
+              const active = pathname === `/b/${board.id}`;
+              return (
+                <Link
+                  key={board.id}
+                  href={`/b/${board.id}`}
+                  onClick={onNavigate}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex h-7 min-w-0 items-center gap-2 rounded-md px-2 text-[13px] transition-colors duration-150",
+                    active
+                      ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                      : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+                    navFocus,
+                  )}
+                >
+                  <span className="size-1.5 shrink-0 rounded-full bg-brand/70" />
+                  <SidebarLabel name={board.name} />
+                </Link>
+              );
+            })}
+          </div>
         </div>
+      )}
 
+      <div className="mt-3 flex shrink-0 items-center justify-between px-4 pb-1">
+        <span className="text-xs font-medium text-sidebar-foreground/70">
+          Workspaces
+        </span>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          onClick={() => setCreateOpen(true)}
+          aria-label="Create workspace"
+        >
+          <Plus className="size-3.5" />
+        </Button>
+      </div>
+
+      <ScrollArea
+        aria-label="Workspaces"
+        className="min-h-0 min-w-0 flex-1"
+      >
         <div className="min-w-0 space-y-1 px-2 pb-4">
           {workspaces.map((workspace) => {
             const isOpen = open[workspace.id] ?? true;

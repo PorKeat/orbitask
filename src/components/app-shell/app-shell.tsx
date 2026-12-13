@@ -102,6 +102,7 @@ export function AppShell({
               <SidebarContent
                 workspaces={workspaces}
                 myWorkCount={myWorkCount}
+                recentBoards={recentBoards}
                 onNavigate={() => setMobileOpen(false)}
               />
             </div>
@@ -111,10 +112,10 @@ export function AppShell({
         <div className="relative z-10 flex min-h-0 flex-1">
           <aside className="hidden w-[240px] shrink-0 border-r border-sidebar-border/70 lg:block">
             <SidebarContent
-            workspaces={workspaces}
-            myWorkCount={myWorkCount}
-            recentBoards={recentBoards}
-          />
+              workspaces={workspaces}
+              myWorkCount={myWorkCount}
+              recentBoards={recentBoards}
+            />
           </aside>
           <main
             id="main-content"
