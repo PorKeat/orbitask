@@ -22,7 +22,7 @@ The cluster is `linux/amd64`, so always build for that platform:
 ```bash
 docker buildx build \
   --platform linux/amd64 \
-  -t ghcr.io/por-keat/orbitask:dev \
+  -t ghcr.io/porkeat/orbitask:dev \
   --load .
 ```
 
@@ -31,7 +31,7 @@ Run the migration and health checks against a disposable database:
 ```bash
 docker run --rm --read-only --tmpfs /tmp \
   -e DATABASE_URL='postgresql://user:pass@host:5432/orbitask?schema=public' \
-  ghcr.io/por-keat/orbitask:dev \
+  ghcr.io/porkeat/orbitask:dev \
   node_modules/.bin/prisma migrate deploy
 
 docker run --rm -p 3000:3000 \
@@ -41,7 +41,7 @@ docker run --rm -p 3000:3000 \
   -e AUTH_KEYCLOAK_ID='orbitask-web' \
   -e AUTH_KEYCLOAK_SECRET='...' \
   -e AUTH_KEYCLOAK_ISSUER='https://auth.unity-workspace.com/realms/orbitask' \
-  ghcr.io/por-keat/orbitask:dev
+  ghcr.io/porkeat/orbitask:dev
 ```
 
 `GET /api/health/live` is a process check. `GET /api/health` checks PostgreSQL.
@@ -131,7 +131,7 @@ rotate secrets.
 
 ## 5. GHCR pull secret
 
-Woodpecker pushes to `ghcr.io/por-keat/orbitask`. Create a pull secret in both
+Woodpecker pushes to `ghcr.io/porkeat/orbitask`. Create a pull secret in both
 namespaces:
 
 ```bash

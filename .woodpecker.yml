@@ -32,13 +32,13 @@ steps:
     privileged: true
     depends_on: [verify]
     settings:
-      repo: ghcr.io/por-keat/orbitask
+      repo: ghcr.io/porkeat/orbitask
       registry: ghcr.io
       dockerfile: Dockerfile
       platforms: linux/amd64
       tags: ${CI_COMMIT_SHA}
       cache_images:
-        - ghcr.io/por-keat/orbitask:buildcache
+        - ghcr.io/porkeat/orbitask:buildcache
       username:
         from_secret: ghcr_username
       password:
@@ -56,7 +56,7 @@ steps:
       TRIVY_PASSWORD:
         from_secret: ghcr_token
     commands:
-      - trivy image --no-progress --ignore-unfixed --exit-code 1 --severity HIGH,CRITICAL ghcr.io/por-keat/orbitask:${CI_COMMIT_SHA}
+      - trivy image --no-progress --ignore-unfixed --exit-code 1 --severity HIGH,CRITICAL ghcr.io/porkeat/orbitask:${CI_COMMIT_SHA}
     when:
       - event: push
         branch: main
@@ -91,13 +91,13 @@ steps:
     privileged: true
     depends_on: [verify]
     settings:
-      repo: ghcr.io/por-keat/orbitask
+      repo: ghcr.io/porkeat/orbitask
       registry: ghcr.io
       dockerfile: Dockerfile
       platforms: linux/amd64
       tags: ${CI_COMMIT_TAG}
       cache_images:
-        - ghcr.io/por-keat/orbitask:buildcache
+        - ghcr.io/porkeat/orbitask:buildcache
       username:
         from_secret: ghcr_username
       password:
@@ -115,7 +115,7 @@ steps:
       TRIVY_PASSWORD:
         from_secret: ghcr_token
     commands:
-      - trivy image --no-progress --ignore-unfixed --exit-code 1 --severity HIGH,CRITICAL ghcr.io/por-keat/orbitask:${CI_COMMIT_TAG}
+      - trivy image --no-progress --ignore-unfixed --exit-code 1 --severity HIGH,CRITICAL ghcr.io/porkeat/orbitask:${CI_COMMIT_TAG}
     when:
       - event: tag
         ref: refs/tags/v*

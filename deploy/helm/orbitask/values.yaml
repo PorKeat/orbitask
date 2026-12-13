@@ -2,7 +2,7 @@ nameOverride: ""
 fullnameOverride: ""
 
 image:
-  repository: ghcr.io/por-keat/orbitask
+  repository: ghcr.io/porkeat/orbitask
   tag: latest
   pullPolicy: IfNotPresent
 
