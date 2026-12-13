@@ -179,14 +179,15 @@ bootstrap/namespaces.yaml
 ```
 
 Argo CD v3.5.5 is reachable at `https://argocd.unity-workspace.com` and already
-manages `jitsi-meet-cluster`. Add read-only deploy keys for both repositories,
-then apply:
+manages `jitsi-meet-cluster`. Read-only deploy keys for both repositories are already registered in Argo CD
+and the `orbitask` AppProject exists. Create the namespaces on the workload
+cluster, then apply the Applications with the Argo CD CLI:
 
 ```bash
 kubectl apply -f bootstrap/namespaces.yaml
-kubectl apply -f argocd/project.yaml
-kubectl apply -f argocd/application-staging.yaml
-kubectl apply -f argocd/application-prod.yaml
+argocd proj create orbitask -f argocd/project.yaml --upsert
+argocd app create -f argocd/application-staging.yaml
+argocd app create -f argocd/application-prod.yaml
 ```
 
 Both applications use two SSH sources (Argo CD has read-only deploy keys for
