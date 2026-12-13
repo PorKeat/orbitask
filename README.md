@@ -29,6 +29,7 @@ Built with Next.js 16, PostgreSQL, Keycloak SSO, Prisma, shadcn/ui, React Bits, 
 - **Collaboration** — live board updates, app-wide Home/My Work refresh, presence avatars, comments with @mentions, and per-card activity
 - **Audit log** — workspace Activity tab covering boards, cards, comments, invites, and member changes
 - **Files** — drop, choose, or paste images/PDFs; sharp-powered WebP previews; private authenticated file routes; filename search
+- **Object storage** — uploads and board covers are stored in S3-compatible storage (MinIO locally) and served through permission-checked routes
 - **Offline mode** — installable PWA with an offline shell and cached reads of recently visited pages
 - **Search** — boards, cards, comments, and files across every workspace you belong to
 - **Security** — Keycloak SSO, database sessions, hashed single-use invite links, board visibility checks on every route, query, and server action
@@ -77,6 +78,7 @@ Built as an **operate-first app**, not a marketing template:
 | App | Next.js 16 (App Router), React 19, TypeScript |
 | UI | Tailwind CSS 4, shadcn/ui, Radix, React Bits (Orb, GlideSelect), Lucide, dnd-kit, GSAP |
 | Data | PostgreSQL 17, Prisma 6 |
+| Storage | S3-compatible object storage (MinIO in local development) |
 | Auth | Auth.js v5 + Keycloak (OIDC) |
 | Realtime | Socket.IO service + Postgres `LISTEN/NOTIFY` |
 | Validation | Zod |
@@ -87,13 +89,14 @@ Built as an **operate-first app**, not a marketing template:
 **Requirements:** Node 22+, pnpm 10+, Docker.
 
 ```bash
-# 1. Start Postgres (5435) and Keycloak (8082)
+# 1. Start Postgres (5435), MinIO (9000/9001), and Keycloak (8082)
 docker compose up -d
 
 # 2. Configure environment
 cp .env.example .env        # then edit if needed
 # Keycloak user search uses KEYCLOAK_ADMIN_* server-only credentials.
 # Fresh local Keycloak bootstrap admin: admin / admin
+# Uploads use the S3_* values; the compose MinIO matches .env.example.
 
 # 3. Install and set up the database
 pnpm install
@@ -127,9 +130,15 @@ These accounts are defined in the local Keycloak realm import (`docker/keycloak/
 | Next.js | `3000` |
 | Realtime (Socket.IO) | `3001` |
 | Postgres | `5435` |
+| MinIO S3 API | `9000` |
+| MinIO console | `9001` |
 | Keycloak | `8082` |
 
 Ports are intentionally non-default so Orbitask can run alongside other local projects.
+
+The local MinIO container uses a legacy Bitnami image because the official MinIO
+images are no longer publicly pullable. For anything beyond local development,
+point the `S3_*` environment variables at a maintained MinIO or S3 deployment.
 
 ## Scripts
 
@@ -162,7 +171,7 @@ src/
   features/               Feature actions + components
     boards/ cards/ sprints/ workspaces/ realtime/
   components/             shadcn/ui + app shell + brand
-  lib/                    Auth, Prisma, queries, invites, permissions
+  lib/                    Auth, Prisma, queries, invites, permissions, S3 storage
   auth.ts                 Auth.js configuration
 services/realtime/        Socket.IO service (LISTEN/NOTIFY fan-out)
 prisma/schema.prisma      Database schema

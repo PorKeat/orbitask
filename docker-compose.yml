@@ -18,6 +18,29 @@ services:
       timeout: 5s
       retries: 10
 
+  minio:
+    # Official MinIO images are no longer anonymously pullable. This legacy
+    # Bitnami build keeps local development self-contained; point S3_* at a
+    # maintained MinIO or S3 deployment outside local development.
+    image: bitnamilegacy/minio:latest
+    container_name: trellokhmer-minio
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: orbitask
+      MINIO_ROOT_PASSWORD: orbitask-dev-secret
+      MINIO_DEFAULT_BUCKETS: orbitask
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/bitnami/minio/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/live || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
     container_name: trellokhmer-keycloak
@@ -42,3 +65,4 @@ services:
 
 volumes:
   postgres_data:
+  minio_data:

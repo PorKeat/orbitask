@@ -1,21 +1,11 @@
-import { promises as fs } from "node:fs";
-import path from "node:path";
-
 import { NextRequest } from "next/server";
 
 import { auth } from "@/auth";
 import { getBoardAccess } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { getObject, isMissingObject } from "@/lib/storage";
 
 export const runtime = "nodejs";
-
-const uploadRoot = path.join(process.cwd(), "uploads");
-
-function safeJoin(key: string) {
-  const resolved = path.resolve(uploadRoot, key);
-  if (!resolved.startsWith(uploadRoot + path.sep)) return null;
-  return resolved;
-}
 
 export async function GET(
   request: NextRequest,
@@ -39,21 +29,23 @@ export async function GET(
   const key = wantsThumb
     ? (attachment.thumbnailKey ?? attachment.storageKey)
     : attachment.storageKey;
-  const filePath = safeJoin(key);
-  if (!filePath) return new Response("Not found", { status: 404 });
 
   try {
-    const data = await fs.readFile(filePath);
-    return new Response(new Uint8Array(data), {
+    const object = await getObject(key);
+    return new Response(new Uint8Array(object.bytes), {
       headers: {
         "Content-Type": attachment.mimeType,
-        "Content-Length": String(data.byteLength),
+        "Content-Length": String(object.bytes.byteLength),
         "Cache-Control": "private, max-age=3600",
         "X-Content-Type-Options": "nosniff",
         "Content-Disposition": `inline; filename="${encodeURIComponent(attachment.fileName)}"`,
       },
     });
-  } catch {
-    return new Response("Not found", { status: 404 });
+  } catch (error) {
+    if (isMissingObject(error)) {
+      return new Response("Not found", { status: 404 });
+    }
+    console.error("Attachment fetch failed", error);
+    return new Response("Storage unavailable", { status: 500 });
   }
 }

@@ -1,7 +1,5 @@
 "use server";
 
-import { promises as fs } from "node:fs";
-import path from "node:path";
 import { z } from "zod";
 
 import { safeAction } from "@/lib/actions";
@@ -9,14 +7,7 @@ import type { ActionResult } from "@/lib/action-state";
 import { requireBoardAccess } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { notifyBoard } from "@/lib/realtime";
-
-const uploadRoot = path.join(process.cwd(), "uploads");
-
-function safeJoin(key: string) {
-  const resolved = path.resolve(uploadRoot, key);
-  if (!resolved.startsWith(uploadRoot + path.sep)) return null;
-  return resolved;
-}
+import { deleteObject } from "@/lib/storage";
 
 export async function deleteAttachment(
   attachmentId: string,
@@ -34,9 +25,7 @@ export async function deleteAttachment(
 
     for (const key of [attachment.storageKey, attachment.thumbnailKey]) {
       if (!key) continue;
-      const target = safeJoin(key);
-      if (!target) continue;
-      await fs.unlink(target).catch(() => undefined);
+      await deleteObject(key).catch(() => undefined);
     }
 
     await notifyBoard(attachment.card.boardId, user.id);

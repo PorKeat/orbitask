@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { BoardVisibility } from "@prisma/client";
-import { Check, Hand, Loader2, Plus } from "lucide-react";
+import { Check, Hand, Loader2, Plus, Upload } from "lucide-react";
+import { useDropzone } from "react-dropzone";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -64,9 +65,31 @@ export function CreateBoardDialog({
   );
   const [methodology, setMethodology] = useState("KANBAN");
   const [coverPreset, setCoverPreset] = useState<CoverPreset>("orbit");
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverPreview, setCoverPreview] = useState<string | null>(null);
+  const coverPreviewRef = useRef<string | null>(null);
   const [visibility, setVisibility] =
     useState<BoardVisibility>("WORKSPACE");
   const [touched, setTouched] = useState(false);
+
+  const coverDropzone = useDropzone({
+    accept: {
+      "image/png": [],
+      "image/jpeg": [],
+      "image/webp": [],
+      "image/gif": [],
+    },
+    maxFiles: 1,
+    maxSize: 15 * 1024 * 1024,
+    disabled: pending,
+    noClick: true,
+    onDrop: (files) => {
+      const file = files[0];
+      if (file) chooseCoverFile(file);
+    },
+    onDropRejected: () =>
+      toast.error("Use a PNG, JPG, WebP, or GIF under 15 MB."),
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -74,13 +97,52 @@ export function CreateBoardDialog({
       workspaces.find(
         (workspace) => workspace.id === defaultWorkspaceId,
       ) ?? workspaces[0];
+    if (coverPreviewRef.current) {
+      URL.revokeObjectURL(coverPreviewRef.current);
+      coverPreviewRef.current = null;
+    }
     setName("");
     setWorkspaceId(initial?.id ?? "");
     setMethodology(initial?.defaultMethodology ?? "KANBAN");
     setCoverPreset("orbit");
+    setCoverFile(null);
+    setCoverPreview(null);
     setVisibility(initial?.defaultBoardVisibility ?? "WORKSPACE");
     setTouched(false);
   }, [open, defaultWorkspaceId, workspaces]);
+
+  useEffect(() => {
+    return () => {
+      if (coverPreviewRef.current) {
+        URL.revokeObjectURL(coverPreviewRef.current);
+        coverPreviewRef.current = null;
+      }
+    };
+  }, []);
+
+  function chooseCoverFile(file: File) {
+    if (coverPreviewRef.current) {
+      URL.revokeObjectURL(coverPreviewRef.current);
+    }
+    const url = URL.createObjectURL(file);
+    coverPreviewRef.current = url;
+    setCoverFile(file);
+    setCoverPreview(url);
+  }
+
+  function clearCoverFile() {
+    if (coverPreviewRef.current) {
+      URL.revokeObjectURL(coverPreviewRef.current);
+      coverPreviewRef.current = null;
+    }
+    setCoverFile(null);
+    setCoverPreview(null);
+  }
+
+  function choosePreset(preset: CoverPreset) {
+    clearCoverFile();
+    setCoverPreset(preset);
+  }
 
   function changeWorkspace(nextWorkspaceId: string) {
     setWorkspaceId(nextWorkspaceId);
@@ -141,7 +203,30 @@ export function CreateBoardDialog({
         toast.error(result.error);
         return;
       }
-      toast.success("Board created.");
+
+      let coverError: string | null = null;
+      if (coverFile) {
+        const form = new FormData();
+        form.append("file", coverFile);
+        form.append("boardId", result.data.boardId);
+        form.append("kind", "cover");
+        const response = await fetch("/api/upload", {
+          method: "POST",
+          body: form,
+        });
+        if (!response.ok) {
+          const payload = (await response.json().catch(() => null)) as
+            | { error?: string }
+            | null;
+          coverError = payload?.error ?? "The cover could not be uploaded.";
+        }
+      }
+
+      if (coverError) {
+        toast.warning(`Board created, but the cover was not saved: ${coverError}`);
+      } else {
+        toast.success("Board created.");
+      }
       onOpenChange(false);
       router.push(`/b/${result.data.boardId}`);
       router.refresh();
@@ -163,75 +248,117 @@ export function CreateBoardDialog({
           <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[minmax(0,320px)_minmax(0,1fr)] md:overflow-hidden">
             <div className="border-b border-border/70 bg-muted/20 p-4 md:min-h-0 md:overflow-y-auto md:border-r md:border-b-0">
               <div className="space-y-4">
-                <div
-                  aria-hidden
-                  className="relative h-44 overflow-hidden rounded-xl border border-border/60 md:h-52"
-                  style={{ backgroundImage: coverStyle(coverPreset) }}
-                >
-                  <div className="absolute inset-0 bg-black/15" />
-
-                  <div className="absolute inset-x-4 top-3.5 min-w-0">
-                    <p
-                      className={cn(
-                        "truncate text-sm font-semibold text-white drop-shadow-sm",
-                        !name.trim() && "text-white/70",
-                      )}
-                    >
-                      {name.trim() || "Untitled board"}
-                    </p>
-                    <p className="mt-0.5 truncate text-[10px] font-medium text-white/75">
-                      {profile.label}
-                      {selectedWorkspace
-                        ? ` · ${selectedWorkspace.name}`
-                        : ""}
-                    </p>
-                  </div>
-
-                  <div className="absolute inset-x-3.5 top-14 bottom-3.5 flex gap-1.5">
-                    {previewLists.map((list) => (
-                      <div
-                        key={list.title}
-                        className="min-w-0 flex-1 rounded-md bg-white/95 p-1.5 shadow-sm"
-                      >
-                        <p className="mb-1.5 truncate text-[8px] font-semibold text-slate-500">
-                          {list.title}
-                        </p>
-                        <div className="space-y-1">
-                          {[0, 1, 2, 3, 4].map((row) => (
-                            <div
-                              key={row}
-                              className={cn(
-                                "rounded bg-slate-100 p-1",
-                                row === 4 && "hidden md:block",
-                              )}
-                            >
-                              <div className="h-1 w-3/4 rounded-full bg-slate-300" />
-                              <div className="mt-0.5 h-1 w-1/2 rounded-full bg-slate-200" />
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                    {extraLists > 0 && (
-                      <div className="grid min-w-0 flex-1 place-items-center rounded-md bg-white/25">
-                        <span className="text-[9px] font-medium text-white/85">
-                          +{extraLists}
-                        </span>
-                      </div>
+                <div className="relative">
+                  <div
+                    {...coverDropzone.getRootProps({ tabIndex: -1 })}
+                    aria-hidden
+                    className={cn(
+                      "relative h-44 overflow-hidden rounded-xl border border-border/60 transition-colors md:h-52",
+                      coverDropzone.isDragActive &&
+                        "border-primary ring-2 ring-primary/40",
                     )}
+                    style={
+                      coverPreview
+                        ? {
+                            backgroundImage: `url(${coverPreview})`,
+                            backgroundSize: "cover",
+                            backgroundPosition: "center",
+                          }
+                        : { backgroundImage: coverStyle(coverPreset) }
+                    }
+                  >
+                    <input {...coverDropzone.getInputProps()} />
+                    <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-black/5 to-black/20" />
+
+                    <div className="absolute inset-x-4 top-3.5 min-w-0 pr-32">
+                      <p
+                        className={cn(
+                          "truncate text-sm font-semibold text-white drop-shadow-sm",
+                          !name.trim() && "text-white/70",
+                        )}
+                      >
+                        {name.trim() || "Untitled board"}
+                      </p>
+                      <p className="mt-0.5 truncate text-[10px] font-medium text-white/75">
+                        {profile.label}
+                        {selectedWorkspace
+                          ? ` · ${selectedWorkspace.name}`
+                          : ""}
+                      </p>
+                    </div>
+
+                    <div className="absolute inset-x-3.5 top-14 bottom-3.5 flex gap-1.5">
+                      {previewLists.map((list) => (
+                        <div
+                          key={list.title}
+                          className="min-w-0 flex-1 rounded-md bg-white/95 p-1.5 shadow-sm"
+                        >
+                          <p className="mb-1.5 truncate text-[8px] font-semibold text-slate-500">
+                            {list.title}
+                          </p>
+                          <div className="space-y-1">
+                            {[0, 1, 2, 3, 4].map((row) => (
+                              <div
+                                key={row}
+                                className={cn(
+                                  "rounded bg-slate-100 p-1",
+                                  row === 4 && "hidden md:block",
+                                )}
+                              >
+                                <div className="h-1 w-3/4 rounded-full bg-slate-300" />
+                                <div className="mt-0.5 h-1 w-1/2 rounded-full bg-slate-200" />
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                      {extraLists > 0 && (
+                        <div className="grid min-w-0 flex-1 place-items-center rounded-md bg-white/25">
+                          <span className="text-[9px] font-medium text-white/85">
+                            +{extraLists}
+                          </span>
+                        </div>
+                      )}
+                    </div>
                   </div>
+
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={pending}
+                    onClick={() => coverDropzone.open()}
+                    className="absolute top-2.5 right-2.5 h-7 gap-1.5 rounded-md px-2 text-[11px] shadow-sm"
+                  >
+                    <Upload className="size-3.5" />
+                    {coverFile ? "Replace image" : "Upload image"}
+                  </Button>
                 </div>
 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <Label>Background</Label>
-                    <span className="text-[11px] text-muted-foreground">
-                      {BOARD_COVERS[coverPreset].label}
-                    </span>
+                    {coverFile ? (
+                      <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                        Custom image
+                        <span aria-hidden>·</span>
+                        <button
+                          type="button"
+                          onClick={clearCoverFile}
+                          className="rounded-sm underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        >
+                          Use gradient
+                        </button>
+                      </span>
+                    ) : (
+                      <span className="text-[11px] text-muted-foreground">
+                        {BOARD_COVERS[coverPreset].label}
+                      </span>
+                    )}
                   </div>
                   <div className="grid grid-cols-4 gap-2">
                     {COVER_PRESETS.map(([preset, cover]) => {
-                      const selected = coverPreset === preset;
+                      const selected = !coverFile && coverPreset === preset;
                       return (
                         <button
                           key={preset}
@@ -239,7 +366,7 @@ export function CreateBoardDialog({
                           aria-label={`${cover.label} cover`}
                           aria-pressed={selected}
                           title={cover.label}
-                          onClick={() => setCoverPreset(preset)}
+                          onClick={() => choosePreset(preset)}
                           className={cn(
                             "relative h-9 overflow-hidden rounded-lg border-2 transition-[border-color,transform] duration-150",
                             "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none",
