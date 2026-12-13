@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Map as LeafletMap, Marker } from "leaflet";
-import { Link2, MapPin } from "lucide-react";
+import { Link2, Loader2, MapPin, Search } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -50,6 +50,18 @@ export function LocationPickerDialog({
   const [linkState, setLinkState] = useState<"idle" | "found" | "invalid">(
     "idle",
   );
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<
+    Array<{
+      id: string;
+      name: string;
+      displayName: string;
+      latitude: number;
+      longitude: number;
+    }>
+  >([]);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -61,6 +73,10 @@ export function LocationPickerDialog({
     setName(initialName);
     setUrl("");
     setLinkState("idle");
+    setSearchQuery("");
+    setSearchResults([]);
+    setSearching(false);
+    setSearchError(null);
     setPoint(
       initialLatitude !== null && initialLongitude !== null
         ? { lat: initialLatitude, lng: initialLongitude }
@@ -150,6 +166,83 @@ export function LocationPickerDialog({
     };
   }, [open, mapReady, point]);
 
+  useEffect(() => {
+    if (!open || !point || name.trim()) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch(
+          `/api/geocode/reverse?lat=${point.lat}&lon=${point.lng}`,
+        );
+        if (!response.ok) return;
+        const data = (await response.json()) as {
+          result?: { name?: string };
+        };
+        if (!cancelled && data.result?.name) {
+          setName((current) => (current.trim() ? current : data.result!.name!));
+        }
+      } catch {
+        // Naming the pin is a nicety; the coordinates still work.
+      }
+    }, 600);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, point, name]);
+
+  async function runSearch() {
+    const query = searchQuery.trim();
+    if (query.length < 2 || searching) return;
+    setSearching(true);
+    setSearchError(null);
+    try {
+      const response = await fetch(
+        `/api/geocode/search?q=${encodeURIComponent(query)}`,
+      );
+      const data = (await response.json()) as {
+        results?: Array<{
+          id: string;
+          name: string;
+          displayName: string;
+          latitude: number;
+          longitude: number;
+        }>;
+        error?: string;
+      };
+      if (!response.ok) {
+        throw new Error(data.error ?? "Search failed.");
+      }
+      setSearchResults(data.results ?? []);
+      if (!data.results?.length) {
+        setSearchError("No places found. Try a landmark, or use the map.");
+      }
+    } catch (error) {
+      setSearchError(
+        error instanceof Error
+          ? error.message
+          : "Search is unavailable. Try the map.",
+      );
+      setSearchResults([]);
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  function chooseSearchResult(result: {
+    name: string;
+    latitude: number;
+    longitude: number;
+  }) {
+    const next = { lat: result.latitude, lng: result.longitude };
+    setPoint(next);
+    setName(result.name);
+    setSearchResults([]);
+    setSearchError(null);
+    setLinkState("idle");
+    mapRef.current?.setView([next.lat, next.lng], 16);
+  }
+
   function changeUrl(value: string) {
     setUrl(value);
     const parsed = parseGoogleMapsLocation(value);
@@ -175,7 +268,7 @@ export function LocationPickerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Pick a location</DialogTitle>
           <DialogDescription>
@@ -184,6 +277,86 @@ export function LocationPickerDialog({
         </DialogHeader>
 
         <div className="space-y-3">
+          <form
+            className="space-y-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void runSearch();
+            }}
+          >
+            <Label htmlFor="location-place-search">Search places</Label>
+            <div className="flex gap-2">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="location-place-search"
+                  value={searchQuery}
+                  onChange={(event) => {
+                    setSearchQuery(event.target.value);
+                    if (searchError) setSearchError(null);
+                  }}
+                  placeholder="Search a place in Cambodia…"
+                  className="h-9 pl-8"
+                  autoComplete="off"
+                />
+              </div>
+              <Button
+                type="submit"
+                size="sm"
+                className="h-9 gap-1.5"
+                disabled={searching || searchQuery.trim().length < 2}
+              >
+                {searching ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Search className="size-3.5" />
+                )}
+                Search
+              </Button>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Cambodia first, then worldwide. Searches work in Khmer or English.
+              Results from{" "}
+              <a
+                href="https://www.openstreetmap.org/copyright"
+                target="_blank"
+                rel="noreferrer"
+                className="underline underline-offset-2 hover:text-foreground"
+              >
+                OpenStreetMap
+              </a>
+              .
+            </p>
+            {searchResults.length > 0 && (
+              <ul className="max-h-44 divide-y divide-border/60 overflow-y-auto rounded-lg border border-border/70 bg-popover">
+                {searchResults.map((result) => (
+                  <li key={result.id}>
+                    <button
+                      type="button"
+                      onClick={() => chooseSearchResult(result)}
+                      className="flex w-full items-start gap-2 px-2.5 py-2 text-left transition-colors hover:bg-muted/50"
+                    >
+                      <MapPin className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-xs font-medium">
+                          {result.name}
+                        </span>
+                        <span className="mt-0.5 line-clamp-2 block text-[11px] text-muted-foreground">
+                          {result.displayName}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {searchError && (
+              <p role="status" className="text-[11px] text-muted-foreground">
+                {searchError}
+              </p>
+            )}
+          </form>
+
           <div className="space-y-1.5">
             <Label htmlFor="location-map-name">Location name</Label>
             <Input

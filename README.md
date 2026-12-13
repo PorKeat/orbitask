@@ -25,7 +25,7 @@ Built with Next.js 16, PostgreSQL, Keycloak SSO, Prisma, shadcn/ui, React Bits, 
 - **Favorites** — a dedicated page for starred boards across every workspace
 - **Board visibility** — private, workspace, and public boards with read-only public links; private boards stay out of every list, search result, mention, and activity feed for members without access
 - **Kanban** — drag & drop cards and full lists (mouse + keyboard + menu move actions), GSAP drag lift, inline card composer, filters, ⌘K search
-- **Rich cards** — labels, assignments, priorities, due dates, recurrence, custom fields, checklists, attachments, full-bleed covers, completed/watch toggles, and a map location picker with a draggable pin and Google Maps link parsing
+- **Rich cards** — labels, assignments, priorities, due dates, recurrence, custom fields, checklists, attachments, full-bleed covers, completed/watch toggles, and a map location picker with Cambodia-first place search, a draggable pin, and Google Maps link parsing
 - **Bulk actions** — select cards on a board to move, prioritize, label, or delete them in one pass
 - **Collaboration** — live board updates, app-wide Home/My Work refresh, presence avatars, comments with @mentions, a persisted notification center, avatar activity trails, and per-card activity
 - **Notifications** — in-app unread/read state stored in Postgres, server-side preferences, and email delivery through a retrying outbox worker
@@ -205,6 +205,7 @@ docker/                   Postgres init + Keycloak realm import
 - Uploads are limited to 15 MB and stored in S3-compatible object storage; the bucket is never public. Covers are served through `/api/board-cover/[boardId]` with visibility checks.
 - Notification emails are queued in Postgres, escaped before rendering, sent only to the recipient address from the user record, and retried with exponential backoff. Email secrets stay server-side.
 - Offline replay uses cookie auth, an origin check, a per-user rate limit, and unique client idempotency keys for new cards and comments.
+- Place search is server-proxied through OpenStreetMap Nominatim with a 1 request/second policy, caching, per-user limits, and explicit submit rather than autocomplete. For high-volume production, use a paid geocoder or a self-hosted Nominatim instance.
 - Board exports are permission-checked, audited, rate-limited to 10 per user per hour, and protected against CSV formula injection.
 - Audit events are best-effort and never roll back the mutation that produced them.
 

@@ -27,7 +27,9 @@ test("invite a Keycloak user by searching the directory", async ({ page }) => {
   });
   await page.keyboard.press("Escape");
   await page.reload();
-  await expect(page.getByText("Bob Chen")).toBeVisible();
+  await expect(
+    page.locator("#main-content").getByText("Bob Chen"),
+  ).toBeVisible();
 
   await deleteWorkspace(page, workspaceId);
 });
