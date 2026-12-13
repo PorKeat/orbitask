@@ -98,6 +98,7 @@ import { createList, moveList } from "@/features/lists/actions";
 import type { BoardData } from "@/lib/queries";
 import { formatDueDate, isOverdue } from "@/lib/format";
 import { sortCardsForList } from "@/lib/list-sort";
+import { enqueueOfflineMutation } from "@/lib/offline-queue";
 import { priorityMeta } from "@/lib/priorities";
 import { cn } from "@/lib/utils";
 
@@ -117,6 +118,13 @@ type ArchivedList = {
   _count: { cards: number };
 };
 
+type ArchivedCard = {
+  id: string;
+  title: string;
+  archivedAt: Date | string | null;
+  list: { title: string; archivedAt: Date | string | null };
+};
+
 type BoardActivity = {
   id: string;
   summary: string;
@@ -133,6 +141,7 @@ export function BoardView({
   view,
   showCompletedByDefault = true,
   archivedLists,
+  archivedCards,
   activity = [],
 }: {
   board: BoardData;
@@ -143,6 +152,7 @@ export function BoardView({
   view: BoardViewMode;
   showCompletedByDefault?: boolean;
   archivedLists: ArchivedList[];
+  archivedCards: ArchivedCard[];
   activity?: BoardActivity[];
 }) {
   const router = useRouter();
@@ -337,6 +347,14 @@ export function BoardView({
       list.id === movedList.id ? { ...list, position } : list,
     );
     setLists(updated);
+    if (!navigator.onLine) {
+      void enqueueOfflineMutation(currentUser.id, {
+        type: "move-list",
+        payload: { listId: movedList.id, position },
+      });
+      toast.success("List move queued for sync.");
+      return;
+    }
     void moveList({ listId: movedList.id, position }).then((result) => {
       if (!result.ok) toast.error(result.error);
       router.refresh();
@@ -402,6 +420,14 @@ export function BoardView({
             list.id === sourceList.id ? { ...list, cards: updated } : list,
           ),
         );
+        if (!navigator.onLine) {
+          void enqueueOfflineMutation(currentUser.id, {
+            type: "move-card",
+            payload: { cardId: card.id, listId: targetList.id, position },
+          });
+          toast.success("Card move queued for sync.");
+          return;
+        }
         void moveCard({
           cardId: card.id,
           listId: targetList.id,
@@ -441,6 +467,15 @@ export function BoardView({
           return list;
         }),
       );
+
+      if (!navigator.onLine) {
+        void enqueueOfflineMutation(currentUser.id, {
+          type: "move-card",
+          payload: { cardId: card.id, listId: targetList.id, position },
+        });
+        toast.success("Card move queued for sync.");
+        return;
+      }
 
       void moveCard({
         cardId: card.id,
@@ -568,6 +603,7 @@ export function BoardView({
           onToggleSelecting={toggleSelecting}
           showSelection={view === "board"}
           archivedLists={archivedLists}
+          archivedCards={archivedCards}
         />
       </div>
 
@@ -646,6 +682,7 @@ export function BoardView({
                 cards={filtered.get(list.id) ?? list.cards}
                 index={index}
                 total={lists.length}
+                userId={currentUser.id}
                 onMove={moveListTo}
                 onOpenCard={setSelectedCardId}
                 selecting={selecting}

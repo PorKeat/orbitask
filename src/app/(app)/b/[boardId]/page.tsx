@@ -4,6 +4,7 @@ import { BoardView } from "@/features/boards/components/board-view";
 import { resolveBoardView } from "@/lib/methodology";
 import { getBoardAccess, requireUser } from "@/lib/auth";
 import {
+  getArchivedCards,
   getArchivedLists,
   getBoardActivity,
   getBoardData,
@@ -31,13 +32,15 @@ export default async function BoardPage({
     view ?? board.defaultView ?? undefined,
     board.methodology,
   );
-  const [workspaceBoards, activity, archivedLists] = await Promise.all([
-    getWorkspaceBoards(board.workspaceId, user.id),
-    boardView === "dashboard"
-      ? getBoardActivity(board.id)
-      : Promise.resolve([]),
-    getArchivedLists(board.id),
-  ]);
+  const [workspaceBoards, activity, archivedLists, archivedCards] =
+    await Promise.all([
+      getWorkspaceBoards(board.workspaceId, user.id),
+      boardView === "dashboard"
+        ? getBoardActivity(board.id)
+        : Promise.resolve([]),
+      getArchivedLists(board.id),
+      getArchivedCards(board.id),
+    ]);
   const workspaceBoardsForSwitcher = workspaceBoards.map((item) => ({
     id: item.id,
     name: item.name,
@@ -56,6 +59,7 @@ export default async function BoardPage({
       view={boardView}
       showCompletedByDefault={board.showCompletedByDefault}
       archivedLists={archivedLists}
+      archivedCards={archivedCards}
       activity={activity}
     />
   );

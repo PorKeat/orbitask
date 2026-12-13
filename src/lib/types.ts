@@ -42,14 +42,13 @@ export type KeycloakCandidate = {
 };
 
 
-export type MentionNotification = {
+export type AppNotification = {
   id: string;
-  body: string;
+  type: "MENTION" | "ASSIGNED" | "COMMENT";
+  title: string;
+  body: string | null;
+  url: string;
+  readAt: string | null;
   createdAt: string;
-  author: { name: string | null; image: string | null };
-  card: {
-    id: string;
-    title: string;
-    board: { id: string; name: string };
-  };
+  actor: { name: string | null; image: string | null } | null;
 };

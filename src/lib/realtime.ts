@@ -41,3 +41,20 @@ export async function notifyWorkspace(workspaceId: string, actorId: string) {
     console.error("Failed to publish workspace event", error);
   }
 }
+
+/**
+ * Publish a notification event to one user. Used for alerts that should reach
+ * the user even when they are not viewing the affected board.
+ */
+export async function notifyUser(userId: string, actorId?: string) {
+  const payload = JSON.stringify({
+    userId,
+    actorId: actorId ?? null,
+    at: Date.now(),
+  });
+  try {
+    await prisma.$executeRaw`SELECT pg_notify('user_events', ${payload})`;
+  } catch (error) {
+    console.error("Failed to publish realtime event", error);
+  }
+}

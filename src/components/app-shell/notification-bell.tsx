@@ -1,11 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { formatDistanceToNow } from "date-fns";
-import { Bell, CheckCheck, MessageSquare } from "lucide-react";
+import {
+  AtSign,
+  Bell,
+  CheckCheck,
+  Loader2,
+  MessageSquare,
+  UserPlus,
+} from "lucide-react";
+import { toast } from "sonner";
 
-import { usePreferences } from "@/components/preferences-provider";
 import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,124 +21,174 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import type { MentionNotification } from "@/lib/types";
+import {
+  markAllNotificationsRead,
+  markNotificationRead,
+} from "@/features/notifications/actions";
+import type { AppNotification } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
-const READ_KEY = "orbitask-read-mentions";
+const TYPE_ICON = {
+  MENTION: AtSign,
+  ASSIGNED: UserPlus,
+  COMMENT: MessageSquare,
+} as const;
 
 export function NotificationBell({
   notifications,
+  unreadCount,
 }: {
-  notifications: MentionNotification[];
+  notifications: AppNotification[];
+  unreadCount: number;
 }) {
-  const { mentionNotifications } = usePreferences();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [readIds, setReadIds] = useState<string[]>([]);
+  const [pending, startTransition] = useTransition();
 
-  useEffect(() => {
-    try {
-      const stored = window.localStorage.getItem(READ_KEY);
-      if (stored) setReadIds(JSON.parse(stored) as string[]);
-    } catch {
-      setReadIds([]);
-    }
-  }, []);
-
-  if (!mentionNotifications) return null;
-
-  const unread = notifications.filter(
-    (notification) => !readIds.includes(notification.id),
-  );
-
-  function handleOpenChange(next: boolean) {
-    setOpen(next);
-    if (!next) return;
-    const nextRead = [...new Set([...readIds, ...notifications.map((item) => item.id)])];
-    setReadIds(nextRead);
-    try {
-      window.localStorage.setItem(READ_KEY, JSON.stringify(nextRead));
-    } catch {
-      // Storage can be unavailable in private mode.
-    }
+  function markAllRead() {
+    if (unreadCount === 0) return;
+    startTransition(async () => {
+      const result = await markAllNotificationsRead();
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      router.refresh();
+    });
   }
 
   return (
-    <Popover open={open} onOpenChange={handleOpenChange}>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
           size="icon"
           className="relative text-muted-foreground hover:bg-muted hover:text-foreground"
           aria-label={
-            unread.length > 0
-              ? `Notifications, ${unread.length} unread`
+            unreadCount > 0
+              ? `Notifications, ${unreadCount} unread`
               : "Notifications"
           }
         >
           <Bell className="size-4.5" />
-          {unread.length > 0 && (
+          {unreadCount > 0 && (
             <span className="absolute top-1 right-1 grid min-w-3.5 place-items-center rounded-full bg-brand px-0.5 text-[9px] font-bold tabular-nums text-white">
-              {unread.length > 9 ? "9+" : unread.length}
+              {unreadCount > 9 ? "9+" : unreadCount}
             </span>
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-0">
+      <PopoverContent align="end" className="w-[22rem] max-w-[calc(100vw-1.5rem)] p-0">
         <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2.5">
           <Bell className="size-4 text-muted-foreground" />
           <span className="text-sm font-semibold">Notifications</span>
-          {notifications.length > 0 && (
-            <span className="ml-auto text-[11px] text-muted-foreground">
-              {notifications.length} mention
-              {notifications.length === 1 ? "" : "s"}
+          {unreadCount > 0 && (
+            <span className="rounded-full bg-brand/10 px-1.5 py-0.5 text-[10px] font-semibold text-brand">
+              {unreadCount} unread
             </span>
           )}
+          <Button
+            variant="ghost"
+            size="xs"
+            className="ml-auto gap-1 text-[11px] text-muted-foreground"
+            disabled={pending || unreadCount === 0}
+            onClick={markAllRead}
+          >
+            {pending ? (
+              <Loader2 className="size-3 animate-spin" />
+            ) : (
+              <CheckCheck className="size-3" />
+            )}
+            Mark all read
+          </Button>
         </div>
+
         {notifications.length === 0 ? (
           <div className="px-4 py-8 text-center">
             <CheckCheck className="mx-auto size-5 text-muted-foreground" />
             <p className="mt-2 text-sm font-medium">You&apos;re all caught up</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Mentions and updates will appear here.
+              Mentions, assignments, and watched-card comments appear here.
             </p>
           </div>
         ) : (
-          <div className="max-h-80 overflow-y-auto">
-            {notifications.map((notification) => (
-              <Link
-                key={notification.id}
-                href={`/b/${notification.card.board.id}?card=${notification.card.id}`}
-                className="flex gap-2.5 border-b border-border/60 px-3 py-3 transition-colors last:border-b-0 hover:bg-muted/40"
-              >
-                <UserAvatar
-                  name={notification.author.name}
-                  image={notification.author.image}
-                  className="mt-0.5 size-7 shrink-0 rounded-full text-[10px]"
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-xs leading-relaxed">
-                    <span className="font-medium">
-                      {notification.author.name ?? "A teammate"}
-                    </span>{" "}
-                    <span className="text-muted-foreground">
-                      mentioned you on
-                    </span>{" "}
-                    <span className="font-medium">{notification.card.title}</span>
+          <div className="max-h-[22rem] overflow-y-auto">
+            {notifications.map((notification) => {
+              const Icon = TYPE_ICON[notification.type];
+              return (
+                <Link
+                  key={notification.id}
+                  href={notification.url}
+                  onClick={(event) => {
+                    if (notification.readAt) {
+                      setOpen(false);
+                      return;
+                    }
+                    event.preventDefault();
+                    startTransition(async () => {
+                      const result = await markNotificationRead(
+                        notification.id,
+                      );
+                      if (!result.ok) toast.error(result.error);
+                      setOpen(false);
+                      router.push(notification.url);
+                      router.refresh();
+                    });
+                  }}
+                  className={cn(
+                    "flex gap-2.5 border-b border-border/60 px-3 py-3 transition-colors last:border-b-0 hover:bg-muted/40",
+                    !notification.readAt && "bg-brand/5",
+                  )}
+                >
+                  <span className="relative mt-0.5 shrink-0">
+                    {notification.actor ? (
+                      <UserAvatar
+                        name={notification.actor.name}
+                        image={notification.actor.image}
+                        className="size-7 rounded-full text-[10px]"
+                      />
+                    ) : (
+                      <span className="grid size-7 place-items-center rounded-full bg-muted">
+                        <Bell className="size-3.5 text-muted-foreground" />
+                      </span>
+                    )}
+                    <span className="absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full bg-background text-muted-foreground ring-1 ring-border">
+                      <Icon className="size-2.5" />
+                    </span>
                   </span>
-                  <span className="mt-0.5 line-clamp-2 block text-[11px] text-muted-foreground">
-                    {notification.body}
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs leading-relaxed font-medium">
+                      {notification.title}
+                    </span>
+                    {notification.body && (
+                      <span className="mt-0.5 line-clamp-2 block text-[11px] text-muted-foreground">
+                        {notification.body}
+                      </span>
+                    )}
+                    <span className="mt-1 flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                      {!notification.readAt && (
+                        <span className="size-1.5 rounded-full bg-brand" />
+                      )}
+                      {formatDistanceToNow(new Date(notification.createdAt), {
+                        addSuffix: true,
+                      })}
+                    </span>
                   </span>
-                  <span className="mt-1 flex items-center gap-1 text-[10px] text-muted-foreground">
-                    <MessageSquare className="size-2.5" />
-                    {notification.card.board.name} ·{" "}
-                    {formatDistanceToNow(new Date(notification.createdAt), {
-                      addSuffix: true,
-                    })}
-                  </span>
-                </span>
-              </Link>
-            ))}
+                </Link>
+              );
+            })}
           </div>
         )}
+
+        <div className="border-t border-border/60 px-3 py-2">
+          <Link
+            href="/settings/notifications"
+            onClick={() => setOpen(false)}
+            className="text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
+            Notification settings
+          </Link>
+        </div>
       </PopoverContent>
     </Popover>
   );

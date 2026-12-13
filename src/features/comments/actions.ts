@@ -6,7 +6,9 @@ import { safeAction } from "@/lib/actions";
 import type { ActionResult } from "@/lib/action-state";
 import { recordAudit } from "@/lib/audit";
 import { requireBoardAccess } from "@/lib/auth";
+import { canViewBoard } from "@/lib/board-visibility";
 import { prisma } from "@/lib/db";
+import { createNotification } from "@/lib/notifications";
 import { notifyBoard } from "@/lib/realtime";
 
 const bodySchema = z
@@ -43,10 +45,15 @@ function escapeRegExp(value: string) {
 export async function addComment(input: {
   cardId: string;
   body: string;
+  clientId?: string;
 }): Promise<ActionResult<{ commentId: string }>> {
   return safeAction(async () => {
     const data = z
-      .object({ cardId: z.string().min(1), body: bodySchema })
+      .object({
+        cardId: z.string().min(1),
+        body: bodySchema,
+        clientId: z.string().uuid().optional(),
+      })
       .parse(input);
 
     const card = await prisma.card.findUnique({
@@ -55,29 +62,83 @@ export async function addComment(input: {
         id: true,
         title: true,
         boardId: true,
-        board: { select: { workspaceId: true } },
+        board: {
+          select: {
+            workspaceId: true,
+            visibility: true,
+            createdById: true,
+          },
+        },
       },
     });
     if (!card) throw new Error("Card not found.");
     const { user } = await requireBoardAccess(card.boardId);
 
+    if (data.clientId) {
+      const existing = await prisma.comment.findUnique({
+        where: { clientId: data.clientId },
+        select: { id: true, cardId: true },
+      });
+      if (existing) {
+        if (existing.cardId !== card.id) {
+          throw new Error("Comment idempotency key belongs to another card.");
+        }
+        return { commentId: existing.id };
+      }
+    }
+
     const members = await prisma.workspaceMember.findMany({
       where: { workspaceId: card.board.workspaceId },
-      select: { userId: true, user: { select: { name: true } } },
+      select: {
+        userId: true,
+        role: true,
+        user: { select: { name: true } },
+      },
     });
 
     const mentioned = members.filter((member) => {
       if (!member.user.name) return false;
+      if (
+        !canViewBoard({
+          userId: member.userId,
+          role: member.role,
+          visibility: card.board.visibility,
+          createdById: card.board.createdById,
+        })
+      ) {
+        return false;
+      }
       const pattern = new RegExp(
         `(^|\\s)@${escapeRegExp(member.user.name)}(?=$|[\\s.,!?;:])`,
         "i",
       );
       return pattern.test(data.body);
+    }).slice(0, 20);
+
+    const watchers = await prisma.cardWatcher.findMany({
+      where: { cardId: card.id, userId: { not: user.id } },
+      select: { userId: true },
+    });
+    const memberRoles = new Map(
+      members.map((member) => [member.userId, member.role]),
+    );
+    const visibleWatchers = watchers.filter((watcher) => {
+      const role = memberRoles.get(watcher.userId);
+      return (
+        role &&
+        canViewBoard({
+          userId: watcher.userId,
+          role,
+          visibility: card.board.visibility,
+          createdById: card.board.createdById,
+        })
+      );
     });
 
     const comment = await prisma.comment.create({
       data: {
         cardId: card.id,
+        clientId: data.clientId ?? null,
         authorId: user.id,
         body: data.body,
         mentions: {
@@ -87,6 +148,46 @@ export async function addComment(input: {
         },
       },
     });
+
+    const mentionedIds = new Set(
+      mentioned
+        .filter((member) => member.userId !== user.id)
+        .map((member) => member.userId),
+    );
+    const actorName = user.name ?? "A teammate";
+
+    await Promise.all([
+      ...mentioned
+        .filter((member) => member.userId !== user.id)
+        .map((member) =>
+          createNotification({
+            userId: member.userId,
+            actorId: user.id,
+            type: "MENTION",
+            title: `${actorName} mentioned you on “${card.title}”`,
+            body: data.body,
+            url: `/b/${card.boardId}?card=${card.id}`,
+            boardId: card.boardId,
+            cardId: card.id,
+            commentId: comment.id,
+          }),
+        ),
+      ...visibleWatchers
+        .filter((watcher) => !mentionedIds.has(watcher.userId))
+        .map((watcher) =>
+          createNotification({
+            userId: watcher.userId,
+            actorId: user.id,
+            type: "COMMENT",
+            title: `${actorName} commented on “${card.title}”`,
+            body: data.body,
+            url: `/b/${card.boardId}?card=${card.id}`,
+            boardId: card.boardId,
+            cardId: card.id,
+            commentId: comment.id,
+          }),
+        ),
+    ]);
 
     await recordAudit({
       workspaceId: card.board.workspaceId,

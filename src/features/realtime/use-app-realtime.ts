@@ -58,6 +58,11 @@ export function useAppRealtime({
         if (timer.current) window.clearTimeout(timer.current);
         timer.current = window.setTimeout(() => handler.current(), 180);
       });
+      socket.on("user-event", () => {
+        if (cancelled) return;
+        if (timer.current) window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => handler.current(), 180);
+      });
     } catch {
       // Realtime is an enhancement; navigation still works.
     }

@@ -26,13 +26,15 @@ export function AppShell({
   myWorkCount = 0,
   recentBoards = [],
   notifications = [],
+  notificationUnreadCount = 0,
   children,
 }: {
   user: CurrentUser;
   workspaces: SidebarWorkspace[];
   myWorkCount?: number;
   recentBoards?: Array<{ id: string; name: string; workspace: { name: string } }>;
-  notifications?: import("@/lib/types").MentionNotification[];
+  notifications?: import("@/lib/types").AppNotification[];
+  notificationUnreadCount?: number;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -70,6 +72,7 @@ export function AppShell({
           user={user}
           onOpenSidebar={() => setMobileOpen(true)}
           notifications={notifications}
+          notificationUnreadCount={notificationUnreadCount}
           activeWorkspaceId={activeWorkspaceId}
         />
 

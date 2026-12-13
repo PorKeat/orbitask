@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import {
   Check,
   ChevronRight,
@@ -20,7 +21,9 @@ import { Switch } from "@/components/ui/switch";
 import { useDensity } from "@/components/density-provider";
 import { usePreferences } from "@/components/preferences-provider";
 import { useTheme } from "@/components/theme-provider";
+import { updateNotificationPreferences } from "@/features/notifications/actions";
 import { setThemeWithTransition } from "@/lib/theme";
+import type { NotificationPreferences } from "@/lib/notifications";
 import type { CurrentUser } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -71,11 +74,13 @@ function SwitchRow({
   description,
   checked,
   onCheckedChange,
+  disabled = false,
 }: {
   label: string;
   description: string;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
+  disabled?: boolean;
 }) {
   return (
     <div className="flex items-start justify-between gap-4 rounded-lg border border-border/60 px-3 py-3">
@@ -88,6 +93,7 @@ function SwitchRow({
       <Switch
         checked={checked}
         onCheckedChange={onCheckedChange}
+        disabled={disabled}
         aria-label={label}
       />
     </div>
@@ -97,10 +103,12 @@ function SwitchRow({
 export function SettingsClient({
   user,
   workspaces,
+  notificationPreferences,
   section,
 }: {
   user: CurrentUser;
   workspaces: Array<{ id: string; name: string; color: string }>;
+  notificationPreferences: NotificationPreferences;
   section: SettingsSection;
 }) {
   const { theme, setTheme } = useTheme();
@@ -110,12 +118,30 @@ export function SettingsClient({
     setReduceMotion,
     sidebarCollapsedDefault,
     setSidebarCollapsedDefault,
-    mentionNotifications,
-    setMentionNotifications,
   } = usePreferences();
+  const [notificationState, setNotificationState] = useState(
+    notificationPreferences,
+  );
+  const [notificationPending, startNotificationTransition] = useTransition();
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => setMounted(true), []);
+
+  function saveNotificationPreference(
+    key: keyof NotificationPreferences,
+    value: boolean,
+  ) {
+    const previous = notificationState;
+    const next = { ...previous, [key]: value };
+    setNotificationState(next);
+    startNotificationTransition(async () => {
+      const result = await updateNotificationPreferences(next);
+      if (!result.ok) {
+        toast.error(result.error);
+        setNotificationState(previous);
+      }
+    });
+  }
 
   const activeTheme = (mounted ? theme : "system") as ThemeValue;
   const activeDensity = (mounted ? density : "comfortable") as DensityValue;
@@ -230,14 +256,67 @@ export function SettingsClient({
       {section === "notifications" && (
       <Section
         title="Notifications"
-        description="Control in-app alerts. Orbitask does not send email or push notifications."
+        description="Choose which in-app and email alerts you receive. Email uses the address from your Keycloak account."
       >
-        <SwitchRow
-          label="Mention notifications"
-          description="Show the bell when teammates @mention you in comments."
-          checked={mentionNotifications}
-          onCheckedChange={setMentionNotifications}
-        />
+        <div className="space-y-2">
+          <SwitchRow
+            label="In-app notifications"
+            description="Show alerts in the notification bell."
+            checked={notificationState.inApp}
+            disabled={notificationPending}
+            onCheckedChange={(value) =>
+              saveNotificationPreference("inApp", value)
+            }
+          />
+          <SwitchRow
+            label="Email notifications"
+            description={
+              user.email
+                ? `Send alerts to ${user.email}.`
+                : "Add an email address in Keycloak to receive email alerts."
+            }
+            checked={notificationState.email}
+            disabled={notificationPending || !user.email}
+            onCheckedChange={(value) =>
+              saveNotificationPreference("email", value)
+            }
+          />
+        </div>
+
+        <div className="mt-4 border-t border-border/60 pt-4">
+          <p className="text-xs font-medium text-muted-foreground">
+            Notify me about
+          </p>
+          <div className="mt-2 space-y-2">
+            <SwitchRow
+              label="Mentions"
+              description="When a teammate @mentions you in a comment."
+              checked={notificationState.mentions}
+              disabled={notificationPending}
+              onCheckedChange={(value) =>
+                saveNotificationPreference("mentions", value)
+              }
+            />
+            <SwitchRow
+              label="Assignments"
+              description="When a teammate assigns you to a card."
+              checked={notificationState.assignments}
+              disabled={notificationPending}
+              onCheckedChange={(value) =>
+                saveNotificationPreference("assignments", value)
+              }
+            />
+            <SwitchRow
+              label="Watched-card comments"
+              description="When someone comments on a card you watch."
+              checked={notificationState.comments}
+              disabled={notificationPending}
+              onCheckedChange={(value) =>
+                saveNotificationPreference("comments", value)
+              }
+            />
+          </div>
+        </div>
       </Section>
       )}
 

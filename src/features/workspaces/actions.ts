@@ -10,6 +10,7 @@ import { requireUser, requireWorkspaceAccess } from "@/lib/auth";
 import { WORKSPACE_COLORS } from "@/lib/covers";
 import { prisma } from "@/lib/db";
 import { notifyWorkspace } from "@/lib/realtime";
+import { deletePrefix } from "@/lib/storage";
 import {
   createInviteToken,
   hashInviteToken,
@@ -144,8 +145,15 @@ export async function deleteWorkspace(
 ): Promise<ActionResult<undefined>> {
   return safeAction(async () => {
     const { user } = await requireWorkspaceAccess(workspaceId, "OWNER");
+    const boards = await prisma.board.findMany({
+      where: { workspaceId },
+      select: { id: true },
+    });
     await notifyWorkspace(workspaceId, user.id);
     await prisma.workspace.delete({ where: { id: workspaceId } });
+    for (const board of boards) {
+      await deletePrefix(`boards/${board.id}/`).catch(() => undefined);
+    }
     revalidatePath("/");
     revalidatePath("/boards");
     return undefined;

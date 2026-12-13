@@ -10,6 +10,7 @@ import {
   ArrowRightLeft,
   CheckCircle2,
   CheckSquare,
+  Download,
   Filter,
   Flag,
   Layers,
@@ -78,6 +79,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { ArchivedListsDialog } from "@/features/boards/components/archived-lists-dialog";
+import { ArchivedCardsDialog } from "@/features/boards/components/archived-cards-dialog";
+import { BoardExportDialog } from "@/features/boards/components/board-export-dialog";
 import { BoardPreferencesDialog } from "@/features/boards/components/board-preferences-dialog";
 import { BoardVisibilityDialog } from "@/features/boards/components/board-visibility-dialog";
 import { visibilityMeta } from "@/features/boards/components/board-visibility-select";
@@ -110,6 +113,13 @@ type ArchivedList = {
   color: string | null;
   archivedAt: Date | string | null;
   _count: { cards: number };
+};
+
+type ArchivedCard = {
+  id: string;
+  title: string;
+  archivedAt: Date | string | null;
+  list: { title: string; archivedAt: Date | string | null };
 };
 
 type HeaderBoard = {
@@ -156,6 +166,7 @@ export function BoardHeader({
   onToggleSelecting,
   showSelection = true,
   archivedLists,
+  archivedCards,
 }: {
   board: HeaderBoard;
   role: Role;
@@ -170,6 +181,7 @@ export function BoardHeader({
   onToggleSelecting: () => void;
   showSelection?: boolean;
   archivedLists: ArchivedList[];
+  archivedCards: ArchivedCard[];
 }) {
   const router = useRouter();
   const [starPending, startStarTransition] = useTransition();
@@ -189,6 +201,8 @@ export function BoardHeader({
   const [visibilityOpen, setVisibilityOpen] = useState(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [archivedListsOpen, setArchivedListsOpen] = useState(false);
+  const [archivedCardsOpen, setArchivedCardsOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -808,7 +822,17 @@ export function BoardHeader({
                   Copy public link
                 </DropdownMenuItem>
               )}
+              <DropdownMenuItem onSelect={() => setExportOpen(true)}>
+                <Download className="size-4" />
+                Export board
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onSelect={() => setArchivedCardsOpen(true)}
+              >
+                <Archive className="size-4" />
+                Archived cards
+              </DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={() => setArchivedListsOpen(true)}
               >
@@ -886,6 +910,17 @@ export function BoardHeader({
         lists={archivedLists}
         open={archivedListsOpen}
         onOpenChange={setArchivedListsOpen}
+      />
+      <ArchivedCardsDialog
+        cards={archivedCards}
+        open={archivedCardsOpen}
+        onOpenChange={setArchivedCardsOpen}
+      />
+      <BoardExportDialog
+        boardId={board.id}
+        boardName={board.name}
+        open={exportOpen}
+        onOpenChange={setExportOpen}
       />
 
       <Dialog open={switchOpen} onOpenChange={setSwitchOpen}>

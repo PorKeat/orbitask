@@ -14,17 +14,19 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import type { CurrentUser, MentionNotification } from "@/lib/types";
+import type { CurrentUser, AppNotification } from "@/lib/types";
 
 export function TopBar({
   user,
   onOpenSidebar,
   notifications = [],
+  notificationUnreadCount = 0,
   activeWorkspaceId,
 }: {
   user: CurrentUser;
   onOpenSidebar: () => void;
-  notifications?: MentionNotification[];
+  notifications?: AppNotification[];
+  notificationUnreadCount?: number;
   activeWorkspaceId?: string;
 }) {
   const [helpOpen, setHelpOpen] = useState(false);
@@ -84,7 +86,10 @@ export function TopBar({
             </TooltipTrigger>
             <TooltipContent>Help and shortcuts · ?</TooltipContent>
           </Tooltip>
-          <NotificationBell notifications={notifications} />
+          <NotificationBell
+            notifications={notifications}
+            unreadCount={notificationUnreadCount}
+          />
           <UserMenu
             user={user}
             activeWorkspaceId={activeWorkspaceId}

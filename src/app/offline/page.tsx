@@ -18,8 +18,8 @@ export default function OfflinePage() {
           You&apos;re offline
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          Orbitask keeps recently visited pages available offline. Changes are
-          paused until your connection returns.
+          Orbitask keeps recently visited pages available offline. Card moves,
+          new cards, and comments sync when your connection returns.
         </p>
         <Button asChild className="mt-5">
           <Link href="/">Try again</Link>

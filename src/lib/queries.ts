@@ -62,6 +62,7 @@ export const boardInclude = (userId: string) =>
         wipLimit: true,
         sortMode: true,
         cards: {
+          where: { archivedAt: null },
           orderBy: { position: "asc" as const },
           select: {
             id: true,
@@ -214,6 +215,7 @@ export async function getPublicBoardData(boardId: string) {
           id: true,
           title: true,
           cards: {
+            where: { archivedAt: null },
             orderBy: { position: "asc" },
             select: {
               id: true,
@@ -261,6 +263,170 @@ export async function getArchivedLists(boardId: string) {
   });
 }
 
+export async function getArchivedCards(boardId: string) {
+  return prisma.card.findMany({
+    where: { boardId, archivedAt: { not: null } },
+    orderBy: { archivedAt: "desc" },
+    select: {
+      id: true,
+      title: true,
+      archivedAt: true,
+      list: { select: { title: true, archivedAt: true } },
+    },
+  });
+}
+
+export async function getBoardExportData(boardId: string) {
+  return prisma.board.findUnique({
+    where: { id: boardId },
+    select: {
+      id: true,
+      name: true,
+      methodology: true,
+      visibility: true,
+      coverType: true,
+      coverPreset: true,
+      definitionOfDone: true,
+      defaultView: true,
+      showCompletedByDefault: true,
+      archivedAt: true,
+      createdAt: true,
+      updatedAt: true,
+      workspace: { select: { id: true, name: true } },
+      createdBy: { select: { name: true, email: true } },
+      labels: {
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, color: true },
+      },
+      customFields: {
+        orderBy: { position: "asc" },
+        select: {
+          id: true,
+          name: true,
+          type: true,
+          options: true,
+          position: true,
+        },
+      },
+      sprints: {
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          name: true,
+          goal: true,
+          startDate: true,
+          endDate: true,
+          status: true,
+          capacity: true,
+          retrospective: true,
+        },
+      },
+      milestones: {
+        orderBy: { date: "asc" },
+        select: { id: true, name: true, date: true, status: true },
+      },
+      lists: {
+        orderBy: { position: "asc" },
+        select: {
+          id: true,
+          title: true,
+          position: true,
+          wipLimit: true,
+          color: true,
+          sortMode: true,
+          archivedAt: true,
+        },
+      },
+      cards: {
+        orderBy: [{ listId: "asc" }, { position: "asc" }],
+        select: {
+          id: true,
+          listId: true,
+          title: true,
+          description: true,
+          acceptanceCriteria: true,
+          position: true,
+          dueAt: true,
+          startDate: true,
+          completed: true,
+          completedAt: true,
+          archivedAt: true,
+          priority: true,
+          recurrence: true,
+          storyPoints: true,
+          sprintId: true,
+          milestoneId: true,
+          parentId: true,
+          locationName: true,
+          latitude: true,
+          longitude: true,
+          createdAt: true,
+          updatedAt: true,
+          labels: {
+            select: { label: { select: { id: true, name: true, color: true } } },
+          },
+          members: {
+            select: {
+              user: { select: { id: true, name: true, email: true } },
+            },
+          },
+          checklists: {
+            orderBy: { position: "asc" },
+            select: {
+              id: true,
+              title: true,
+              position: true,
+              items: {
+                orderBy: { position: "asc" },
+                select: {
+                  id: true,
+                  content: true,
+                  done: true,
+                  position: true,
+                },
+              },
+            },
+          },
+          attachments: {
+            orderBy: { createdAt: "asc" },
+            select: {
+              id: true,
+              fileName: true,
+              mimeType: true,
+              size: true,
+              width: true,
+              height: true,
+              isCover: true,
+              createdAt: true,
+            },
+          },
+          customFields: {
+            select: { fieldId: true, value: true },
+          },
+          comments: {
+            orderBy: { createdAt: "asc" },
+            select: {
+              id: true,
+              body: true,
+              createdAt: true,
+              author: { select: { name: true, email: true } },
+              mentions: {
+                select: { user: { select: { name: true, email: true } } },
+              },
+            },
+          },
+          blockers: {
+            select: { blocker: { select: { id: true, title: true } } },
+          },
+          blocking: {
+            select: { blocked: { select: { id: true, title: true } } },
+          },
+        },
+      },
+    },
+  });
+}
+
 export async function getSidebarWorkspaces(userId: string) {
   return prisma.workspace.findMany({
     where: { members: { some: { userId } } },
@@ -286,6 +452,7 @@ export async function getSidebarWorkspaces(userId: string) {
 
 const myCardsWhere = (userId: string) => ({
   completed: false,
+  archivedAt: null,
   members: { some: { userId } },
   list: { archivedAt: null },
   board: {
@@ -397,6 +564,7 @@ export async function getHomeData(userId: string) {
     prisma.card.count({
       where: {
         completed: false,
+        archivedAt: null,
         board: {
           archivedAt: null,
           workspace: { members: { some: { userId } } },
@@ -558,6 +726,55 @@ export async function getWorkspaceAuditEvents(
   });
 }
 
+export async function getNotifications(userId: string, take = 20) {
+  const [items, unreadCount] = await Promise.all([
+    prisma.notification.findMany({
+      where: {
+        userId,
+        OR: [
+          { boardId: null },
+          {
+            board: {
+              archivedAt: null,
+              workspace: { members: { some: { userId } } },
+              ...boardVisibilityWhere(userId),
+            },
+          },
+        ],
+      },
+      orderBy: { createdAt: "desc" },
+      take,
+      select: {
+        id: true,
+        type: true,
+        title: true,
+        body: true,
+        url: true,
+        readAt: true,
+        createdAt: true,
+        actor: { select: { name: true, image: true } },
+      },
+    }),
+    prisma.notification.count({
+      where: {
+        userId,
+        readAt: null,
+        OR: [
+          { boardId: null },
+          {
+            board: {
+              archivedAt: null,
+              workspace: { members: { some: { userId } } },
+              ...boardVisibilityWhere(userId),
+            },
+          },
+        ],
+      },
+    }),
+  ]);
+  return { items, unreadCount };
+}
+
 export async function getRecentMentions(userId: string) {
   return prisma.commentMention.findMany({
     where: {
@@ -569,6 +786,7 @@ export async function getRecentMentions(userId: string) {
             workspace: { members: { some: { userId } } },
             ...boardVisibilityWhere(userId),
           },
+          archivedAt: null,
           list: { archivedAt: null },
         },
       },

@@ -24,6 +24,7 @@ import { setThemeWithTransition } from "@/lib/theme";
 
 import { signOutAction } from "@/app/actions/auth";
 import { UserAvatar } from "@/components/user-avatar";
+import { clearOfflineQueue } from "@/lib/offline-queue";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -169,6 +170,7 @@ export function UserMenu({
             onSelect={() => {
               navigator.serviceWorker?.controller?.postMessage({ type: "clear" });
               startTransition(async () => {
+                await clearOfflineQueue(user.id).catch(() => undefined);
                 await signOutAction();
               });
             }}

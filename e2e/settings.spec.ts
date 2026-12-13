@@ -33,10 +33,27 @@ test("settings control appearance and workspace defaults", async ({ page }) => {
   await expect(page).toHaveURL(/\/settings\/notifications/);
   const bell = page.getByRole("button", { name: /Notifications/ });
   await expect(bell).toBeVisible();
-  await page.getByRole("switch", { name: "Mention notifications" }).click();
-  await expect(bell).toHaveCount(0);
-  await page.getByRole("switch", { name: "Mention notifications" }).click();
-  await expect(bell).toBeVisible();
+  await expect(
+    page.getByRole("switch", { name: "In-app notifications" }),
+  ).toHaveAttribute("aria-checked", "true");
+  const mentions = page.getByRole("switch", { name: "Mentions" });
+  await mentions.click();
+  await expect(mentions).toHaveAttribute("aria-checked", "false");
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect(
+    page.getByRole("switch", { name: "Mentions" }),
+  ).toHaveAttribute("aria-checked", "false");
+  await page.getByRole("switch", { name: "Mentions" }).click();
+  await expect(
+    page.getByRole("switch", { name: "Mentions" }),
+  ).toHaveAttribute("aria-checked", "true");
+  await expect(
+    page.getByRole("switch", { name: "Assignments" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("switch", { name: "Watched-card comments" }),
+  ).toBeVisible();
 
   await settingsNav.getByRole("link", { name: "Profile" }).click();
   await expect(page).toHaveURL(/\/settings\/profile/);

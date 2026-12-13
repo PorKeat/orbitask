@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { useDropzone } from "react-dropzone";
 import Lightbox from "yet-another-react-lightbox";
 import {
+  Archive,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -111,6 +112,7 @@ import { setCardCustomField } from "@/features/custom-fields/actions";
 import {
   addCardDependency,
   addChecklistItem,
+  archiveCard,
   createChecklist,
   deleteCard,
   deleteChecklist,
@@ -130,6 +132,7 @@ import { readableOn } from "@/lib/covers";
 import { format, formatDistanceToNow } from "date-fns";
 import { addComment, deleteComment } from "@/features/comments/actions";
 import { formatDueDate, isOverdue } from "@/lib/format";
+import { enqueueOfflineMutation } from "@/lib/offline-queue";
 import { PRIORITY_OPTIONS, priorityMeta } from "@/lib/priorities";
 import { cn } from "@/lib/utils";
 
@@ -409,6 +412,17 @@ export function CardDialog({
   function submitComment() {
     const body = commentBody.trim();
     if (!body) return;
+    if (!navigator.onLine) {
+      startTransition(async () => {
+        await enqueueOfflineMutation(currentUser.id, {
+          type: "add-comment",
+          payload: { cardId: card.id, body, clientId: crypto.randomUUID() },
+        });
+        toast.success("Comment queued. It will appear after sync.");
+        setCommentBody("");
+      });
+      return;
+    }
     startTransition(async () => {
       const result = await addComment({ cardId: card.id, body });
       if (!result.ok) {
@@ -622,6 +636,19 @@ export function CardDialog({
     });
   }
 
+  function archiveCurrentCard() {
+    startTransition(async () => {
+      const result = await archiveCard(card.id);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Card archived.");
+      onOpenChange(false);
+      router.refresh();
+    });
+  }
+
   const checklistTotal = card.checklists.reduce(
     (total, checklist) => total + checklist.items.length,
     0,
@@ -779,6 +806,13 @@ export function CardDialog({
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-48">
+                      <DropdownMenuItem
+                        disabled={pending}
+                        onSelect={archiveCurrentCard}
+                      >
+                        <Archive className="size-4" />
+                        Archive card
+                      </DropdownMenuItem>
                       <DropdownMenuItem
                         disabled={pending}
                         onSelect={() => {

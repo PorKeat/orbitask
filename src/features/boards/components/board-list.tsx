@@ -91,6 +91,7 @@ import {
 import type { BoardCard, BoardList } from "@/features/boards/types";
 import { WORKSPACE_COLORS } from "@/lib/covers";
 import { formatDueDate, isOverdue } from "@/lib/format";
+import { enqueueOfflineMutation } from "@/lib/offline-queue";
 import { priorityMeta } from "@/lib/priorities";
 import { cn } from "@/lib/utils";
 
@@ -99,6 +100,7 @@ export const SortableList = memo(function SortableList({
   cards,
   index,
   total,
+  userId,
   onMove,
   onOpenCard,
   selecting,
@@ -109,6 +111,7 @@ export const SortableList = memo(function SortableList({
   cards: BoardCard[];
   index: number;
   total: number;
+  userId: string;
   onMove: (from: number, to: number) => void;
   onOpenCard: (cardId: string) => void;
   selecting: boolean;
@@ -523,6 +526,7 @@ export const SortableList = memo(function SortableList({
         {adding ? (
           <AddCardComposer
             listId={list.id}
+            userId={userId}
             onDone={() => setAdding(false)}
           />
         ) : (
@@ -711,9 +715,11 @@ export const SortableList = memo(function SortableList({
 
 function AddCardComposer({
   listId,
+  userId,
   onDone,
 }: {
   listId: string;
+  userId: string;
   onDone: () => void;
 }) {
   const router = useRouter();
@@ -724,6 +730,18 @@ function AddCardComposer({
     const title = value.trim();
     if (!title) {
       onDone();
+      return;
+    }
+    if (!navigator.onLine) {
+      startTransition(async () => {
+        await enqueueOfflineMutation(userId, {
+          type: "create-card",
+          payload: { listId, title, clientId: crypto.randomUUID() },
+        });
+        toast.success("Card queued. It will appear after sync.");
+        setValue("");
+        onDone();
+      });
       return;
     }
     startTransition(async () => {

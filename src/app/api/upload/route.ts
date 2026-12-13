@@ -9,7 +9,7 @@ import { getBoardAccess } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { hasMinimumRole } from "@/lib/permissions";
 import { notifyBoard } from "@/lib/realtime";
-import { putObject } from "@/lib/storage";
+import { putObject, deleteObject } from "@/lib/storage";
 
 export const runtime = "nodejs";
 
@@ -101,6 +101,9 @@ export async function POST(request: NextRequest) {
         where: { id: boardId },
         data: { coverType: "IMAGE", coverImagePath: key },
       });
+      if (access.board.coverImagePath) {
+        await deleteObject(access.board.coverImagePath).catch(() => undefined);
+      }
       await notifyBoard(boardId, userId);
       return Response.json({ ok: true });
     }

@@ -3,8 +3,10 @@ import "server-only";
 import {
   CreateBucketCommand,
   DeleteObjectCommand,
+  DeleteObjectsCommand,
   GetObjectCommand,
   HeadBucketCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -115,4 +117,34 @@ export async function getObject(key: string) {
 export async function deleteObject(key: string) {
   const bucket = await ensureBucket();
   await s3().send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+}
+
+export async function deletePrefix(prefix: string) {
+  const bucket = await ensureBucket();
+  let token: string | undefined;
+
+  do {
+    const page = await s3().send(
+      new ListObjectsV2Command({
+        Bucket: bucket,
+        Prefix: prefix,
+        ContinuationToken: token,
+      }),
+    );
+    const keys = (page.Contents ?? [])
+      .map((object) => object.Key)
+      .filter((key): key is string => Boolean(key));
+    if (keys.length > 0) {
+      await s3().send(
+        new DeleteObjectsCommand({
+          Bucket: bucket,
+          Delete: {
+            Objects: keys.map((key) => ({ Key: key })),
+            Quiet: true,
+          },
+        }),
+      );
+    }
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
 }

@@ -5,8 +5,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { acceptPendingInvites } from "@/lib/pending-invites";
 import {
   getMyWorkCount,
+  getNotifications,
   getRecentBoards,
-  getRecentMentions,
   getSidebarWorkspaces,
 } from "@/lib/queries";
 
@@ -20,19 +20,18 @@ export default async function AppLayout({
 
   await acceptPendingInvites(user.id, user.email);
 
-  const [workspaces, myWorkCount, recentBoards, mentions] = await Promise.all([
-    getSidebarWorkspaces(user.id),
-    getMyWorkCount(user.id),
-    getRecentBoards(user.id),
-    getRecentMentions(user.id),
-  ]);
+  const [workspaces, myWorkCount, recentBoards, notificationData] =
+    await Promise.all([
+      getSidebarWorkspaces(user.id),
+      getMyWorkCount(user.id),
+      getRecentBoards(user.id),
+      getNotifications(user.id),
+    ]);
 
-  const notifications = mentions.map((mention) => ({
-    id: mention.commentId,
-    body: mention.comment.body,
-    createdAt: mention.comment.createdAt.toISOString(),
-    author: mention.comment.author,
-    card: mention.comment.card,
+  const notifications = notificationData.items.map((notification) => ({
+    ...notification,
+    readAt: notification.readAt?.toISOString() ?? null,
+    createdAt: notification.createdAt.toISOString(),
   }));
 
   return (
@@ -47,6 +46,7 @@ export default async function AppLayout({
       myWorkCount={myWorkCount}
       recentBoards={recentBoards.map((entry) => entry.board)}
       notifications={notifications}
+      notificationUnreadCount={notificationData.unreadCount}
     >
       {children}
     </AppShell>

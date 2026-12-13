@@ -135,6 +135,7 @@ io.on("connection", (socket) => {
 type RealtimePayload = {
   boardId?: string;
   workspaceId?: string;
+  userId?: string;
   actorId?: string;
   actorIds?: string[];
   at?: number;
@@ -219,6 +220,7 @@ async function startListener() {
   await listener.connect();
   await listener.query("LISTEN board_events");
   await listener.query("LISTEN workspace_events");
+  await listener.query("LISTEN user_events");
   listener.on("end", () => {
     console.warn("Realtime listener disconnected. Reconnecting…");
     setTimeout(() => {
@@ -240,6 +242,13 @@ async function startListener() {
         );
         for (const member of members.rows) {
           io.to(`user:${member.userId}`).emit("workspace-event", payload);
+        }
+        return;
+      }
+
+      if (message.channel === "user_events") {
+        if (payload.userId) {
+          io.to(`user:${payload.userId}`).emit("user-event", payload);
         }
         return;
       }

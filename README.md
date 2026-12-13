@@ -26,13 +26,16 @@ Built with Next.js 16, PostgreSQL, Keycloak SSO, Prisma, shadcn/ui, React Bits, 
 - **Kanban** — drag & drop cards and full lists (mouse + keyboard + menu move actions), GSAP drag lift, inline card composer, filters, ⌘K search
 - **Rich cards** — labels, assignments, priorities, due dates, recurrence, custom fields, checklists, attachments, full-bleed covers, completed/watch toggles
 - **Bulk actions** — select cards on a board to move, prioritize, label, or delete them in one pass
-- **Collaboration** — live board updates, app-wide Home/My Work refresh, presence avatars, comments with @mentions, and per-card activity
+- **Collaboration** — live board updates, app-wide Home/My Work refresh, presence avatars, comments with @mentions, a persisted notification center, and per-card activity
+- **Notifications** — in-app unread/read state stored in Postgres, server-side preferences, and email delivery through a retrying outbox worker
+- **Card archive** — archive cards instead of deleting them, restore them later, or permanently delete from the archived-cards dialog
+- **Export** — download a full board as JSON or a flat CSV; downloads are permission-checked, audited, and rate-limited
 - **Audit log** — workspace Activity tab covering boards, cards, comments, invites, and member changes
 - **Files** — drop, choose, or paste images/PDFs; sharp-powered WebP previews; private authenticated file routes; filename search
 - **Object storage** — uploads and board covers are stored in S3-compatible storage (MinIO locally) and served through permission-checked routes
-- **Offline mode** — installable PWA with an offline shell and cached reads of recently visited pages
+- **Offline mode** — installable PWA with cached reads plus an idempotent offline queue for card moves, new cards, and comments
 - **Search** — boards, cards, comments, and files across every workspace you belong to
-- **Security** — Keycloak SSO, database sessions, hashed single-use invite links, board visibility checks on every route, query, and server action
+- **Security** — Keycloak SSO, database sessions, hashed single-use invite links, board visibility checks on every route, query, and server action, CSRF-checked offline sync, idempotency keys, and audited exports
 - **UI** — blue-forward liquid-glass palette with a fluid ambient background, React Bits Orb auth background, GlideSelect dropdowns, compact metadata, recent boards, mention notifications, help/shortcut dialog, account menu with theme and workspace actions, light / dark / system themes, compact density, Plus Jakarta Sans
 
 ## Methodologies and views
@@ -81,6 +84,7 @@ Built as an **operate-first app**, not a marketing template:
 | Storage | S3-compatible object storage (MinIO in local development) |
 | Auth | Auth.js v5 + Keycloak (OIDC) |
 | Realtime | Socket.IO service + Postgres `LISTEN/NOTIFY` |
+| Email | Resend in production, log driver in local development |
 | Validation | Zod |
 | Tests | Vitest, Playwright |
 
@@ -103,9 +107,10 @@ pnpm install
 pnpm prisma generate
 pnpm db:push
 
-# 4. Run the web app and realtime service (two terminals)
+# 4. Run the web app, realtime service, and email worker (three terminals)
 pnpm dev
 pnpm realtime
+pnpm worker
 ```
 
 Open [http://localhost:3000](http://localhost:3000) and sign in with a local test account:
@@ -151,6 +156,7 @@ pnpm typecheck    # tsc --noEmit
 pnpm db:push      # Sync Prisma schema
 pnpm db:studio    # Prisma Studio
 pnpm realtime     # Socket.IO realtime service
+pnpm worker       # Email outbox worker (log driver locally, Resend in production)
 pnpm test         # Vitest unit tests
 pnpm test:e2e     # Playwright end-to-end tests
 ```
@@ -174,6 +180,7 @@ src/
   lib/                    Auth, Prisma, queries, invites, permissions, S3 storage
   auth.ts                 Auth.js configuration
 services/realtime/        Socket.IO service (LISTEN/NOTIFY fan-out)
+services/worker/          Email outbox worker with retries and backoff
 prisma/schema.prisma      Database schema
 docker/                   Postgres init + Keycloak realm import
 ```
@@ -194,7 +201,10 @@ docker/                   Postgres init + Keycloak realm import
 - Keycloak invites: admins search the Keycloak directory and select a user. Existing Orbitask users join immediately; new users get a pending email-targeted invite and join on their next sign-in.
 - Invite links: 32-byte random token, only a SHA-256 hash stored, 7-day expiry, single-use, revocable, and email-enforced when targeted.
 - File access: uploads are validated by magic bytes, processed with `sharp` (EXIF stripped, SVG rejected), and served only through `/api/files/[id]` after a board membership check.
-- Uploads are limited to 15 MB and stored outside `public/` in `uploads/`.
+- Uploads are limited to 15 MB and stored in S3-compatible object storage; the bucket is never public. Covers are served through `/api/board-cover/[boardId]` with visibility checks.
+- Notification emails are queued in Postgres, escaped before rendering, sent only to the recipient address from the user record, and retried with exponential backoff. Email secrets stay server-side.
+- Offline replay uses cookie auth, an origin check, a per-user rate limit, and unique client idempotency keys for new cards and comments.
+- Board exports are permission-checked, audited, rate-limited to 10 per user per hour, and protected against CSV formula injection.
 - Audit events are best-effort and never roll back the mutation that produced them.
 
 ## Realtime deployment
@@ -210,7 +220,9 @@ REALTIME_TICKET_SECRET="a-long-random-secret"
 
 - Terminate TLS in front of both Next.js and the realtime service so browsers use `wss://`.
 - Set `REALTIME_CORS_ORIGINS` to the exact browser origin(s); it is comma-separated.
-- Run `pnpm build && pnpm start` plus `pnpm realtime` for multi-user use. Development mode compiles on demand and is not a realistic performance test.
+- Run `pnpm build && pnpm start`, `pnpm realtime`, and `pnpm worker` for multi-user use. Development mode compiles on demand and is not a realistic performance test.
+- Set `EMAIL_DRIVER=resend`, `RESEND_API_KEY`, and a verified `EMAIL_FROM` in production. Local development uses `EMAIL_DRIVER=log`.
+- Configure SPF, DKIM, and DMARC for the sending domain before enabling production email.
 - Socket.IO prefers WebSocket and falls back to HTTP polling when WebSocket is blocked.
 - Presence is held in memory, so run one realtime instance unless you add a shared adapter.
 - The service worker caches recently visited pages for offline reads. Bump `VERSION` in `public/sw.js` with every deploy that changes client chunks, so old caches are discarded.
@@ -225,7 +237,6 @@ pnpm test:e2e
 ```
 
 Playwright expects the Docker services, `pnpm dev`, and `pnpm realtime` to be running. Tests use the local Keycloak `alice`/`bob` accounts and create uniquely named workspaces to stay idempotent.
-
 ### 6-user realtime load test
 
 Run the production build, then the load test:

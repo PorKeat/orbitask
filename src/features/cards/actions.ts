@@ -7,11 +7,14 @@ import { safeAction } from "@/lib/actions";
 import { recordAudit } from "@/lib/audit";
 import type { ActionResult } from "@/lib/action-state";
 import { requireBoardAccess } from "@/lib/auth";
+import { canViewBoard } from "@/lib/board-visibility";
 import { prisma } from "@/lib/db";
 import { methodologyProfile } from "@/lib/methodology";
 import { assertBulkMove, assertCardMove } from "@/lib/methodology-server";
+import { createNotification } from "@/lib/notifications";
 import { getCardDetailData } from "@/lib/queries";
 import { notifyBoard } from "@/lib/realtime";
+import { deleteObject } from "@/lib/storage";
 import type { CardDetails } from "@/features/boards/types";
 
 const cardTitle = z
@@ -20,7 +23,10 @@ const cardTitle = z
   .min(1, "Card title is required")
   .max(250, "Card title is too long");
 
-async function loadCard(cardId: string) {
+async function loadCard(
+  cardId: string,
+  options: { allowArchived?: boolean } = {},
+) {
   const card = await prisma.card.findUnique({
     where: { id: cardId },
     select: {
@@ -33,20 +39,25 @@ async function loadCard(cardId: string) {
       acceptanceCriteria: true,
       dueAt: true,
       completed: true,
+      completedAt: true,
+      archivedAt: true,
       priority: true,
       recurrence: true,
       sprintId: true,
       storyPoints: true,
       startDate: true,
-      completedAt: true,
       parentId: true,
       locationName: true,
       latitude: true,
       longitude: true,
+      list: { select: { archivedAt: true, title: true } },
       board: { select: { workspaceId: true } },
     },
   });
   if (!card) throw new Error("Card not found.");
+  if (!options.allowArchived && card.archivedAt) {
+    throw new Error("This card is archived.");
+  }
   return card;
 }
 
@@ -65,9 +76,10 @@ export async function getCardDetails(
     const data = z.string().min(1).parse(cardId);
     const card = await prisma.card.findUnique({
       where: { id: data },
-      select: { boardId: true },
+      select: { boardId: true, archivedAt: true },
     });
     if (!card) throw new Error("Card not found.");
+    if (card.archivedAt) throw new Error("This card is archived.");
     await requireBoardAccess(card.boardId);
 
     const { comments, activity, dependencies } = await getCardDetailData(data);
@@ -100,6 +112,7 @@ export async function getCardDetails(
 const createCardSchema = z.object({
   listId: z.string().min(1),
   title: cardTitle,
+  clientId: z.string().uuid().optional(),
 });
 
 const prioritySchema = z.enum([
@@ -140,6 +153,7 @@ const moveCardSchema = z.object({
 export async function createCard(input: {
   listId: string;
   title: string;
+  clientId?: string;
 }): Promise<ActionResult<{ cardId: string }>> {
   return safeAction(async () => {
     const data = createCardSchema.parse(input);
@@ -156,6 +170,19 @@ export async function createCard(input: {
     if (!list) throw new Error("List not found.");
     const { user } = await requireBoardAccess(list.boardId);
 
+    if (data.clientId) {
+      const existing = await prisma.card.findUnique({
+        where: { clientId: data.clientId },
+        select: { id: true, boardId: true },
+      });
+      if (existing) {
+        if (existing.boardId !== list.boardId) {
+          throw new Error("Card idempotency key belongs to another board.");
+        }
+        return { cardId: existing.id };
+      }
+    }
+
     const lists = await prisma.list.findMany({
       where: { boardId: list.boardId },
       orderBy: { position: "asc" },
@@ -166,7 +193,7 @@ export async function createCard(input: {
 
     if (list.wipLimit && list.wipLimit > 0) {
       const count = await prisma.card.count({
-        where: { listId: list.id },
+        where: { listId: list.id, archivedAt: null },
       });
       if (count >= list.wipLimit) {
         throw new Error(
@@ -198,6 +225,7 @@ export async function createCard(input: {
       data: {
         boardId: list.boardId,
         listId: list.id,
+        clientId: data.clientId ?? null,
         title: data.title,
         position,
         createdById: user.id,
@@ -428,7 +456,16 @@ export async function deleteCard(cardId: string): Promise<ActionResult<undefined
   return safeAction(async () => {
     const card = await loadCard(cardId);
     const { user } = await requireBoardAccess(card.boardId);
+    const attachments = await prisma.attachment.findMany({
+      where: { cardId },
+      select: { storageKey: true, thumbnailKey: true },
+    });
     await prisma.card.delete({ where: { id: cardId } });
+    for (const attachment of attachments) {
+      for (const key of [attachment.storageKey, attachment.thumbnailKey]) {
+        if (key) await deleteObject(key).catch(() => undefined);
+      }
+    }
     await recordAudit({
       workspaceId: card.board.workspaceId,
       boardId: card.boardId,
@@ -437,6 +474,96 @@ export async function deleteCard(cardId: string): Promise<ActionResult<undefined
       entityType: "card",
       entityId: card.id,
       summary: `Deleted card “${card.title}”`,
+    });
+    await notifyBoard(card.boardId, user.id);
+    return undefined;
+  });
+}
+
+export async function archiveCard(
+  cardId: string,
+): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const card = await loadCard(cardId, { allowArchived: true });
+    const { user } = await requireBoardAccess(card.boardId);
+    if (card.archivedAt) return undefined;
+
+    await prisma.card.update({
+      where: { id: card.id },
+      data: { archivedAt: new Date() },
+    });
+    await prisma.notification.deleteMany({ where: { cardId: card.id } });
+    await recordAudit({
+      workspaceId: card.board.workspaceId,
+      boardId: card.boardId,
+      actorId: user.id,
+      action: "card.archived",
+      entityType: "card",
+      entityId: card.id,
+      summary: `Archived card “${card.title}”`,
+    });
+    await notifyBoard(card.boardId, user.id);
+    return undefined;
+  });
+}
+
+export async function restoreCard(
+  cardId: string,
+): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const card = await loadCard(cardId, { allowArchived: true });
+    const { user } = await requireBoardAccess(card.boardId);
+    if (!card.archivedAt) return undefined;
+    if (card.list.archivedAt) {
+      throw new Error("Restore the list before restoring this card.");
+    }
+
+    await prisma.card.update({
+      where: { id: card.id },
+      data: { archivedAt: null },
+    });
+    await recordAudit({
+      workspaceId: card.board.workspaceId,
+      boardId: card.boardId,
+      actorId: user.id,
+      action: "card.restored",
+      entityType: "card",
+      entityId: card.id,
+      summary: `Restored card “${card.title}”`,
+    });
+    await notifyBoard(card.boardId, user.id);
+    return undefined;
+  });
+}
+
+export async function deleteArchivedCard(
+  cardId: string,
+): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const card = await loadCard(cardId, { allowArchived: true });
+    const { user } = await requireBoardAccess(card.boardId);
+    if (!card.archivedAt) {
+      throw new Error("Only archived cards can be permanently deleted.");
+    }
+
+    const attachments = await prisma.attachment.findMany({
+      where: { cardId: card.id },
+      select: { storageKey: true, thumbnailKey: true },
+    });
+    await prisma.card.delete({ where: { id: card.id } });
+    for (const attachment of attachments) {
+      for (const key of [attachment.storageKey, attachment.thumbnailKey]) {
+        if (key) await deleteObject(key).catch(() => undefined);
+      }
+    }
+    await recordAudit({
+      workspaceId: card.board.workspaceId,
+      boardId: card.boardId,
+      actorId: user.id,
+      action: "card.deleted",
+      entityType: "card",
+      entityId: card.id,
+      summary: `Permanently deleted card “${card.title}”`,
     });
     await notifyBoard(card.boardId, user.id);
     return undefined;
@@ -559,6 +686,16 @@ export async function toggleCardMember(input: {
     if (!targetMembership) {
       throw new Error("Only workspace members can be assigned to cards.");
     }
+    if (
+      !canViewBoard({
+        userId: data.userId,
+        role: targetMembership.role,
+        visibility: board.visibility,
+        createdById: board.createdById,
+      })
+    ) {
+      throw new Error("This member cannot access this board.");
+    }
 
     const existing = await prisma.cardMember.findUnique({
       where: { cardId_userId: { cardId: card.id, userId: data.userId } },
@@ -573,6 +710,15 @@ export async function toggleCardMember(input: {
 
     await prisma.cardMember.create({
       data: { cardId: card.id, userId: data.userId },
+    });
+    await createNotification({
+      userId: data.userId,
+      actorId: user.id,
+      type: "ASSIGNED",
+      title: `${user.name ?? "A teammate"} assigned you to “${card.title}”`,
+      url: `/b/${card.boardId}?card=${card.id}`,
+      boardId: card.boardId,
+      cardId: card.id,
     });
     await notifyBoard(card.boardId, user.id);
     return { attached: true };

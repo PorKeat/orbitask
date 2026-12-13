@@ -13,25 +13,21 @@ import {
 type Preferences = {
   reduceMotion: boolean;
   sidebarCollapsedDefault: boolean;
-  mentionNotifications: boolean;
 };
 
 type PreferencesContextValue = Preferences & {
   setReduceMotion: (value: boolean) => void;
   setSidebarCollapsedDefault: (value: boolean) => void;
-  setMentionNotifications: (value: boolean) => void;
 };
 
 const STORAGE_KEYS = {
   reduceMotion: "reduce-motion",
   sidebarCollapsedDefault: "sidebar-collapsed-default",
-  mentionNotifications: "mention-notifications",
 } as const;
 
 const DEFAULTS: Preferences = {
   reduceMotion: false,
   sidebarCollapsedDefault: false,
-  mentionNotifications: true,
 };
 
 const PreferencesContext = createContext<PreferencesContextValue | null>(null);
@@ -51,9 +47,6 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
         sidebarCollapsedDefault:
           window.localStorage.getItem(STORAGE_KEYS.sidebarCollapsedDefault) ===
           "true",
-        mentionNotifications:
-          window.localStorage.getItem(STORAGE_KEYS.mentionNotifications) !==
-          "false",
       };
       setPreferences(next);
       applyReduceMotion(next.reduceMotion);
@@ -89,7 +82,6 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       setReduceMotion: (next) => update("reduceMotion", next),
       setSidebarCollapsedDefault: (next) =>
         update("sidebarCollapsedDefault", next),
-      setMentionNotifications: (next) => update("mentionNotifications", next),
     }),
     [preferences, update],
   );
@@ -108,7 +100,6 @@ export function usePreferences() {
       ...DEFAULTS,
       setReduceMotion: () => undefined,
       setSidebarCollapsedDefault: () => undefined,
-      setMentionNotifications: () => undefined,
     };
   }
   return context;

@@ -13,6 +13,8 @@
     "brand:assets": "node scripts/generate-brand-assets.mjs",
     "realtime": "tsx services/realtime/index.ts",
     "realtime:dev": "tsx watch services/realtime/index.ts",
+    "worker": "tsx services/worker/index.ts",
+    "worker:dev": "tsx watch services/worker/index.ts",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:load": "node scripts/loadtest.mjs"

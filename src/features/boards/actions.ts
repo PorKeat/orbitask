@@ -13,6 +13,7 @@ import { prisma } from "@/lib/db";
 import { methodologyProfile } from "@/lib/methodology";
 import { recordBoardView } from "@/lib/queries";
 import { notifyBoard, notifyWorkspace } from "@/lib/realtime";
+import { deleteObject, deletePrefix } from "@/lib/storage";
 
 const boardName = z
   .string()
@@ -146,6 +147,7 @@ export async function updateBoard(input: {
     if (data.coverPreset && !isCoverPreset(data.coverPreset)) {
       throw new Error("Invalid cover preset.");
     }
+    const previousCover = data.coverPreset ? board.coverImagePath : null;
     await prisma.board.update({
       where: { id: board.id },
       data: {
@@ -185,6 +187,9 @@ export async function updateBoard(input: {
       notifyBoard(board.id, user.id),
       notifyWorkspace(board.workspaceId, user.id),
     ]);
+    if (previousCover) {
+      await deleteObject(previousCover).catch(() => undefined);
+    }
     revalidatePath("/");
     revalidatePath("/boards");
     revalidatePath(`/b/${board.id}`);
@@ -262,6 +267,7 @@ export async function deleteBoard(boardId: string): Promise<ActionResult<undefin
       notifyWorkspace(board.workspaceId, user.id),
     ]);
     await prisma.board.delete({ where: { id: board.id } });
+    await deletePrefix(`boards/${board.id}/`).catch(() => undefined);
     revalidatePath("/");
     revalidatePath("/boards");
     revalidatePath(`/w/${board.workspaceId}`);

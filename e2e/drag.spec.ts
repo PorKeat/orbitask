@@ -84,6 +84,8 @@ test("dragging reorders lists and moves cards between lists", async ({
   ).toBeVisible();
 
   // Explicit list actions make reordering available without a drag handle.
+  const backlogIndex = order.indexOf("Backlog");
+  expect(backlogIndex).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Backlog list menu" }).click();
   await page.getByRole("menuitem", { name: "Move left" }).click();
   await page.waitForTimeout(700);
@@ -93,9 +95,7 @@ test("dragging reorders lists and moves cards between lists", async ({
     .locator(".kanban-list")
     .allInnerTexts()
     .then((items) => items.map((item) => item.split("\n")[0].trim()));
-  expect(menuOrder.indexOf("Backlog")).toBeLessThan(
-    menuOrder.indexOf("Review / QA"),
-  );
+  expect(menuOrder.indexOf("Backlog")).toBe(backlogIndex - 1);
 
   await deleteWorkspace(page, workspaceId);
 });

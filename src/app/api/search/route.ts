@@ -39,6 +39,7 @@ export async function GET(request: NextRequest) {
           workspace: { members: { some: { userId } } },
           ...boardVisibilityWhere(userId),
         },
+        archivedAt: null,
         list: { archivedAt: null },
         OR: [
           { title: { contains: query, mode: "insensitive" } },
@@ -57,6 +58,7 @@ export async function GET(request: NextRequest) {
       where: {
         body: { contains: query, mode: "insensitive" },
         card: {
+          archivedAt: null,
           board: {
             archivedAt: null,
             workspace: { members: { some: { userId } } },
@@ -84,6 +86,7 @@ export async function GET(request: NextRequest) {
       where: {
         fileName: { contains: query, mode: "insensitive" },
         card: {
+          archivedAt: null,
           board: {
             archivedAt: null,
             workspace: { members: { some: { userId } } },
