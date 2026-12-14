@@ -68,6 +68,13 @@ import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
+import {
   Dialog,
   DialogClose,
   DialogContent,
@@ -2187,8 +2194,9 @@ export function CardDialog({
                           (item) => item.id === attachment.id,
                         );
                         return (
+                          <ContextMenu key={attachment.id}>
+                            <ContextMenuTrigger asChild>
                           <div
-                            key={attachment.id}
                             className="group relative overflow-hidden rounded-lg border border-border/70 bg-muted/20"
                           >
                             <button
@@ -2273,6 +2281,57 @@ export function CardDialog({
                               </DropdownMenu>
                             </div>
                           </div>
+                            </ContextMenuTrigger>
+                            <ContextMenuContent className="w-48">
+                              <ContextMenuItem
+                                onSelect={() => {
+                                  if (isImage) setLightboxIndex(imageIndex);
+                                  else
+                                    window.open(
+                                      `/api/files/${attachment.id}`,
+                                      "_blank",
+                                    );
+                                }}
+                              >
+                                <Eye className="size-4" />
+                                {isImage ? "Preview" : "Open"}
+                              </ContextMenuItem>
+                              {isImage && (
+                                <ContextMenuItem
+                                  onSelect={() =>
+                                    makeCover(
+                                      attachment.isCover
+                                        ? null
+                                        : attachment.id,
+                                    )
+                                  }
+                                >
+                                  <ImagePlus className="size-4" />
+                                  {attachment.isCover
+                                    ? "Remove cover"
+                                    : "Set as cover"}
+                                </ContextMenuItem>
+                              )}
+                              <ContextMenuItem asChild>
+                                <a
+                                  href={`/api/files/${attachment.id}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                >
+                                  <Download className="size-4" />
+                                  Download
+                                </a>
+                              </ContextMenuItem>
+                              <ContextMenuSeparator />
+                              <ContextMenuItem
+                                variant="destructive"
+                                onSelect={() => removeAttachment(attachment.id)}
+                              >
+                                <Trash2 className="size-4" />
+                                Delete
+                              </ContextMenuItem>
+                            </ContextMenuContent>
+                          </ContextMenu>
                         );
                       })}
                     </div>
@@ -2457,6 +2516,7 @@ export function CardDialog({
                               )}
                             </div>
                           </div>
+                            
                         );
                       })}
                     </div>

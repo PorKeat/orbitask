@@ -64,6 +64,16 @@ import {
 import { Button } from "@/components/ui/button";
 import { ColorPicker } from "@/components/ui/color-picker";
 import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -80,7 +90,7 @@ import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
 import { UserAvatar } from "@/components/user-avatar";
-import { createCard } from "@/features/cards/actions";
+import { archiveCard, createCard, updateCard } from "@/features/cards/actions";
 import {
   archiveList,
   clearCompletedCards,
@@ -95,7 +105,7 @@ import type { BoardCard, BoardList } from "@/features/boards/types";
 import { WORKSPACE_COLORS } from "@/lib/covers";
 import { formatDueDate, isOverdue } from "@/lib/format";
 import { enqueueOfflineMutation } from "@/lib/offline-queue";
-import { priorityMeta } from "@/lib/priorities";
+import { PRIORITY_OPTIONS, priorityMeta } from "@/lib/priorities";
 import { cn } from "@/lib/utils";
 import {
   cardWorkflowNode,
@@ -107,6 +117,7 @@ export const SortableList = memo(function SortableList({
   cards,
   index,
   total,
+  boardId,
   userId,
   workflow,
   onMove,
@@ -119,6 +130,7 @@ export const SortableList = memo(function SortableList({
   cards: BoardCard[];
   index: number;
   total: number;
+  boardId: string;
   userId: string;
   workflow: BoardWorkflow;
   onMove: (from: number, to: number) => void;
@@ -284,9 +296,11 @@ export const SortableList = memo(function SortableList({
         isDragging && "opacity-50",
       )}
     >
-      <div
-        className="flex select-none items-center gap-1.5 px-3 pt-2.5 pb-1.5"
-        onPointerDown={(event: ReactPointerEvent<HTMLDivElement>) => {
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <div
+            className="flex select-none items-center gap-1.5 px-3 pt-2.5 pb-1.5"
+            onPointerDown={(event: ReactPointerEvent<HTMLDivElement>) => {
           if (event.pointerType === "touch") return;
           if (
             event.target instanceof Element &&
@@ -493,7 +507,75 @@ export const SortableList = memo(function SortableList({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-      </div>
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent className="w-52">
+          <ContextMenuItem
+            disabled={pending}
+            onSelect={() => {
+              if (collapsed) toggleCollapsed();
+              setAdding(true);
+            }}
+          >
+            <Plus className="size-4" />
+            Add a card
+          </ContextMenuItem>
+          <ContextMenuItem disabled={pending} onSelect={() => setEditing(true)}>
+            Rename list
+          </ContextMenuItem>
+          <ContextMenuItem
+            disabled={pending}
+            onSelect={() => {
+              setColorDraft(list.color ?? "");
+              setColorOpen(true);
+            }}
+          >
+            <Palette className="size-4" />
+            List color
+          </ContextMenuItem>
+          <ContextMenuItem
+            disabled={pending}
+            onSelect={() => {
+              setWipDraft(list.wipLimit ? String(list.wipLimit) : "");
+              setWipOpen(true);
+            }}
+          >
+            Set WIP limit
+          </ContextMenuItem>
+          {total > 1 && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem
+                disabled={pending || index === 0}
+                onSelect={() => onMove(index, index - 1)}
+              >
+                <ArrowLeft className="size-4" />
+                Move left
+              </ContextMenuItem>
+              <ContextMenuItem
+                disabled={pending || index === total - 1}
+                onSelect={() => onMove(index, index + 1)}
+              >
+                <ArrowRight className="size-4" />
+                Move right
+              </ContextMenuItem>
+            </>
+          )}
+          <ContextMenuSeparator />
+          <ContextMenuItem disabled={pending} onSelect={archive}>
+            <Archive className="size-4" />
+            Archive list
+          </ContextMenuItem>
+          <ContextMenuItem
+            disabled={pending}
+            variant="destructive"
+            onSelect={() => setDeleteOpen(true)}
+          >
+            <Trash2 className="size-4" />
+            Delete list
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
 
       {!collapsed && (
         <>
@@ -507,12 +589,14 @@ export const SortableList = memo(function SortableList({
               <SortableCard
                 key={card.id}
                 card={card}
+                boardId={boardId}
                 workflow={workflow}
                 selecting={selecting}
                 selected={selectedIds.has(card.id)}
                 onOpen={() =>
                   selecting ? onToggleSelect(card.id) : onOpenCard(card.id)
                 }
+                onOpenCard={() => onOpenCard(card.id)}
               />
             ))}
           </SortableContext>
@@ -778,14 +862,18 @@ function AddCardComposer({
 
 function SortableCard({
   card,
+  boardId,
   workflow,
   onOpen,
+  onOpenCard,
   selecting,
   selected,
 }: {
   card: BoardCard;
+  boardId: string;
   workflow: BoardWorkflow;
   onOpen: () => void;
+  onOpenCard: () => void;
   selecting: boolean;
   selected: boolean;
 }) {
@@ -819,8 +907,59 @@ function SortableCard({
     0,
   );
   const due = card.dueAt ? new Date(card.dueAt) : null;
+  const router = useRouter();
   const overdue = due ? isOverdue(due) && !card.completed : false;
   const workflowNode = cardWorkflowNode(workflow, card);
+  const [menuPending, startMenuTransition] = useTransition();
+
+  function copyCardLink() {
+    const url = `${window.location.origin}/b/${boardId}?card=${card.id}`;
+    navigator.clipboard
+      .writeText(url)
+      .then(() => toast.success("Card link copied."))
+      .catch(() => toast.error("Could not copy the card link."));
+  }
+
+  function setCardPriority(
+    priority: (typeof PRIORITY_OPTIONS)[number]["value"],
+  ) {
+    startMenuTransition(async () => {
+      const result = await updateCard({ cardId: card.id, priority });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Priority updated.");
+      router.refresh();
+    });
+  }
+
+  function toggleCardCompleted() {
+    startMenuTransition(async () => {
+      const result = await updateCard({
+        cardId: card.id,
+        completed: !card.completed,
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(card.completed ? "Card reopened." : "Card completed.");
+      router.refresh();
+    });
+  }
+
+  function archiveThisCard() {
+    startMenuTransition(async () => {
+      const result = await archiveCard(card.id);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Card archived.");
+      router.refresh();
+    });
+  }
 
   const hasMeta =
     Boolean(due) ||
@@ -844,12 +983,14 @@ function SortableCard({
         listeners?.onPointerDown as PointerEventHandler<HTMLDivElement> | undefined
       }
     >
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-pressed={selecting ? selected : undefined}
-        className="kanban-card block w-full overflow-hidden rounded-xl text-left transition-colors duration-150 hover:border-foreground/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-      >
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <button
+            type="button"
+            onClick={onOpen}
+            aria-pressed={selecting ? selected : undefined}
+            className="kanban-card block w-full overflow-hidden rounded-xl text-left transition-colors duration-150 hover:border-foreground/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
         {selecting && (
           <span
             className={cn(
@@ -1002,7 +1143,57 @@ function SortableCard({
             </span>
           )}
         </span>
-      </button>
+          </button>
+        </ContextMenuTrigger>
+        <ContextMenuContent className="w-56">
+          <ContextMenuItem disabled={menuPending} onSelect={onOpenCard}>
+            <ArrowRight className="size-4" />
+            Open card
+          </ContextMenuItem>
+          <ContextMenuItem disabled={menuPending} onSelect={copyCardLink}>
+            <Copy className="size-4" />
+            Copy card link
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem disabled={menuPending} onSelect={toggleCardCompleted}>
+            <CheckCircle2 className="size-4" />
+            {card.completed ? "Mark incomplete" : "Mark complete"}
+          </ContextMenuItem>
+          <ContextMenuSub>
+            <ContextMenuSubTrigger disabled={menuPending}>
+              <span
+                className={cn(
+                  "size-2 rounded-full",
+                  priorityMeta(card.priority).dot,
+                )}
+              />
+              Priority
+            </ContextMenuSubTrigger>
+            <ContextMenuSubContent className="w-44">
+              {PRIORITY_OPTIONS.map((option) => (
+                <ContextMenuItem
+                  key={option.value}
+                  disabled={menuPending}
+                  onSelect={() => setCardPriority(option.value)}
+                >
+                  <span
+                    className={cn("size-2 rounded-full", option.dot)}
+                  />
+                  {option.label}
+                  {card.priority === option.value && (
+                    <Check className="ml-auto size-3.5" />
+                  )}
+                </ContextMenuItem>
+              ))}
+            </ContextMenuSubContent>
+          </ContextMenuSub>
+          <ContextMenuSeparator />
+          <ContextMenuItem disabled={menuPending} onSelect={archiveThisCard}>
+            <Archive className="size-4" />
+            Archive card
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
 
       <Button
         variant="secondary"

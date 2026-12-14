@@ -717,6 +717,7 @@ export function BoardView({
                 cards={filtered.get(list.id) ?? list.cards}
                 index={index}
                 total={lists.length}
+                boardId={board.id}
                 userId={currentUser.id}
                 workflow={workflow}
                 onMove={moveListTo}

@@ -1,6 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   Background,
@@ -23,6 +32,7 @@ import {
   AlertCircle,
   AlertOctagon,
   ArrowRight,
+  Check,
   CheckCircle2,
   ChevronDown,
   CircleDot,
@@ -41,6 +51,14 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { ColorPicker } from "@/components/ui/color-picker";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import {
   Dialog,
   DialogClose,
@@ -120,6 +138,14 @@ const ROLE_META = {
   },
 } as const;
 
+type FlowActions = {
+  select: (id: string) => void;
+  setRole: (id: string, role: WorkflowNodeRole) => void;
+  delete: (id: string) => void;
+};
+
+const FlowActionsContext = createContext<FlowActions | null>(null);
+
 const ROLE_COLORS: Record<WorkflowNodeRole, string> = {
   normal: "#3B82F6",
   done: "#22C55E",
@@ -133,58 +159,98 @@ const ROW_GAP = 104;
 
 const nodeTypes = { workflow: WorkflowFlowNode };
 
-function WorkflowFlowNode({ data, selected }: NodeProps<FlowNode>) {
+function WorkflowFlowNode({ id, data, selected }: NodeProps<FlowNode>) {
   const role = ROLE_META[data.role];
   const RoleIcon = role.icon;
+  const actions = useContext(FlowActionsContext);
 
   return (
-    <div
-      className={cn(
-        "group relative w-[210px] rounded-xl border bg-card px-3.5 py-3 text-card-foreground shadow-sm transition-[border-color,box-shadow] duration-150",
-        role.border,
-        selected
-          ? "shadow-md ring-2 ring-ring/25"
-          : "hover:border-foreground/20 hover:shadow-md",
-      )}
-    >
-      <Handle
-        type="target"
-        position={Position.Left}
-        title="Drop a connection here"
-        className="workflow-port !size-3 !rounded-full !border-2 !border-background !bg-muted-foreground transition-transform hover:!scale-125 hover:!bg-brand"
-      />
-      <div className="flex items-center gap-2">
-        <span
-          className="size-2.5 shrink-0 rounded-full"
-          style={{ backgroundColor: data.color }}
-        />
-        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
-          {data.label}
-        </span>
-        {data.role !== "normal" && (
-          <RoleIcon className={cn("size-3.5 shrink-0", role.tone)} />
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <div
+          className={cn(
+            "group relative w-[210px] rounded-xl border bg-card px-3.5 py-3 text-card-foreground shadow-sm transition-[border-color,box-shadow] duration-150",
+            role.border,
+            selected
+              ? "shadow-md ring-2 ring-ring/25"
+              : "hover:border-foreground/20 hover:shadow-md",
+          )}
+        >
+          <Handle
+            type="target"
+            position={Position.Left}
+            title="Drop a connection here"
+            className="workflow-port !size-3 !rounded-full !border-2 !border-background !bg-muted-foreground transition-transform hover:!scale-125 hover:!bg-brand"
+          />
+          <div className="flex items-center gap-2">
+            <span
+              className="size-2.5 shrink-0 rounded-full"
+              style={{ backgroundColor: data.color }}
+            />
+            <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
+              {data.label}
+            </span>
+            {data.role !== "normal" && (
+              <RoleIcon className={cn("size-3.5 shrink-0", role.tone)} />
+            )}
+          </div>
+          <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
+            {data.kind === "list" ? (
+              <Columns3 className="size-3" />
+            ) : (
+              <CircleDot className="size-3" />
+            )}
+            {data.kind === "list" ? "Board column" : "Custom status"}
+            {data.role !== "normal" && (
+              <span className={cn("ml-auto font-medium", role.tone)}>
+                {role.label}
+              </span>
+            )}
+          </div>
+          <Handle
+            type="source"
+            position={Position.Right}
+            title="Drag to connect to the next step"
+            className="workflow-port !size-3 !rounded-full !border-2 !border-background !bg-muted-foreground transition-transform hover:!scale-125 hover:!bg-brand"
+          />
+        </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent className="w-52">
+        <ContextMenuItem onSelect={() => actions?.select(id)}>
+          Edit step
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuLabel>Step type</ContextMenuLabel>
+        {(["normal", "done", "issue", "error"] as const).map((roleKey) => {
+          const meta = ROLE_META[roleKey];
+          const Icon = meta.icon;
+          return (
+            <ContextMenuItem
+              key={roleKey}
+              onSelect={() => actions?.setRole(id, roleKey)}
+            >
+              <Icon className={cn("size-4", meta.tone)} />
+              {meta.label}
+              {data.role === roleKey && (
+                <Check className="ml-auto size-3.5 text-muted-foreground" />
+              )}
+            </ContextMenuItem>
+          );
+        })}
+        {data.kind === "status" && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem
+              variant="destructive"
+              onSelect={() => actions?.delete(id)}
+            >
+              <Trash2 className="size-4" />
+              Delete step
+            </ContextMenuItem>
+          </>
         )}
-      </div>
-      <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
-        {data.kind === "list" ? (
-          <Columns3 className="size-3" />
-        ) : (
-          <CircleDot className="size-3" />
-        )}
-        {data.kind === "list" ? "Board column" : "Custom status"}
-        {data.role !== "normal" && (
-          <span className={cn("ml-auto font-medium", role.tone)}>
-            {role.label}
-          </span>
-        )}
-      </div>
-      <Handle
-        type="source"
-        position={Position.Right}
-        title="Drag to connect to the next step"
-        className="workflow-port !size-3 !rounded-full !border-2 !border-background !bg-muted-foreground transition-transform hover:!scale-125 hover:!bg-brand"
-      />
-    </div>
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
 
@@ -346,6 +412,11 @@ export function BoardFlowDialog({
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [edgeMenu, setEdgeMenu] = useState<{
+    x: number;
+    y: number;
+    edgeId: string;
+  } | null>(null);
   const flowRef = useRef<ReactFlowInstance<FlowNode, Edge> | null>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
 
@@ -466,6 +537,21 @@ export function BoardFlowDialog({
     );
   }
 
+  function setRoleById(id: string, role: WorkflowNodeRole) {
+    const node = nodes.find((entry) => entry.id === id);
+    if (node) setRole(node, role);
+  }
+
+  function deleteNodeById(id: string) {
+    const node = nodes.find((entry) => entry.id === id);
+    if (!node || node.data.kind !== "status") return;
+    setNodes((current) => current.filter((entry) => entry.id !== id));
+    setEdges((current) =>
+      current.filter((edge) => edge.source !== id && edge.target !== id),
+    );
+    if (selectedNodeId === id) setSelectedNodeId(null);
+  }
+
   function focusNode(id: string, attempt = 0) {
     const instance = flowRef.current;
     const node = instance?.getNode(id);
@@ -566,16 +652,7 @@ export function BoardFlowDialog({
 
   function deleteSelected() {
     if (!selectedNode || selectedNode.data.kind !== "status") return;
-    setNodes((current) =>
-      current.filter((node) => node.id !== selectedNode.id),
-    );
-    setEdges((current) =>
-      current.filter(
-        (edge) =>
-          edge.source !== selectedNode.id && edge.target !== selectedNode.id,
-      ),
-    );
-    setSelectedNodeId(null);
+    deleteNodeById(selectedNode.id);
   }
 
   function connect(source: string, target: string) {
@@ -641,6 +718,61 @@ export function BoardFlowDialog({
     });
   }
 
+  function deleteEdge(id: string) {
+    setEdges((current) => current.filter((edge) => edge.id !== id));
+    setEdgeMenu(null);
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Delete" && event.key !== "Backspace") return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable=true]")) {
+        return;
+      }
+      const selectedStatusIds = new Set(
+        nodes
+          .filter((node) => node.selected && node.data.kind === "status")
+          .map((node) => node.id),
+      );
+      const selectedEdgeIds = new Set(
+        edges.filter((edge) => edge.selected).map((edge) => edge.id),
+      );
+      if (selectedStatusIds.size === 0 && selectedEdgeIds.size === 0) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      setNodes((current) =>
+        current.filter((node) => !selectedStatusIds.has(node.id)),
+      );
+      setEdges((current) =>
+        current.filter(
+          (edge) =>
+            !selectedEdgeIds.has(edge.id) &&
+            !selectedStatusIds.has(edge.source) &&
+            !selectedStatusIds.has(edge.target),
+        ),
+      );
+      if (selectedNodeId && selectedStatusIds.has(selectedNodeId)) {
+        setSelectedNodeId(null);
+      }
+      if (selectedEdgeIds.size > 0) setEdgeMenu(null);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [open, nodes, edges, selectedNodeId, setNodes, setEdges]);
+
+  useEffect(() => {
+    if (!edgeMenu) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setEdgeMenu(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [edgeMenu]);
+
   function onConnect(connection: Connection) {
     if (!connection.source || !connection.target) return;
     connect(connection.source, connection.target);
@@ -678,6 +810,13 @@ export function BoardFlowDialog({
             }}
           />
           <div ref={canvasRef} className="absolute inset-0">
+            <FlowActionsContext.Provider
+              value={{
+                select: setSelectedNodeId,
+                setRole: setRoleById,
+                delete: deleteNodeById,
+              }}
+            >
             <ReactFlow<FlowNode, Edge>
               className="workflow-canvas"
               nodes={nodes}
@@ -695,7 +834,25 @@ export function BoardFlowDialog({
                 flowRef.current = instance;
               }}
               onNodeClick={(_, node) => selectNode(node.id, true)}
-              onPaneClick={() => setSelectedNodeId(null)}
+              onPaneClick={() => {
+                setSelectedNodeId(null);
+                setEdgeMenu(null);
+              }}
+              onEdgeContextMenu={(event, edge) => {
+                event.preventDefault();
+                event.stopPropagation();
+                setEdgeMenu({
+                  x: Math.min(event.clientX, window.innerWidth - 208),
+                  y: Math.min(event.clientY, window.innerHeight - 120),
+                  edgeId: edge.id,
+                });
+                setEdges((current) =>
+                  current.map((entry) => ({
+                    ...entry,
+                    selected: entry.id === edge.id,
+                  })),
+                );
+              }}
               isValidConnection={(connection) =>
                 Boolean(
                   connection.source &&
@@ -736,7 +893,42 @@ export function BoardFlowDialog({
                 color="var(--border)"
               />
             </ReactFlow>
+            </FlowActionsContext.Provider>
           </div>
+
+          {edgeMenu &&
+            typeof document !== "undefined" &&
+            createPortal(
+              <>
+                <div
+                  className="fixed inset-0 z-[60]"
+                  onPointerDown={() => setEdgeMenu(null)}
+                  aria-hidden
+                />
+                <div
+                  role="menu"
+                  className="glass-overlay fixed z-[61] w-52 rounded-xl p-1"
+                  style={{ left: edgeMenu.x, top: edgeMenu.y }}
+                >
+                  <p className="px-2 py-1.5 text-[10px] font-medium text-muted-foreground">
+                    Transition
+                  </p>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => deleteEdge(edgeMenu.edgeId)}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-destructive transition-colors hover:bg-destructive/10"
+                  >
+                    <Trash2 className="size-3.5" />
+                    Delete transition
+                    <span className="ml-auto text-[10px] text-muted-foreground">
+                      Del
+                    </span>
+                  </button>
+                </div>
+              </>,
+              document.body,
+            )}
 
           <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap items-start justify-between gap-2">
             <div className="pointer-events-auto flex items-center gap-0.5 rounded-xl border border-border/70 bg-card/85 p-1 shadow-sm backdrop-blur-md">
@@ -832,7 +1024,7 @@ export function BoardFlowDialog({
           {!selectedNode && (
             <div className="absolute right-3 bottom-3 z-10 hidden items-center gap-1.5 rounded-full border border-border/70 bg-card/80 px-3 py-1.5 text-[11px] text-muted-foreground backdrop-blur-md sm:flex">
               <Spline className="size-3.5" />
-              Drag ports to connect · select an arrow to delete
+              Drag to connect · select + Delete to remove · right-click for actions
             </div>
           )}
 
