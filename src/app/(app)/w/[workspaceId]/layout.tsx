@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation";
-import { Lock } from "lucide-react";
 
 import { PageContainer } from "@/components/page-container";
 import { WorkspaceAvatar } from "@/components/user-avatar";
@@ -33,18 +32,9 @@ export default async function WorkspaceLayout({
           className="size-11 rounded-xl text-sm"
         />
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h1 className="truncate text-[28px] font-semibold tracking-tight sm:text-[30px]">
-              {workspace.name}
-            </h1>
-            <Badge
-              variant="outline"
-              className="gap-1 text-[11px] text-muted-foreground"
-            >
-              <Lock className="size-2.5" />
-              Private
-            </Badge>
-          </div>
+          <h1 className="truncate text-[28px] font-semibold tracking-tight sm:text-[30px]">
+            {workspace.name}
+          </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
             {workspace.members.length}{" "}
             {workspace.members.length === 1 ? "member" : "members"} ·{" "}

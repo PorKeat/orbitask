@@ -187,7 +187,8 @@ export function WorkspaceSettingsForm({
       <section className="rounded-xl border border-border/70 bg-card p-5">
         <h2 className="text-base font-semibold tracking-tight">New board defaults</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          These apply when someone creates a board in this workspace.
+          These apply when someone creates a board in this workspace. Existing
+          boards keep their current visibility and methodology.
         </p>
 
         <div className="mt-5 grid gap-5 sm:grid-cols-2">

@@ -136,3 +136,33 @@ test("board visibility, private access, and public links", async ({
   await anonContext.close();
   await deleteWorkspace(page, workspaceId);
 });
+
+test("workspace default visibility applies to new boards", async ({
+  page,
+}) => {
+  await signIn(page);
+  const workspaceName = uniqueName("Default Visibility");
+  const workspaceId = await createWorkspace(page, workspaceName);
+  const boardName = uniqueName("Inherited Board");
+
+  await page.goto(`/w/${workspaceId}/settings`);
+  await page.getByRole("button", { name: "Default visibility" }).click();
+  await page.getByRole("menuitemradio", { name: /^Private/ }).click();
+  await page.getByRole("button", { name: "Save workspace settings" }).click();
+  await expect(page.getByText("Workspace updated.")).toBeVisible();
+
+  await page.goto(`/w/${workspaceId}`);
+  await page.getByRole("button", { name: /Create new board/i }).click();
+  const dialog = page.getByRole("dialog");
+  await page.locator("#board-name").fill(boardName);
+  await expect(
+    dialog.getByRole("button", { name: "Visibility" }),
+  ).toContainText("Private");
+  await dialog.getByRole("button", { name: "Create board" }).click();
+  await page.waitForURL(/\/b\//, { timeout: 30_000 });
+  await expect(
+    page.getByRole("button", { name: /Board visibility: Private/ }),
+  ).toBeVisible();
+
+  await deleteWorkspace(page, workspaceId);
+});

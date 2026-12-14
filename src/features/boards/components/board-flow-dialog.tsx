@@ -289,6 +289,7 @@ export function BoardFlowDialog({
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const flowRef = useRef<ReactFlowInstance<FlowNode, Edge> | null>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -297,14 +298,14 @@ export function BoardFlowDialog({
     setSelectedNodeId(null);
     const frame = requestAnimationFrame(() => {
       flowRef.current?.fitView({
-        padding: 0.12,
+        padding: "8%",
         maxZoom: 1.1,
         duration: 220,
       });
     });
     const timer = window.setTimeout(() => {
       flowRef.current?.fitView({
-        padding: 0.12,
+        padding: "8%",
         maxZoom: 1.1,
         duration: 220,
       });
@@ -401,13 +402,32 @@ export function BoardFlowDialog({
       return;
     }
     if (!instance || !node) return;
-    const zoom = Math.max(instance.getZoom(), 0.8);
-    const inspectorOffset = window.matchMedia("(min-width: 1024px)").matches
-      ? 170 / zoom
+
+    const box = canvasRef.current;
+    const width = box?.clientWidth ?? 0;
+    const height = box?.clientHeight ?? 0;
+    const viewport = instance.getViewport();
+    const nodeWidth = node.measured?.width ?? NODE_WIDTH;
+    const nodeHeight = node.measured?.height ?? 68;
+    const inspectorWidth = window.matchMedia("(min-width: 1024px)").matches
+      ? 344
       : 0;
+    const visibleWidth = Math.max(width - inspectorWidth, 240);
+    const screenX = node.position.x * viewport.zoom + viewport.x;
+    const screenY = node.position.y * viewport.zoom + viewport.y;
+    const visible =
+      screenX >= 12 &&
+      screenY >= 12 &&
+      screenX + nodeWidth * viewport.zoom <= visibleWidth - 12 &&
+      screenY + nodeHeight * viewport.zoom <= height - 12;
+
+    if (visible && width > 0) return;
+
+    const zoom = Math.max(viewport.zoom, 0.8);
+    const offset = inspectorWidth / 2 / zoom;
     instance.setCenter(
-      node.position.x + NODE_WIDTH / 2 + inspectorOffset,
-      node.position.y + (node.measured?.height ?? 68) / 2,
+      node.position.x + nodeWidth / 2 + offset,
+      node.position.y + nodeHeight / 2,
       { zoom, duration: 260 },
     );
   }
@@ -424,11 +444,28 @@ export function BoardFlowDialog({
       (maximum, node) => Math.max(maximum, node.position.x),
       0,
     );
+    const anchor = selectedNode;
+    let position = anchor
+      ? {
+          x: anchor.position.x + COLUMN_GAP,
+          y: anchor.position.y + ROW_GAP,
+        }
+      : { x: nodes.length > 0 ? maxX + COLUMN_GAP : 0, y: 0 };
+    while (
+      nodes.some(
+        (node) =>
+          Math.abs(node.position.x - position.x) < 1 &&
+          Math.abs(node.position.y - position.y) < 1,
+      )
+    ) {
+      position = { ...position, y: position.y + ROW_GAP };
+    }
+
     const id = `status:${crypto.randomUUID()}`;
     const node: FlowNode = {
       id,
       type: "workflow",
-      position: { x: nodes.length > 0 ? maxX + COLUMN_GAP : 0, y: 0 },
+      position,
       data: {
         label: "New status",
         kind: "status",
@@ -478,7 +515,7 @@ export function BoardFlowDialog({
     setNodes(arrangeNodes(nodes, edges));
     window.setTimeout(() => {
       flowRef.current?.fitView({
-        padding: 0.12,
+        padding: "8%",
         maxZoom: 1.1,
         duration: 260,
       });
@@ -492,7 +529,7 @@ export function BoardFlowDialog({
     setSelectedNodeId(null);
     window.setTimeout(() => {
       flowRef.current?.fitView({
-        padding: 0.12,
+        padding: "8%",
         maxZoom: 1.1,
         duration: 260,
       });
@@ -555,7 +592,7 @@ export function BoardFlowDialog({
                 "radial-gradient(60% 55% at 50% 0%, color-mix(in srgb, var(--brand) 7%, transparent), transparent 70%)",
             }}
           />
-          <div className="absolute inset-0">
+          <div ref={canvasRef} className="absolute inset-0">
             <ReactFlow<FlowNode, Edge>
               className="workflow-canvas"
               nodes={nodes}
@@ -587,7 +624,7 @@ export function BoardFlowDialog({
                 )
               }
               fitView
-              fitViewOptions={{ padding: 0.12, maxZoom: 1.1 }}
+              fitViewOptions={{ padding: "8%", maxZoom: 1.1 }}
               minZoom={0.35}
               maxZoom={1.2}
               zoomOnDoubleClick={false}
@@ -672,7 +709,7 @@ export function BoardFlowDialog({
               aria-label="Fit flow to view"
               onClick={() =>
                 flowRef.current?.fitView({
-                  padding: 0.12,
+                  padding: "8%",
                   maxZoom: 1.1,
                   duration: 240,
                 })
