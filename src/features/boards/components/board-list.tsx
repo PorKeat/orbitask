@@ -982,8 +982,8 @@ function SortableCard({
                       key={user.id}
                       name={user.name}
                       image={user.image}
-                      size="sm"
-                      className="size-5 text-[8px] ring-2 ring-card"
+                      size="xs"
+                      className="ring-2 ring-card"
                     />
                   ))}
                 </span>

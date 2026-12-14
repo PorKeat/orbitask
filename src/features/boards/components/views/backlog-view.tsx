@@ -293,7 +293,8 @@ function CardRow({
                 key={user.id}
                 name={user.name}
                 image={user.image}
-                className="size-5 text-[8px] ring-2 ring-background"
+                size="xs"
+                className="ring-2 ring-background"
               />
             ))}
           </span>

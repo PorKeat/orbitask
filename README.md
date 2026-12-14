@@ -237,28 +237,25 @@ REALTIME_TICKET_SECRET="a-long-random-secret"
 
 ## Production deployment
 
-The container image, Helm chart, Vault bootstrap script, and Woodpecker pipeline
-are documented in [`deploy/README.md`](./deploy/README.md). The GitOps values
-and Argo CD Applications live in the private
+The container image, Helm chart, Vault bootstrap script, and GitHub Actions
+pipeline are documented in [`deploy/README.md`](./deploy/README.md). The GitOps
+values and Argo CD Application live in the private
 [`PorKeat/orbitask-gitops`](https://github.com/PorKeat/orbitask-gitops)
 repository.
 
 High-level flow:
 
 ```text
-push main  -> Woodpecker verify + build SHA image + scan
-           -> bump orbitask-gitops staging image tag
-           -> Argo CD syncs orbitask-staging
-
-push v*    -> Woodpecker verify + build release image + scan
+push main  -> GitHub Actions verify + build linux/amd64 SHA image + push GHCR
            -> bump orbitask-gitops production image tag
-           -> Argo CD syncs orbitask
+           -> Argo CD syncs orbitask-prod
 ```
 
 The Helm chart runs the web, realtime, worker, PostgreSQL, migration hook, and
-Traefik ingress in the `orbitask` and `orbitask-staging` namespaces. Secrets are
-created from Vault into `orbitask-secrets`; MinIO's private CA is mounted for
-S3 TLS. See `deploy/README.md` for the first-rollout checklist.
+Traefik ingress in the `orbitask` namespace. Secrets are created from Vault into
+`orbitask-secrets`; MinIO's private CA is mounted for S3 TLS. A staging
+Application remains in the GitOps repository as an optional future environment.
+See `deploy/README.md` for the first-rollout checklist.
 
 For 5–6 concurrent users, one app process and one realtime process are sufficient. The main scaling cost is board size, not socket count; comments and activity are intentionally lazy-loaded.
 

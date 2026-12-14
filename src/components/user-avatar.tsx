@@ -1,4 +1,9 @@
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  Avatar,
+  AvatarBadge,
+  AvatarFallback,
+  AvatarImage,
+} from "@/components/ui/avatar";
 import { avatarGradient, initials } from "@/lib/format";
 import { readableOn } from "@/lib/covers";
 import { cn } from "@/lib/utils";
@@ -8,26 +13,56 @@ export function UserAvatar({
   image,
   className,
   size = "default",
+  online,
+  textClassName,
 }: {
   name?: string | null;
   image?: string | null;
   className?: string;
-  size?: "sm" | "default" | "lg";
+  size?: "xs" | "sm" | "default" | "lg";
+  online?: boolean;
+  textClassName?: string;
 }) {
-  const sizeClass =
-    size === "sm" ? "size-6 text-[11px]" : size === "lg" ? "size-10 text-sm" : "size-8 text-xs";
+  const sizeClass = {
+    xs: "size-5",
+    sm: "size-6",
+    default: "size-8",
+    lg: "size-10",
+  }[size];
+  const textClass = {
+    xs: "text-[8px]",
+    sm: "text-[10px]",
+    default: "text-xs",
+    lg: "text-sm",
+  }[size];
 
   return (
-    <Avatar className={cn(sizeClass, "border border-white/10", className)}>
+    <Avatar
+      size="default"
+      className={cn(sizeClass, "select-none", className)}
+    >
       {image ? <AvatarImage src={image} alt={name ?? "Member"} /> : null}
       <AvatarFallback
         className={cn(
-          "bg-gradient-to-br font-semibold text-white",
+          "bg-gradient-to-br font-semibold tracking-tight text-white",
           avatarGradient(name ?? "member"),
+          textClass,
+          textClassName,
         )}
       >
         {initials(name)}
       </AvatarFallback>
+      {typeof online === "boolean" ? (
+        <AvatarBadge
+          aria-hidden="true"
+          className={cn(
+            "border-0",
+            online
+              ? "bg-emerald-500"
+              : "bg-slate-400 dark:bg-slate-500",
+          )}
+        />
+      ) : null}
     </Avatar>
   );
 }

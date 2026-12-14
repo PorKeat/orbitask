@@ -85,7 +85,9 @@ function CalendarCard({
               key={user.id}
               name={user.name}
               image={user.image}
-              className="size-3.5 text-[7px] ring-1 ring-background"
+              size="xs"
+              textClassName="text-[7px]"
+              className="size-3.5 ring-1 ring-background"
             />
           ))}
         </span>

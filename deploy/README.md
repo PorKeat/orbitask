@@ -214,30 +214,29 @@ targets `https://10.1.18.10:6443` and namespace `orbitask`.
 The migration Job is an Argo sync hook in wave `1`; the web, realtime, and
 worker Deployments are wave `2`; the Ingress is wave `3`.
 
-## 8. Woodpecker CI
+## 8. CI/CD
 
-The Woodpecker instance is GitHub-connected and watches
-`PorKeat/orbitask`. The repository must be marked trusted so the privileged
-`woodpeckerci/plugin-docker-buildx` steps can run, and the instance must
-allowlist that plugin image. Add these repository secrets:
+The active pipeline is `.github/workflows/deploy.yml`. On every push to
+`main` it:
+
+1. Installs dependencies and generates Next.js types.
+2. Runs typecheck, lint, and unit tests.
+3. Builds and pushes `ghcr.io/porkeat/orbitask:<commit-sha>` for `linux/amd64`.
+4. Updates `apps/orbitask/prod/values.yaml` in `orbitask-gitops` with the new
+   tag.
+
+Argo CD then syncs `orbitask-prod`. Required GitHub repository secrets:
 
 | Secret | Value |
 | --- | --- |
-| `ghcr_username` | GitHub user or bot with package write access |
-| `ghcr_token` | PAT with `write:packages` |
-| `gitops_deploy_key` | Private SSH key with write access to `orbitask-gitops` |
+| `GHCR_TOKEN` | Token with `write:packages` |
+| `GITOPS_DEPLOY_KEY` | Private SSH key with write access to `orbitask-gitops` |
 
-The pipeline in `.woodpecker.yml`:
-
-- Pull request: install, typecheck, lint, unit tests.
-- Push to `main`: the same checks, build `linux/amd64` image tagged with the
-  commit SHA, scan with Trivy, and update the staging values file.
-- Push a `v*` tag: the same checks, build the release image tagged with the
-  tag, scan it, and update the production values file.
-
-Argo CD polls the GitOps repository and syncs the changed image tag. The
-production Application is automated, but the image tag only changes when a
-`v*` tag is pushed.
+The Woodpecker configuration in `.woodpecker.yml` remains as an alternative,
+but the GitHub Actions workflow is the one that runs for pushes to `main`.
+If Woodpecker is enabled later, mark the repository trusted, allowlist
+`woodpeckerci/plugin-docker-buildx`, and add `ghcr_username`, `ghcr_token`,
+and `gitops_deploy_key` there as well.
 
 ## 9. Production rollout
 

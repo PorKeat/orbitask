@@ -82,7 +82,8 @@ export default async function MyWorkPage() {
                     <UserAvatar
                       name={mention.comment.author.name}
                       image={mention.comment.author.image}
-                      className="mt-0.5 size-6 shrink-0 rounded-full text-[10px]"
+                      size="sm"
+                      className="mt-0.5 shrink-0 rounded-full"
                     />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm">

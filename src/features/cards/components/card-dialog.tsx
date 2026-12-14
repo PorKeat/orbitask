@@ -1001,8 +1001,8 @@ export function CardDialog({
                               key={user.id}
                               name={user.name}
                               image={user.image}
-                              size="sm"
-                              className="size-5 text-[8px] ring-2 ring-background"
+                              size="xs"
+                              className="ring-2 ring-background"
                             />
                           ))}
                           {card.members.length > 3 && (
@@ -2196,7 +2196,8 @@ export function CardDialog({
                               <UserAvatar
                                 name={member.user.name}
                                 image={member.user.image}
-                                className="size-6 rounded-full text-[10px]"
+                                size="sm"
+                                className="rounded-full"
                               />
                               <span className="truncate">
                                 {member.user.name ?? "Member"}
@@ -2245,7 +2246,8 @@ export function CardDialog({
                             <UserAvatar
                               name={comment.author.name}
                               image={comment.author.image}
-                              className="size-7 shrink-0 rounded-full text-[10px]"
+                              size="default"
+                              className="size-7 shrink-0 rounded-full"
                             />
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-2">
@@ -2302,7 +2304,8 @@ export function CardDialog({
                             <UserAvatar
                               name={event.actor?.name ?? "System"}
                               image={event.actor?.image ?? null}
-                              className="mt-0.5 size-6 shrink-0 rounded-full text-[10px]"
+                              size="sm"
+                              className="mt-0.5 shrink-0 rounded-full"
                             />
                             <span className="min-w-0 flex-1">
                               <span className="font-medium text-foreground">

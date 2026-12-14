@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { AvatarGroup } from "@/components/ui/avatar";
 import { UserAvatar } from "@/components/user-avatar";
 import { BoardCover } from "@/features/boards/components/board-card";
 import { Button } from "@/components/ui/button";
@@ -454,80 +455,74 @@ export function BoardHeader({
         </div>
 
         <div className="flex items-center gap-1.5 self-end sm:self-auto">
-          <div className="mr-1 flex items-center">
-            <div className="flex -space-x-1.5">
-              {shownMembers.map((member) => {
-                const online = onlineIds.has(member.user.id);
-                return (
-                  <Tooltip key={member.id}>
-                    <TooltipTrigger asChild>
-                      <span
-                        role="img"
-                        tabIndex={0}
-                        aria-label={`${member.user.name ?? "Member"}${online ? ", online" : ", offline"}`}
-                        className="relative inline-block rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          <AvatarGroup className="mr-1 -space-x-1.5">
+            {shownMembers.map((member) => {
+              const online = onlineIds.has(member.user.id);
+              return (
+                <Tooltip key={member.id}>
+                  <TooltipTrigger asChild>
+                    <span
+                      role="img"
+                      tabIndex={0}
+                      aria-label={`${member.user.name ?? "Member"}${online ? ", online" : ", offline"}`}
+                      className="relative inline-block rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    >
+                      <UserAvatar
+                        name={member.user.name}
+                        image={member.user.image}
+                        size="default"
+                        online={online}
+                        className="size-7 ring-2 ring-background"
+                      />
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {member.user.name ?? "Member"}
+                    {online ? " · online" : ""} ·{" "}
+                    {member.role.toLowerCase()}
+                  </TooltipContent>
+                </Tooltip>
+              );
+            })}
+            {extraMembers > 0 && (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    className="grid size-7 place-items-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground ring-2 ring-background transition-colors hover:bg-muted/80 hover:text-foreground"
+                    aria-label={`View ${extraMembers} more members`}
+                  >
+                    +{extraMembers}
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-64">
+                  <p className="mb-2 text-xs font-medium text-muted-foreground">
+                    Workspace members
+                  </p>
+                  <div className="space-y-2">
+                    {members.map((member) => (
+                      <div
+                        key={member.id}
+                        className="flex items-center gap-2 text-sm"
                       >
                         <UserAvatar
                           name={member.user.name}
                           image={member.user.image}
-                          className="size-7 ring-2 ring-background"
+                          size="sm"
                         />
-                        <span
-                          className={cn(
-                            "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-background",
-                            online ? "bg-emerald-400" : "bg-slate-500",
-                          )}
-                        />
-                      </span>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      {member.user.name ?? "Member"}
-                      {online ? " · online" : ""} ·{" "}
-                      {member.role.toLowerCase()}
-                    </TooltipContent>
-                  </Tooltip>
-                );
-              })}
-              {extraMembers > 0 && (
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <button
-                      type="button"
-                      className="grid size-7 place-items-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground ring-2 ring-background transition-colors hover:bg-muted/80 hover:text-foreground"
-                      aria-label={`View ${extraMembers} more members`}
-                    >
-                      +{extraMembers}
-                    </button>
-                  </PopoverTrigger>
-                  <PopoverContent align="end" className="w-64">
-                    <p className="mb-2 text-xs font-medium text-muted-foreground">
-                      Workspace members
-                    </p>
-                    <div className="space-y-2">
-                      {members.map((member) => (
-                        <div
-                          key={member.id}
-                          className="flex items-center gap-2 text-sm"
-                        >
-                          <UserAvatar
-                            name={member.user.name}
-                            image={member.user.image}
-                            size="sm"
-                          />
-                          <span className="min-w-0 flex-1 truncate">
-                            {member.user.name}
-                          </span>
-                          <span className="text-[11px] capitalize text-muted-foreground">
-                            {member.role.toLowerCase()}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </PopoverContent>
-                </Popover>
-              )}
-            </div>
-          </div>
+                        <span className="min-w-0 flex-1 truncate">
+                          {member.user.name}
+                        </span>
+                        <span className="text-[11px] capitalize text-muted-foreground">
+                          {member.role.toLowerCase()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </PopoverContent>
+              </Popover>
+            )}
+          </AvatarGroup>
 
           <Tooltip>
             <TooltipTrigger asChild>

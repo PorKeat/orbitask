@@ -66,6 +66,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { AvatarGroup } from "@/components/ui/avatar";
 import { UserAvatar } from "@/components/user-avatar";
 import { BoardHeader } from "@/features/boards/components/board-header";
 import { SortableList } from "@/features/boards/components/board-list";
@@ -1087,17 +1088,17 @@ function CardDragPreview({
               </span>
             )}
             {card.members.length > 0 && (
-              <span className="ml-auto flex -space-x-1.5">
+              <AvatarGroup className="ml-auto -space-x-1.5">
                 {card.members.slice(0, 3).map(({ user }) => (
                   <UserAvatar
                     key={user.id}
                     name={user.name}
                     image={user.image}
-                    size="sm"
-                    className="size-5 text-[8px] ring-2 ring-card"
+                    size="xs"
+                    className="ring-2 ring-card"
                   />
                 ))}
-              </span>
+              </AvatarGroup>
             )}
           </div>
         )}

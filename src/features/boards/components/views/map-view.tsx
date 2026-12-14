@@ -177,7 +177,8 @@ export function MapView({
                             key={user.id}
                             name={user.name}
                             image={user.image}
-                            className="size-5 text-[8px] ring-2 ring-card"
+                            size="xs"
+                            className="ring-2 ring-card"
                           />
                         ))}
                       </span>
