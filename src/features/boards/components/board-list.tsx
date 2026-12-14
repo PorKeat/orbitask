@@ -974,10 +974,12 @@ function SortableCard({
   return (
     <div
       ref={setNodeRef}
+      data-card-id={card.id}
+      data-dragging={isDragging ? "" : undefined}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
         "group relative",
-        isDragging && "opacity-50",
+        isDragging && "opacity-0",
         selecting && selected && "rounded-xl ring-2 ring-brand ring-offset-2 ring-offset-muted/25",
       )}
       onPointerDown={(event) => {

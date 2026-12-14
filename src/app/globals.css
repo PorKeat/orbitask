@@ -339,6 +339,30 @@
       inset 0 1px 0 var(--work-card-highlight),
       var(--work-card-shadow);
   }
+  .drag-overlay-card {
+    transform-origin: 42% 18%;
+    animation: drag-card-sway 1.45s ease-in-out 0.1s infinite alternate;
+  }
+  .drag-overlay-list {
+    transform-origin: 50% 14%;
+    animation: drag-list-sway 1.8s ease-in-out 0.1s infinite alternate;
+  }
+  @keyframes drag-card-sway {
+    from {
+      transform: translate3d(0, -4px, 0) scale(1.03) rotate(3deg);
+    }
+    to {
+      transform: translate3d(5.5px, -5px, 0) scale(1.03) rotate(4.2deg);
+    }
+  }
+  @keyframes drag-list-sway {
+    from {
+      transform: translate3d(0, -2px, 0) scale(1.015) rotate(-1.2deg);
+    }
+    to {
+      transform: translate3d(3px, -1px, 0) scale(1.015) rotate(1.2deg);
+    }
+  }
   .cover-sheen {
     background: radial-gradient(
       circle at 25% 15%,
@@ -594,6 +618,14 @@
 }
 
 
+@media (prefers-reduced-motion: reduce) {
+  .drag-overlay-card,
+  .drag-overlay-list {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
 /* Manual reduced-motion preference from Settings. */
 .reduce-motion *,
 .reduce-motion *::before,
@@ -602,6 +634,12 @@
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
   scroll-behavior: auto !important;
+}
+
+.reduce-motion .drag-overlay-card,
+.reduce-motion .drag-overlay-list {
+  animation: none !important;
+  transform: none !important;
 }
 
 /* React Flow: keep workflow edges quiet until selected. */

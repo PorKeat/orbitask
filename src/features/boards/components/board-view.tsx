@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import type { Role } from "@prisma/client";
@@ -22,7 +22,6 @@ import {
   sortableKeyboardCoordinates,
 } from "@dnd-kit/sortable";
 import { generateKeyBetween } from "fractional-indexing";
-import { gsap } from "gsap";
 import {
   AlignLeft,
   ArrowRightLeft,
@@ -182,7 +181,6 @@ export function BoardView({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [bulkPending, startBulkTransition] = useTransition();
-  const overlayRef = useRef<HTMLDivElement>(null);
 
   const { presence } = useBoardRealtime({
     boardId: board.id,
@@ -265,52 +263,6 @@ export function BoardView({
   const activeListCards = activeList
     ? (filtered.get(activeList.id) ?? activeList.cards)
     : [];
-
-  useEffect(() => {
-    if (!activeCard && !activeList) return;
-    const node = overlayRef.current;
-    if (!node) return;
-    if (
-      document.documentElement.classList.contains("reduce-motion") ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      return;
-    }
-
-    gsap.set(node, { transformOrigin: "42% 18%" });
-    const lift = gsap.fromTo(
-      node,
-      {
-        opacity: 0,
-        y: activeList ? 16 : 10,
-        scale: activeList ? 0.96 : 0.93,
-        rotate: activeList ? -1.4 : 0.2,
-      },
-      {
-        opacity: 1,
-        y: activeList ? -2 : -4,
-        scale: activeList ? 1.015 : 1.025,
-        rotate: activeList ? 0.8 : 1.4,
-        duration: 0.28,
-        ease: "power3.out",
-      },
-    );
-    const sway = gsap.to(node, {
-      x: activeList ? 3 : 5.5,
-      y: activeList ? 1 : -1,
-      rotate: activeList ? 1.5 : 2.6,
-      duration: activeList ? 1.8 : 1.55,
-      ease: "sine.inOut",
-      repeat: -1,
-      yoyo: true,
-      delay: 0.3,
-    });
-
-    return () => {
-      lift.kill();
-      sway.kill();
-    };
-  }, [activeCard?.id, activeList?.id]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -793,14 +745,14 @@ export function BoardView({
           }}
         >
           {activeCard ? (
-            <div ref={overlayRef} className="w-[286px] will-change-transform">
+            <div className="drag-overlay-card w-[286px] will-change-transform">
               <CardDragPreview
                 card={activeCard}
                 className="shadow-[var(--glass-overlay-shadow)]"
               />
             </div>
           ) : activeList ? (
-            <div ref={overlayRef} className="w-[286px] will-change-transform">
+            <div className="drag-overlay-list w-[286px] will-change-transform">
               <ListDragPreview
                 list={activeList}
                 cards={activeListCards}
