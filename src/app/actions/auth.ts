@@ -52,11 +52,18 @@ export async function signOutAction() {
   // to Keycloak and discard the Next.js router cache.
   await signOut({ redirect: false });
 
-  // Belt and braces: clear both possible cookie names. Older deployments could
-  // have created a non-prefixed cookie while a newer request uses HTTPS.
+  // Belt and braces: clear both possible cookie names. Use an explicit
+  // `secure` flag for the __Secure- cookie; Cloudflare reaches the origin over
+  // HTTP, and a non-secure deletion is rejected by the browser for that prefix.
   const cookieStore = await cookies();
   for (const name of SESSION_COOKIES) {
-    cookieStore.delete(name);
+    cookieStore.set(name, "", {
+      path: "/",
+      expires: new Date(0),
+      httpOnly: true,
+      sameSite: "lax",
+      secure: name.startsWith("__Secure-"),
+    });
   }
 
   return { logoutUrl };
