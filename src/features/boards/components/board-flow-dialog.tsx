@@ -4,10 +4,9 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Background,
-  Controls,
+  BackgroundVariant,
   Handle,
   MarkerType,
-  MiniMap,
   Position,
   ReactFlow,
   addEdge,
@@ -21,11 +20,19 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import {
+  ArrowRight,
   CheckCircle2,
   CircleDot,
+  Columns3,
+  Maximize2,
+  Minus,
   Plus,
   RotateCcw,
+  Spline,
   Trash2,
+  WandSparkles,
+  Workflow,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -41,6 +48,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { saveBoardWorkflow } from "@/features/boards/actions";
 import { LABEL_COLORS } from "@/lib/covers";
@@ -63,45 +77,82 @@ type FlowNodeData = {
 
 type FlowNode = Node<FlowNodeData, "workflow">;
 
+const NODE_WIDTH = 210;
+const COLUMN_GAP = 264;
+const ROW_GAP = 112;
+
 const nodeTypes = { workflow: WorkflowFlowNode };
 
 function WorkflowFlowNode({ data, selected }: NodeProps<FlowNode>) {
   return (
     <div
       className={cn(
-        "min-w-[176px] rounded-xl border bg-card px-3 py-2.5 text-card-foreground shadow-sm transition-shadow",
-        selected && "ring-2 ring-ring",
-        data.isDone && "border-emerald-500/50",
+        "group relative w-[210px] rounded-xl border bg-card px-3.5 py-3 text-card-foreground shadow-sm transition-[border-color,box-shadow] duration-150",
+        selected
+          ? "border-ring/60 shadow-md ring-2 ring-ring/25"
+          : "border-border/80 hover:border-foreground/20 hover:shadow-md",
+        data.isDone && "border-emerald-500/40",
       )}
     >
       <Handle
         type="target"
         position={Position.Left}
-        className="!size-2.5 !border-0 !bg-muted-foreground"
+        title="Drop a connection here"
+        className="workflow-port !size-3 !rounded-full !border-2 !border-background !bg-muted-foreground transition-transform hover:!scale-125 hover:!bg-brand"
       />
       <div className="flex items-center gap-2">
         <span
           className="size-2.5 shrink-0 rounded-full"
           style={{ backgroundColor: data.color }}
         />
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">
+        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
           {data.label}
         </span>
         {data.isDone && (
           <CheckCircle2 className="size-3.5 shrink-0 text-emerald-500" />
         )}
       </div>
-      <div className="mt-1 flex items-center gap-1.5 text-[10px] text-muted-foreground">
-        <CircleDot className="size-2.5" />
+      <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
+        {data.kind === "list" ? (
+          <Columns3 className="size-3" />
+        ) : (
+          <CircleDot className="size-3" />
+        )}
         {data.kind === "list" ? "Board column" : "Custom status"}
       </div>
       <Handle
         type="source"
         position={Position.Right}
-        className="!size-2.5 !border-0 !bg-muted-foreground"
+        title="Drag to connect to the next step"
+        className="workflow-port !size-3 !rounded-full !border-2 !border-background !bg-muted-foreground transition-transform hover:!scale-125 hover:!bg-brand"
       />
     </div>
   );
+}
+
+function makeEdge(source: string, target: string, label?: string): Edge {
+  return {
+    id: `edge:${source}->${target}`,
+    source,
+    target,
+    type: "smoothstep",
+    ...(label ? { label } : {}),
+    markerEnd: {
+      type: MarkerType.ArrowClosed,
+      width: 16,
+      height: 16,
+      color: "var(--muted-foreground)",
+    },
+    style: { strokeWidth: 1.6 },
+    labelStyle: { fill: "var(--foreground)", fontSize: 11, fontWeight: 500 },
+    labelBgStyle: {
+      fill: "var(--card)",
+      stroke: "var(--border)",
+      strokeWidth: 1,
+    },
+    labelBgPadding: [6, 3],
+    labelBgBorderRadius: 6,
+  };
 }
 
 function toFlowNodes(workflow: BoardWorkflow): FlowNode[] {
@@ -121,20 +172,12 @@ function toFlowNodes(workflow: BoardWorkflow): FlowNode[] {
 }
 
 function toFlowEdges(workflow: BoardWorkflow): Edge[] {
-  return workflow.edges.map((edge) => ({
-    id: edge.id,
-    source: edge.source,
-    target: edge.target,
-    label: edge.label,
-    markerEnd: { type: MarkerType.ArrowClosed },
-    style: { strokeWidth: 1.5 },
-  }));
+  return workflow.edges.map((edge) =>
+    makeEdge(edge.source, edge.target, edge.label),
+  );
 }
 
-function serialize(
-  nodes: FlowNode[],
-  edges: Edge[],
-): BoardWorkflow {
+function serialize(nodes: FlowNode[], edges: Edge[]): BoardWorkflow {
   return {
     version: 1,
     nodes: nodes.map(
@@ -157,6 +200,74 @@ function serialize(
         : {}),
     })),
   };
+}
+
+function arrangeNodes(nodes: FlowNode[], edges: Edge[]): FlowNode[] {
+  const ids = new Set(nodes.map((node) => node.id));
+  const outgoing = new Map<string, string[]>();
+  const indegree = new Map<string, number>();
+
+  for (const node of nodes) {
+    outgoing.set(node.id, []);
+    indegree.set(node.id, 0);
+  }
+
+  for (const edge of edges) {
+    if (!ids.has(edge.source) || !ids.has(edge.target)) continue;
+    outgoing.get(edge.source)?.push(edge.target);
+    indegree.set(edge.target, (indegree.get(edge.target) ?? 0) + 1);
+  }
+
+  const depth = new Map<string, number>(nodes.map((node) => [node.id, 0]));
+  const queue = nodes
+    .filter((node) => (indegree.get(node.id) ?? 0) === 0)
+    .map((node) => node.id);
+  const visited = new Set(queue);
+
+  for (let index = 0; index < queue.length; index += 1) {
+    const id = queue[index];
+    for (const target of outgoing.get(id) ?? []) {
+      depth.set(
+        target,
+        Math.max(depth.get(target) ?? 0, (depth.get(id) ?? 0) + 1),
+      );
+      indegree.set(target, (indegree.get(target) ?? 0) - 1);
+      if ((indegree.get(target) ?? 0) === 0 && !visited.has(target)) {
+        visited.add(target);
+        queue.push(target);
+      }
+    }
+  }
+
+  for (const node of nodes) {
+    if (visited.has(node.id)) continue;
+    const incomingDepth = edges
+      .filter((edge) => edge.target === node.id && visited.has(edge.source))
+      .map((edge) => depth.get(edge.source) ?? 0);
+    depth.set(
+      node.id,
+      incomingDepth.length > 0 ? Math.max(...incomingDepth) + 1 : 0,
+    );
+  }
+
+  const layers = new Map<number, string[]>();
+  for (const node of nodes) {
+    const level = depth.get(node.id) ?? 0;
+    layers.set(level, [...(layers.get(level) ?? []), node.id]);
+  }
+
+  return nodes.map((node) => {
+    const level = depth.get(node.id) ?? 0;
+    const layer = layers.get(level) ?? [];
+    const row = layer.indexOf(node.id);
+    return {
+      ...node,
+      position: {
+        x: level * COLUMN_GAP,
+        y: (row - (layer.length - 1) / 2) * ROW_GAP,
+      },
+    };
+  });
 }
 
 export function BoardFlowDialog({
@@ -185,10 +296,18 @@ export function BoardFlowDialog({
     setEdges(toFlowEdges(workflow));
     setSelectedNodeId(null);
     const frame = requestAnimationFrame(() => {
-      flowRef.current?.fitView({ padding: 0.24, duration: 200 });
+      flowRef.current?.fitView({
+        padding: 0.18,
+        maxZoom: 1.1,
+        duration: 220,
+      });
     });
     const timer = window.setTimeout(() => {
-      flowRef.current?.fitView({ padding: 0.24, duration: 200 });
+      flowRef.current?.fitView({
+        padding: 0.18,
+        maxZoom: 1.1,
+        duration: 220,
+      });
     }, 320);
     return () => {
       cancelAnimationFrame(frame);
@@ -200,6 +319,56 @@ export function BoardFlowDialog({
     () => nodes.find((node) => node.id === selectedNodeId) ?? null,
     [nodes, selectedNodeId],
   );
+
+  const orderedNodes = useMemo(
+    () =>
+      [...nodes].sort(
+        (left, right) =>
+          left.position.x - right.position.x ||
+          left.position.y - right.position.y,
+      ),
+    [nodes],
+  );
+
+  const incomingLinks = useMemo(() => {
+    if (!selectedNode) return [];
+    return edges
+      .filter((edge) => edge.target === selectedNode.id)
+      .map((edge) => ({
+        edge,
+        source: nodes.find((node) => node.id === edge.source),
+      }))
+      .filter(
+        (entry): entry is { edge: Edge; source: FlowNode } =>
+          entry.source !== undefined,
+      );
+  }, [edges, nodes, selectedNode]);
+
+  const outgoingLinks = useMemo(() => {
+    if (!selectedNode) return [];
+    return edges
+      .filter((edge) => edge.source === selectedNode.id)
+      .map((edge) => ({
+        edge,
+        target: nodes.find((node) => node.id === edge.target),
+      }))
+      .filter(
+        (entry): entry is { edge: Edge; target: FlowNode } =>
+          entry.target !== undefined,
+      );
+  }, [edges, nodes, selectedNode]);
+
+  const connectionTargets = useMemo(() => {
+    if (!selectedNode) return [];
+    return orderedNodes.filter(
+      (node) =>
+        node.id !== selectedNode.id &&
+        !edges.some(
+          (edge) =>
+            edge.source === selectedNode.id && edge.target === node.id,
+        ),
+    );
+  }, [edges, orderedNodes, selectedNode]);
 
   function updateSelected(patch: Partial<FlowNodeData>) {
     if (!selectedNode) return;
@@ -224,15 +393,42 @@ export function BoardFlowDialog({
     );
   }
 
+  function focusNode(id: string, attempt = 0) {
+    const instance = flowRef.current;
+    const node = instance?.getNode(id);
+    if ((!instance || !node) && attempt < 8) {
+      window.setTimeout(() => focusNode(id, attempt + 1), 60);
+      return;
+    }
+    if (!instance || !node) return;
+    const zoom = Math.max(instance.getZoom(), 0.8);
+    const inspectorOffset = window.matchMedia("(min-width: 1024px)").matches
+      ? 170 / zoom
+      : 0;
+    instance.setCenter(
+      node.position.x + NODE_WIDTH / 2 + inspectorOffset,
+      node.position.y + (node.measured?.height ?? 68) / 2,
+      { zoom, duration: 260 },
+    );
+  }
+
+  function selectNode(id: string, focus = false) {
+    setSelectedNodeId(id);
+    if (focus) {
+      window.setTimeout(() => focusNode(id), 30);
+    }
+  }
+
   function addStatus() {
+    const maxX = nodes.reduce(
+      (maximum, node) => Math.max(maximum, node.position.x),
+      0,
+    );
     const id = `status:${crypto.randomUUID()}`;
     const node: FlowNode = {
       id,
       type: "workflow",
-      position: {
-        x: 40 + (nodes.length % 4) * 40,
-        y: 260 + Math.floor(nodes.length / 4) * 110,
-      },
+      position: { x: nodes.length > 0 ? maxX + COLUMN_GAP : 0, y: 0 },
       data: {
         label: "New status",
         kind: "status",
@@ -243,7 +439,7 @@ export function BoardFlowDialog({
       deletable: true,
     };
     setNodes((current) => [...current, node]);
-    setSelectedNodeId(id);
+    selectNode(id, true);
   }
 
   function deleteSelected() {
@@ -260,11 +456,47 @@ export function BoardFlowDialog({
     setSelectedNodeId(null);
   }
 
+  function connect(source: string, target: string) {
+    if (source === target) return;
+    setEdges((current) => {
+      if (
+        current.some(
+          (edge) => edge.source === source && edge.target === target,
+        )
+      ) {
+        return current;
+      }
+      return addEdge(makeEdge(source, target), current);
+    });
+  }
+
+  function removeConnection(edgeId: string) {
+    setEdges((current) => current.filter((edge) => edge.id !== edgeId));
+  }
+
+  function autoArrange() {
+    setNodes(arrangeNodes(nodes, edges));
+    window.setTimeout(() => {
+      flowRef.current?.fitView({
+        padding: 0.18,
+        maxZoom: 1.1,
+        duration: 260,
+      });
+    }, 80);
+  }
+
   function resetFlow() {
     const next = defaultWorkflow(lists);
     setNodes(toFlowNodes(next));
     setEdges(toFlowEdges(next));
     setSelectedNodeId(null);
+    window.setTimeout(() => {
+      flowRef.current?.fitView({
+        padding: 0.18,
+        maxZoom: 1.1,
+        duration: 260,
+      });
+    }, 80);
   }
 
   function save() {
@@ -289,97 +521,187 @@ export function BoardFlowDialog({
 
   function onConnect(connection: Connection) {
     if (!connection.source || !connection.target) return;
-    if (connection.source === connection.target) return;
-    setEdges((current) => {
-      if (
-        current.some(
-          (edge) =>
-            edge.source === connection.source &&
-            edge.target === connection.target,
-        )
-      ) {
-        return current;
-      }
-      return addEdge(
-        {
-          ...connection,
-          id: `edge:${connection.source}->${connection.target}`,
-          markerEnd: { type: MarkerType.ArrowClosed },
-          style: { strokeWidth: 1.5 },
-        },
-        current,
-      );
-    });
+    connect(connection.source, connection.target);
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="h-[min(92dvh,820px)] w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0 sm:max-w-[1180px]">
-        <DialogHeader className="border-b border-border/70 px-5 py-4">
-          <DialogTitle>Board flow</DialogTitle>
-          <DialogDescription>
-            Drag steps, connect the arrows, and add custom statuses like
-            Question or Pending. The card action follows this graph.
-          </DialogDescription>
+      <DialogContent className="flex h-[min(94dvh,860px)] w-[calc(100vw-1rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[1240px]">
+        <DialogHeader className="shrink-0 border-b border-border/70 px-5 py-4 pr-12">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <DialogTitle className="flex items-center gap-2">
+                <Workflow className="size-4 text-brand" />
+                Board flow
+              </DialogTitle>
+              <DialogDescription className="mt-1 max-w-2xl">
+                Build the hand-off path for this board. Drag steps to arrange
+                them, connect a step to its next status, and mark one step as
+                done.
+              </DialogDescription>
+            </div>
+            <div className="hidden shrink-0 items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 px-2.5 py-1 text-[11px] font-medium text-muted-foreground sm:flex">
+              {nodes.length} steps · {edges.length} links
+            </div>
+          </div>
         </DialogHeader>
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-          <div className="relative min-h-[380px] flex-1 bg-background">
-            <ReactFlow
+        <div className="relative min-h-0 flex-1 bg-background">
+          <div className="absolute inset-0">
+            <ReactFlow<FlowNode, Edge>
               nodes={nodes}
               edges={edges}
               nodeTypes={nodeTypes}
               onNodesChange={onNodesChange}
               onEdgesChange={onEdgesChange}
               onConnect={onConnect}
+              onNodesDelete={(deleted) => {
+                if (deleted.some((node) => node.id === selectedNodeId)) {
+                  setSelectedNodeId(null);
+                }
+              }}
               onInit={(instance) => {
                 flowRef.current = instance;
               }}
-              onNodeClick={(_, node) => setSelectedNodeId(node.id)}
+              onNodeClick={(_, node) => selectNode(node.id, true)}
               onPaneClick={() => setSelectedNodeId(null)}
+              isValidConnection={(connection) =>
+                Boolean(
+                  connection.source &&
+                    connection.target &&
+                    connection.source !== connection.target &&
+                    !edges.some(
+                      (edge) =>
+                        edge.source === connection.source &&
+                        edge.target === connection.target,
+                    ),
+                )
+              }
               fitView
-              fitViewOptions={{ padding: 0.3 }}
+              fitViewOptions={{ padding: 0.18, maxZoom: 1.1 }}
+              minZoom={0.35}
+              maxZoom={1.2}
+              zoomOnDoubleClick={false}
               defaultEdgeOptions={{
-                markerEnd: { type: MarkerType.ArrowClosed },
-                style: { strokeWidth: 1.5 },
+                type: "smoothstep",
+                markerEnd: {
+                  type: MarkerType.ArrowClosed,
+                  width: 16,
+                  height: 16,
+                  color: "var(--muted-foreground)",
+                },
+                style: { strokeWidth: 1.6 },
+              }}
+              connectionLineStyle={{
+                stroke: "var(--muted-foreground)",
+                strokeWidth: 1.6,
               }}
               proOptions={{ hideAttribution: true }}
             >
-              <Background color="var(--border)" gap={20} size={1} />
-              <Controls showInteractive={false} />
-              <MiniMap
-                nodeColor={(node) =>
-                  (node.data as FlowNodeData).color ?? "var(--muted)"
-                }
-                maskColor="var(--background)"
-                className="!bg-card"
+              <Background
+                variant={BackgroundVariant.Dots}
+                gap={22}
+                size={1}
+                color="var(--border)"
               />
             </ReactFlow>
+          </div>
 
-            <div className="absolute top-3 left-3 z-10 flex gap-2">
-              <Button size="sm" onClick={addStatus}>
-                <Plus className="size-4" />
-                Add status
+          <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap items-start justify-between gap-2">
+            <div className="pointer-events-auto flex items-center gap-0.5 rounded-xl border border-border/70 bg-card/85 p-1 shadow-sm backdrop-blur-md">
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 gap-1.5 px-2 text-xs"
+                onClick={addStatus}
+              >
+                <Plus className="size-3.5" />
+                Add step
               </Button>
-              <Button variant="outline" size="sm" onClick={resetFlow}>
-                <RotateCcw className="size-4" />
+              <span className="h-4 w-px bg-border" />
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 gap-1.5 px-2 text-xs text-muted-foreground"
+                onClick={autoArrange}
+              >
+                <WandSparkles className="size-3.5" />
+                Auto arrange
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 gap-1.5 px-2 text-xs text-muted-foreground"
+                onClick={resetFlow}
+              >
+                <RotateCcw className="size-3.5" />
                 Reset
               </Button>
             </div>
           </div>
 
-          <aside className="w-full shrink-0 border-t border-border/70 p-4 lg:w-80 lg:border-t-0 lg:border-l">
-            {selectedNode ? (
-              <div className="space-y-5">
-                <div>
-                  <p className="text-sm font-medium">Step settings</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {selectedNode.data.kind === "list"
-                      ? "This step is linked to a board column."
-                      : "Custom statuses stay on the card without moving it between columns."}
+          <div className="absolute bottom-3 left-3 z-10 flex flex-col overflow-hidden rounded-xl border border-border/70 bg-card/90 shadow-sm">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Zoom in"
+              onClick={() => flowRef.current?.zoomIn({ duration: 180 })}
+            >
+              <Plus className="size-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Zoom out"
+              onClick={() => flowRef.current?.zoomOut({ duration: 180 })}
+            >
+              <Minus className="size-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Fit flow to view"
+              onClick={() =>
+                flowRef.current?.fitView({
+                  padding: 0.18,
+                  maxZoom: 1.1,
+                  duration: 240,
+                })
+              }
+            >
+              <Maximize2 className="size-3.5" />
+            </Button>
+          </div>
+
+          {!selectedNode && (
+            <div className="absolute right-3 bottom-3 z-10 hidden items-center gap-1.5 rounded-full border border-border/70 bg-card/80 px-3 py-1.5 text-[11px] text-muted-foreground backdrop-blur-md sm:flex">
+              <Spline className="size-3.5" />
+              Drag ports to connect · select an arrow to delete
+            </div>
+          )}
+
+          {selectedNode && (
+            <aside className="glass-overlay animate-in fade-in-0 slide-in-from-right-2 absolute top-3 right-3 bottom-3 z-20 flex w-[320px] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl duration-200">
+              <div className="flex items-start justify-between gap-2 border-b border-border/70 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-medium text-muted-foreground">
+                    Step settings
+                  </p>
+                  <p className="mt-0.5 truncate text-sm font-semibold">
+                    {selectedNode.data.label}
                   </p>
                 </div>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Close step settings"
+                  onClick={() => setSelectedNodeId(null)}
+                >
+                  <X className="size-4" />
+                </Button>
+              </div>
 
+              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
                 <div className="space-y-2">
                   <Label htmlFor="workflow-node-label">Label</Label>
                   <Input
@@ -391,6 +713,12 @@ export function BoardFlowDialog({
                       updateSelected({ label: event.target.value })
                     }
                   />
+                  {selectedNode.data.kind === "list" && (
+                    <p className="text-[11px] text-muted-foreground">
+                      This label comes from the board column. Rename the column
+                      to change it.
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-2">
@@ -406,7 +734,7 @@ export function BoardFlowDialog({
                         }
                         onClick={() => updateSelected({ color: color.value })}
                         className={cn(
-                          "size-7 rounded-full border-2 transition-transform hover:scale-105",
+                          "size-6 rounded-full border-2 transition-transform hover:scale-110",
                           selectedNode.data.color === color.value
                             ? "border-foreground"
                             : "border-transparent",
@@ -417,7 +745,7 @@ export function BoardFlowDialog({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2.5">
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-background/40 px-3 py-2.5">
                   <div>
                     <p className="text-sm font-medium">Done step</p>
                     <p className="text-xs text-muted-foreground">
@@ -429,6 +757,103 @@ export function BoardFlowDialog({
                     onCheckedChange={() => setDone(selectedNode)}
                     aria-label="Mark this step as done"
                   />
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold">Incoming</p>
+                    <span className="text-[10px] text-muted-foreground">
+                      {incomingLinks.length}
+                    </span>
+                  </div>
+                  {incomingLinks.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {incomingLinks.map(({ edge, source }) => (
+                        <button
+                          key={edge.id}
+                          type="button"
+                          onClick={() => selectNode(source.id, true)}
+                          className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border/70 bg-background/60 px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                        >
+                          <span
+                            className="size-1.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: source.data.color }}
+                          />
+                          <span className="truncate">
+                            {source.data.label}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      This is a starting step.
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold">Next steps</p>
+                    <span className="text-[10px] text-muted-foreground">
+                      {outgoingLinks.length}
+                    </span>
+                  </div>
+                  {outgoingLinks.map(({ edge, target }) => (
+                    <div
+                      key={edge.id}
+                      className="flex items-center gap-1 rounded-lg border border-border/70 bg-background/40 py-1 pr-1 pl-2.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => selectNode(target.id, true)}
+                        className="flex min-w-0 flex-1 items-center gap-1.5 py-0.5 text-left text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                      >
+                        <span
+                          className="size-1.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: target.data.color }}
+                        />
+                        <span className="truncate">{target.data.label}</span>
+                        <ArrowRight className="ml-auto size-3 shrink-0 opacity-50" />
+                      </button>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={`Remove connection to ${target.data.label}`}
+                        onClick={() => removeConnection(edge.id)}
+                      >
+                        <X className="size-3" />
+                      </Button>
+                    </div>
+                  ))}
+                  {connectionTargets.length > 0 && (
+                    <Select
+                      value=""
+                      onValueChange={(targetId) =>
+                        connect(selectedNode.id, targetId)
+                      }
+                    >
+                      <SelectTrigger
+                        size="sm"
+                        className="w-full"
+                        aria-label="Connect to a step"
+                      >
+                        <SelectValue placeholder="Connect to a step…" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {connectionTargets.map((node) => (
+                          <SelectItem key={node.id} value={node.id}>
+                            {node.data.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                  {connectionTargets.length === 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      This step is connected to every other step.
+                    </p>
+                  )}
                 </div>
 
                 {selectedNode.data.kind === "status" && (
@@ -443,28 +868,58 @@ export function BoardFlowDialog({
                   </Button>
                 )}
               </div>
-            ) : (
-              <div className="space-y-3">
-                <p className="text-sm font-medium">Select a step</p>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  Click a step to edit it. Drag from a right handle to another
-                  step&apos;s left handle to create the next action.
-                </p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full"
-                  onClick={addStatus}
-                >
-                  <Plus className="size-4" />
-                  Add a status step
-                </Button>
-              </div>
-            )}
-          </aside>
+            </aside>
+          )}
         </div>
 
-        <DialogFooter className="border-t border-border/70 px-5 py-3">
+        <div className="shrink-0 border-t border-border/70 bg-muted/20 px-4 py-2.5">
+          <div className="flex items-center gap-2 overflow-x-auto scrollbar-none">
+            <span className="shrink-0 text-[11px] font-medium text-muted-foreground">
+              Steps
+            </span>
+            <span className="h-4 w-px shrink-0 bg-border" />
+            <div className="flex items-center gap-1.5">
+              {orderedNodes.map((node) => {
+                const selected = node.id === selectedNodeId;
+                return (
+                  <button
+                    key={node.id}
+                    type="button"
+                    onClick={() => selectNode(node.id, true)}
+                    aria-pressed={selected}
+                    className={cn(
+                      "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition-colors",
+                      selected
+                        ? "border-foreground/30 bg-foreground/[0.06] text-foreground"
+                        : "border-border/70 bg-card/70 text-muted-foreground hover:bg-muted hover:text-foreground",
+                    )}
+                  >
+                    <span
+                      className="size-1.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: node.data.color }}
+                    />
+                    <span className="max-w-[140px] truncate">
+                      {node.data.label}
+                    </span>
+                    {node.data.isDone && (
+                      <CheckCircle2 className="size-3 shrink-0 text-emerald-500" />
+                    )}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={addStatus}
+                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-dashed border-border px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+              >
+                <Plus className="size-3" />
+                Add step
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter className="shrink-0 border-t border-border/70 px-5 py-3">
           <DialogClose asChild>
             <Button variant="outline" disabled={pending}>
               Cancel

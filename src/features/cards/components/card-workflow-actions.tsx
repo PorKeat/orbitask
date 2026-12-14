@@ -10,7 +10,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -32,9 +31,11 @@ import {
 export function CardWorkflowActions({
   card,
   workflow,
+  onTransitioned,
 }: {
   card: BoardCard;
   workflow: BoardWorkflow;
+  onTransitioned?: () => void;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -53,6 +54,7 @@ export function CardWorkflowActions({
         return;
       }
       router.refresh();
+      onTransitioned?.();
     });
   }
 
@@ -64,19 +66,6 @@ export function CardWorkflowActions({
 
   return (
     <div className="flex items-center gap-1.5">
-      <Badge
-        variant="outline"
-        className="hidden h-7 max-w-40 gap-1.5 text-[11px] font-medium text-muted-foreground sm:inline-flex"
-        title={`Current workflow step: ${current.label}`}
-      >
-        <span
-          className="size-1.5 shrink-0 rounded-full"
-          style={{ backgroundColor: current.color }}
-        />
-        <span className="truncate">{current.label}</span>
-        {current.isDone && <CheckCircle2 className="size-3 shrink-0" />}
-      </Badge>
-
       {markDone ? (
         <Button
           size="sm"
