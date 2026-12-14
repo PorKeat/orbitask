@@ -41,6 +41,10 @@ test("imports a Trello board and maps its members", async ({ page }) => {
     await expect(search).toBeFocused();
     await search.fill("zzz");
     await expect(page.getByText("No matches")).toBeVisible();
+    await search.fill("chen");
+    await expect(
+      page.getByRole("option", { name: /Bob Chen/ }),
+    ).toBeVisible();
     await search.fill("bob");
     await expect(
       page.getByRole("option", { name: /Bob Chen/ }),

@@ -59,6 +59,14 @@ function normalizedName(value: string | null | undefined) {
   return (value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+function nameWords(value: string | null | undefined) {
+  return normalizedName(value)
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
 export function TrelloImportDialog({
   open,
   onOpenChange,
@@ -211,34 +219,65 @@ export function TrelloImportPanel({
 
   function matchNames() {
     if (!data || !members || members.length === 0) return;
-    const byName = new Map<string, string>();
-    const byEmailPrefix = new Map<string, string>();
-    for (const member of members) {
-      const name = normalizedName(member.name);
-      if (name && !byName.has(name)) byName.set(name, member.id);
-      const prefix = member.email?.split("@")[0]?.trim().toLowerCase();
-      if (prefix && !byEmailPrefix.has(prefix)) {
-        byEmailPrefix.set(prefix, member.id);
-      }
-    }
+    const candidates = members.map((member) => {
+      const label = memberLabel(member);
+      const words = nameWords(label);
+      return {
+        id: member.id,
+        name: normalizedName(label),
+        words,
+        compact: words.join(""),
+        emailPrefix: member.email?.split("@")[0]?.trim().toLowerCase() ?? "",
+      };
+    });
 
     const next = { ...mapping };
+    const used = new Set(Object.values(next).filter(Boolean));
     let matched = 0;
     for (const trelloMember of data.members) {
       if (next[trelloMember.id]) continue;
-      const match =
-        byName.get(normalizedName(trelloMember.name)) ??
-        (trelloMember.username
-          ? byEmailPrefix.get(trelloMember.username.toLowerCase())
-          : undefined);
-      if (match) {
-        next[trelloMember.id] = match;
+      const targetName = normalizedName(trelloMember.name);
+      const targetWords = nameWords(trelloMember.name);
+      const targetCompact = targetWords.join("");
+      const username = trelloMember.username.toLowerCase();
+
+      const exact = candidates.filter((entry) => entry.name === targetName);
+      const byEmail = candidates.filter(
+        (entry) => entry.emailPrefix && entry.emailPrefix === username,
+      );
+      const contains = candidates.filter((entry) => {
+        if (
+          targetCompact.length >= 4 &&
+          entry.compact.length >= 4 &&
+          (entry.compact.includes(targetCompact) ||
+            targetCompact.includes(entry.compact))
+        ) {
+          return true;
+        }
+        if (
+          targetWords.length > 1 &&
+          targetWords.every((word) => entry.words.includes(word))
+        ) {
+          return true;
+        }
+        return (
+          entry.words.length > 1 &&
+          entry.words.every((word) => targetWords.includes(word))
+        );
+      });
+
+      const match = [exact, byEmail, contains].find(
+        (list) => list.length === 1,
+      )?.[0];
+      if (match && !used.has(match.id)) {
+        next[trelloMember.id] = match.id;
+        used.add(match.id);
         matched += 1;
       }
     }
     setMapping(next);
     if (matched === 0) {
-      toast.info("No exact name or username matches found.");
+      toast.info("No matching names or usernames found.");
     } else {
       toast.success(
         `Matched ${matched} ${matched === 1 ? "member" : "members"} by name.`,
