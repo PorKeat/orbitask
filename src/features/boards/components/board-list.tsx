@@ -3,6 +3,7 @@
 import {
   memo,
   useEffect,
+  useOptimistic,
   useState,
   useTransition,
   type PointerEvent as ReactPointerEvent,
@@ -912,6 +913,7 @@ function SortableCard({
   const overdue = due ? isOverdue(due) && !card.completed : false;
   const workflowNode = cardWorkflowNode(workflow, card);
   const [menuPending, startMenuTransition] = useTransition();
+  const [completed, setCompleted] = useOptimistic(card.completed);
 
   function copyCardLink() {
     const url = `${window.location.origin}/b/${boardId}?card=${card.id}`;
@@ -937,6 +939,7 @@ function SortableCard({
 
   function toggleCardCompleted() {
     startMenuTransition(async () => {
+      setCompleted(!card.completed);
       const result = await updateCard({
         cardId: card.id,
         completed: !card.completed,
@@ -1024,7 +1027,7 @@ function SortableCard({
 
         <span className="block p-3.5" data-card-body>
           {card.labels.length > 0 && (
-            <span className="mb-2 flex flex-wrap items-center gap-1">
+            <span className="mb-2 flex flex-wrap items-center gap-1 pr-8">
               {card.labels.slice(0, 5).map(({ label }) => (
                 <span
                   key={label.id}
@@ -1041,13 +1044,10 @@ function SortableCard({
             </span>
           )}
 
-          <span className="flex items-start gap-2">
+          <span className="flex items-start gap-2 pr-8">
             <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-medium text-foreground">
               {card.title}
             </span>
-            {card.completed && (
-              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
-            )}
           </span>
 
           {workflowNode?.kind === "status" && (
@@ -1200,11 +1200,42 @@ function SortableCard({
         </ContextMenuContent>
       </ContextMenu>
 
+      {!selecting && (
+        <button
+          type="button"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation();
+            toggleCardCompleted();
+          }}
+          aria-label={
+            completed ? "Mark card incomplete" : "Mark card complete"
+          }
+          aria-pressed={completed}
+          title={completed ? "Mark incomplete" : "Mark complete"}
+          className={cn(
+            "absolute top-1.5 right-1.5 z-10 grid size-6 place-items-center rounded-full border shadow-sm transition-[opacity,transform,background-color,border-color,color] duration-200 ease-out focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+            completed
+              ? "scale-100 border-emerald-500 bg-emerald-500 text-white opacity-100"
+              : "scale-75 border-border/80 bg-background/85 text-emerald-600 opacity-0 group-hover:scale-100 group-hover:opacity-100 group-focus-within:scale-100 group-focus-within:opacity-100 hover:border-emerald-500/70 max-sm:scale-100 max-sm:opacity-100",
+          )}
+        >
+          <Check
+            className={cn(
+              "size-3.5 transition-[transform,opacity] duration-200",
+              completed
+                ? "scale-100 opacity-100"
+                : "scale-50 opacity-0 group-hover:scale-90 group-hover:opacity-60",
+            )}
+          />
+        </button>
+      )}
+
       <Button
         variant="secondary"
         size="icon-xs"
         data-drag-keyboard
-        className="pointer-events-none absolute top-1.5 right-1.5 z-10 h-5 w-auto rounded border border-border bg-background px-1 text-[10px] font-medium text-foreground opacity-0 shadow-sm focus-visible:pointer-events-auto focus-visible:opacity-100"
+        className="pointer-events-none absolute top-1.5 left-1.5 z-10 h-5 w-auto rounded border border-border bg-background px-1 text-[10px] font-medium text-foreground opacity-0 shadow-sm focus-visible:pointer-events-auto focus-visible:opacity-100"
         aria-label={`Move ${card.title}`}
         {...attributes}
         {...listeners}
