@@ -222,6 +222,7 @@ export function ColorPicker({
     (preset) =>
       normalizeHex(presetValue(preset))?.toLowerCase() === value.toLowerCase(),
   );
+  const isCustom = Boolean(value) && !selectedPreset;
   const iconColor = readableOn(normalizedValue);
 
   return (
@@ -279,13 +280,16 @@ export function ColorPicker({
             title="Custom color"
             className={cn(
               "grid size-8 place-items-center rounded-lg ring-offset-2 ring-offset-background transition-transform hover:scale-105 disabled:cursor-not-allowed disabled:opacity-50",
-              !selectedPreset && value
+              isCustom
                 ? "ring-2 ring-foreground"
-                : "ring-1 ring-border",
+                : "border border-dashed border-border bg-muted/30 text-muted-foreground",
             )}
-            style={{ backgroundColor: normalizedValue }}
+            style={isCustom ? { backgroundColor: normalizedValue } : undefined}
           >
-            <Pipette className="size-3.5" style={{ color: iconColor }} />
+            <Pipette
+              className="size-3.5"
+              style={isCustom ? { color: iconColor } : undefined}
+            />
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 p-3">
@@ -348,7 +352,7 @@ export function ColorPicker({
                 }
               }}
               onKeyDown={onHueKeyDown}
-              className="relative h-3 w-full touch-none rounded-full border border-border/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="relative h-4 w-full touch-none rounded-full border border-border/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               style={{
                 backgroundImage:
                   "linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)",
