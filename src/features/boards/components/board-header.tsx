@@ -908,12 +908,16 @@ export function BoardHeader({
         workspaceId={board.workspace.id}
         workspaceName={board.workspace.name}
         visibility={board.visibility}
-        canManage={canManage}
+        canChangeVisibility={role === "ADMIN" || role === "OWNER"}
         open={shareOpen}
         onOpenChange={setShareOpen}
         onInviteToWorkspace={() => {
           setShareOpen(false);
           window.setTimeout(() => setInviteOpen(true), 250);
+        }}
+        onChangeVisibility={() => {
+          setShareOpen(false);
+          window.setTimeout(() => setVisibilityOpen(true), 250);
         }}
       />
       <InviteDialog

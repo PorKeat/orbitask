@@ -43,20 +43,22 @@ export function BoardShareDialog({
   workspaceId,
   workspaceName,
   visibility,
-  canManage,
+  canChangeVisibility,
   open,
   onOpenChange,
   onInviteToWorkspace,
+  onChangeVisibility,
 }: {
   boardId: string;
   boardName: string;
   workspaceId: string;
   workspaceName: string;
   visibility: "PRIVATE" | "WORKSPACE" | "PUBLIC";
-  canManage: boolean;
+  canChangeVisibility: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onInviteToWorkspace: () => void;
+  onChangeVisibility?: () => void;
 }) {
   const [shareUrl, setShareUrl] = useState("");
   const router = useRouter();
@@ -131,15 +133,24 @@ export function BoardShareDialog({
                     >
                       {publicNow ? (
                         <Globe2 className="size-3" />
-                      ) : (
+                      ) : visibility === "PRIVATE" ? (
                         <Lock className="size-3" />
+                      ) : (
+                        <Users className="size-3" />
                       )}
-                      {publicNow ? "View-only" : "Not public"}
+                      {publicNow
+                        ? "View-only"
+                        : visibility === "PRIVATE"
+                          ? "Private"
+                          : "Workspace"}
                     </Badge>
                   </div>
                   <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                    Anyone with the link can view this board without joining
-                    the workspace.
+                    {publicNow
+                      ? "Anyone with the link can view this board without joining the workspace."
+                      : visibility === "PRIVATE"
+                        ? "This board is private. Only workspace admins and its creator can open it. Make it public to create a view-only link."
+                        : "Workspace members can open this board. Make it public to create a view-only link for people outside the workspace."}
                   </p>
 
                   {publicNow ? (
@@ -165,22 +176,38 @@ export function BoardShareDialog({
                         {copied ? "Copied" : "Copy"}
                       </Button>
                     </div>
-                  ) : canManage ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="mt-3 h-8 gap-1.5"
-                      onClick={() => setConfirmPublicOpen(true)}
-                      disabled={pendingPublic}
-                    >
-                      {pendingPublic ? (
-                        <Loader2 className="size-3.5 animate-spin" />
-                      ) : (
-                        <Globe2 className="size-3.5" />
+                  ) : canChangeVisibility ? (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-1.5"
+                        onClick={() => setConfirmPublicOpen(true)}
+                        disabled={pendingPublic}
+                      >
+                        {pendingPublic ? (
+                          <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                          <Globe2 className="size-3.5" />
+                        )}
+                        Make board public & copy link
+                      </Button>
+                      {onChangeVisibility && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-8"
+                          onClick={() => {
+                            onOpenChange(false);
+                            onChangeVisibility();
+                          }}
+                        >
+                          Change visibility
+                        </Button>
                       )}
-                      Make board public & copy link
-                    </Button>
+                    </div>
                   ) : (
                     <p className="mt-2 text-[11px] text-muted-foreground">
                       Ask a workspace admin to make this board public if you
@@ -198,9 +225,16 @@ export function BoardShareDialog({
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold">Workspace invite</p>
-                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                    Invite people to {workspaceName} so they can collaborate on
-                    this board and everything else in the workspace.
+                  <p
+                    className={
+                      visibility === "PRIVATE"
+                        ? "mt-1 text-xs leading-relaxed text-amber-700 dark:text-amber-300"
+                        : "mt-1 text-xs leading-relaxed text-muted-foreground"
+                    }
+                  >
+                    {visibility === "PRIVATE"
+                      ? `Invite people to ${workspaceName}. Private boards stay limited to workspace admins and the board creator, so choose the Admin role if they need to open this board.`
+                      : `Invite people to ${workspaceName} so they can collaborate on this board and everything else in the workspace.`}
                   </p>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <Button
