@@ -168,10 +168,31 @@ export function UserMenu({
           <DropdownMenuItem
             disabled={pending}
             onSelect={() => {
-              navigator.serviceWorker?.controller?.postMessage({ type: "clear" });
+              if (pending) return;
               startTransition(async () => {
-                await clearOfflineQueue(user.id).catch(() => undefined);
-                await signOutAction();
+                try {
+                  navigator.serviceWorker?.controller?.postMessage({
+                    type: "clear",
+                  });
+                  const cleanup = (async () => {
+                    if ("caches" in window) {
+                      const keys = await caches.keys();
+                      await Promise.all(keys.map((key) => caches.delete(key)));
+                    }
+                    await clearOfflineQueue(user.id);
+                  })();
+                  // Never let a blocked IndexedDB/cache operation prevent the
+                  // actual sign-out.
+                  await Promise.race([
+                    cleanup.catch(() => undefined),
+                    new Promise((resolve) => setTimeout(resolve, 2000)),
+                  ]);
+                  const { logoutUrl } = await signOutAction();
+                  window.location.replace(logoutUrl || "/login");
+                } catch (error) {
+                  console.error("Sign-out failed", error);
+                  window.location.replace("/login");
+                }
               });
             }}
           >
