@@ -1105,7 +1105,7 @@ export function BoardFlowDialog({
           </div>
         </div>
 
-        <DialogFooter className="shrink-0 border-t border-border/70 px-5 py-3">
+        <DialogFooter className="m-0 shrink-0 border-t border-border/70 px-5 py-3">
           <DialogClose asChild>
             <Button variant="outline" disabled={pending}>
               Cancel
