@@ -20,6 +20,9 @@ export const metadata: Metadata = {
   applicationName: "Orbitask",
   manifest: "/manifest.webmanifest",
   openGraph: {
+    type: "website",
+    siteName: "Orbitask",
+    locale: "en_US",
     title: "Orbitask — Team boards that move with you",
     description:
       "A calm, fast kanban workspace with live collaboration, assignments, and file sharing.",
@@ -37,7 +40,14 @@ export const metadata: Metadata = {
     title: "Orbitask — Team boards that move with you",
     description:
       "A calm, fast kanban workspace with live collaboration, assignments, and file sharing.",
-    images: ["/brand/orbitask-og.png"],
+    images: [
+      {
+        url: "/brand/orbitask-og.png",
+        width: 1200,
+        height: 630,
+        alt: "Orbitask — Team boards that move with you",
+      },
+    ],
   },
 };
 

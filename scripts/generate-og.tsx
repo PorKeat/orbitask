@@ -28,7 +28,7 @@ const columns = [
     name: "Done",
     count: "5",
     tone: "#34D399",
-    cards: ["68%"],
+    cards: ["68%", "48%"],
   },
 ];
 

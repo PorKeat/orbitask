@@ -39,6 +39,8 @@ Orbitask is an operate-first workspace for small teams: boards that stay fast as
 - **Files that stay private** — uploads and board covers live in S3-compatible storage, previews are processed with sharp, and every file is served through an authenticated route.
 - **Built to operate** — Keycloak SSO, workspace roles, hashed single-use invites, audit logs, permission-checked exports, an offline PWA queue, and a separate realtime service.
 
+Also included: bulk card actions, archived cards, private/workspace/public read-only boards, starred boards, JSON/CSV exports, full-text search, and a persisted notification center.
+
 ## Methodologies and views
 
 Methodology is a board preset, not a lock. Every view stays available, so a team can move from Kanban to Scrum or Waterfall without migrating data.

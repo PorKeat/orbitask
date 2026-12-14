@@ -4,9 +4,11 @@ Mode: **Operate** — people come here to move work, not to be persuaded.
 
 ## Direction
 
-**Neutral chrome, colourful work.** The shell is near-black in dark mode and warm off-white in light mode. The brand blue/cyan/violet lives in the Orbitask mark, board covers, labels, status, and the Focus queue — never as a wash over buttons or navigation.
+**Neutral glass chrome, colourful work.** The shell is a quiet tinted glass: the top bar, sidebar, board header, dialogs, menus, and tooltips pick up the ambient background without turning content into soup. Work surfaces — boards, columns, cards, tables, forms, and panels — are near-opaque frosted surfaces with a fine border, so dense information stays sharp.
 
-This adapts the `true-black-flat` app style: elevation comes from a lightness step, not a border *and* a shadow; the primary control is an inversion (near-white in dark, near-black in light); active navigation recedes to a neutral fill.
+The brand blue/violet/magenta lives in the Orbitask mark, board covers, labels, status, and the Focus queue — never as a wash over every button or navigation item. Primary controls invert (near-white in dark, near-black in light); active navigation recedes to a neutral fill. Dark and light are designed independently.
+
+The ambient layer is one static edge-to-edge mesh of oversized blue/violet/cyan fields with a faint top sheen, a whisper of grain, and an edge vignette. Fields extend past the viewport, so no gradient circles or blobs are visible. No animated ambient motion.
 
 ## Signature
 
@@ -17,32 +19,46 @@ This adapts the `true-black-flat` app style: elevation comes from a lightness st
 ## Shell
 
 - 240px sidebar, 56px top bar, one ground, 1px rules.
+- Top bar, sidebar, and board header use `liquid-chrome`; floating menus, dialogs, sheets, popovers, dropdowns, and tooltips use `glass-overlay`. Work surfaces use `work-surface` or the kanban surface tokens, never full glass.
 - Product mark + wordmark at the top bar; workspace scope in the sidebar and page headers.
 - Active navigation: neutral fill, no accent colour.
 - Content gutters: 16/24/32/40px and full-width app surfaces; readable text blocks stay constrained.
 - Right rail on Home: This week workload + Recently viewed. Sticky on desktop, stacked on mobile; omitted in the first-run empty state.
-- Board masthead is neutral with a small cover thumbnail and a 2px cover accent; the kanban canvas stays neutral. Columns and cards use 12px surfaces.
+- Board masthead is neutral with a small cover thumbnail and a 2px cover accent; the kanban canvas stays neutral. Columns and cards use 12px near-opaque surfaces with 1px borders and inset highlights.
+
+## Glass layers
+
+| Layer | Use | Treatment |
+| --- | --- | --- |
+| Chrome | Top bar, sidebar, board header | Tinted gradient, 24px blur, 1px border, inset highlight |
+| Overlay | Dialogs, menus, popovers, tooltips, toasts | Near-opaque tint, 28px blur, soft tokenized shadow |
+| Control | Segmented controls, icon tiles, auth accents | Light translucent fill, 18px blur |
+| Work surface | Columns, cards, panels, tables, forms | 74–94% opaque fill, 1px border, inset highlight, no backdrop blur |
+
+Fallbacks: no `backdrop-filter` and `prefers-reduced-transparency: reduce` swap to the solid `--chrome-solid`, `--overlay-solid`, or `--surface-control` tokens. `prefers-contrast: more` removes blur and strengthens borders.
 
 ## Tokens
 
 | Role | Light | Dark |
 | --- | --- | --- |
-| Ground | `#F7F7F5` | `#08090A` |
-| Surface | `#FFFFFF` | `#111214` |
-| Raised | `#EFEFEB` | `#1A1C1F` |
-| Border | `#E5E4DF` | `#232529` |
-| Text | `#121315` | `#F4F4F2` |
-| Muted text | `#5D6066` | `#B4B6BB` |
-| Primary | `#141517` | `#F4F4F2` |
-| Primary label | `#FBFBF8` | `#0A0B0C` |
-| Destructive | `#C4242A` | `#E5566F` |
-| Positive | `#247B50` | `#3FC07A` |
-| Brand | `#2840FF` | `#4F6BFF` |
+| Ground | `#F5F7FB` | `#090D16` |
+| Surface | `#FFFFFF` | `#111A29` |
+| Raised | `#EDF2FA` | `#121D2D` |
+| Border | `#DDE5F1` | `#1E2C40` |
+| Text | `#0F172A` | `#F3F7FE` |
+| Muted text | `#5A6B82` | `#A2B2C7` |
+| Primary | `#111C2E` | `#F3F7FE` |
+| Primary label | `#F8FBFF` | `#090D16` |
+| Destructive | `#C62F45` | `#EF6B84` |
+| Positive | `#059669` | `#34D399` |
+| Brand | `#2563EB` | `#60A5FA` |
+
+All glass, surface, border, shadow, ambient, auth, map, and cover values come from semantic CSS tokens in `src/app/globals.css`. Components must not hardcode glass colors.
 
 - One family: Plus Jakarta Sans.
-- App h1: 26–28px / 600. Section title: 14–16px / 600. Body: 14px. Meta: 12px. Badge floor: 11px.
+- App h1: 28–30px / 600. Section title: 14–16px / 600. Body: 14px. Meta: 12px. Badge floor: 11px.
 - Radii: 12px cards, panels, columns and modals; 8px controls. The onboarding New workspace CTA uses the brand accent; local actions stay neutral. Creation is contextual, with no global Create menu.
-- Shadows belong only to menus, dialogs, tooltips and the drag overlay.
+- Shadows belong only to floating surfaces — menus, dialogs, tooltips, toasts, and the drag overlay. Work surfaces use borders and inset highlights instead of elevation.
 - Never use uppercase tracked micro-labels.
 
 ## States
@@ -55,7 +71,7 @@ This adapts the `true-black-flat` app style: elevation comes from a lightness st
 
 ## Motion
 
-Feedback only: hover/press/focus, menu and dialog entry, drag overlay. Dialogs, sheets, dropdowns, popovers, selects, and tooltips use 150–300ms ease-out enter/exit motion. Theme switching uses a 180–260ms view-transition crossfade with a CSS fallback. The lifted list/card preview is animated with GSAP; dnd-kit settles the drop. No page entrance animations, no scroll reveals, no parallax in app screens. This follows the app-screen rule in the source study; the expressive motion budget belongs to the login page, which is a page, not the app.
+Feedback only: hover/press/focus, menu and dialog entry, drag overlay. Dialogs, sheets, dropdowns, popovers, selects, and tooltips use 150–300ms ease-out enter/exit motion. Theme switching uses a 180–260ms view-transition crossfade with a CSS fallback. The lifted list/card preview is animated with GSAP; dnd-kit settles the drop. No page entrance animations, no scroll reveals, no parallax in app screens. The expressive motion budget belongs to the login page, which is a page, not the app. Respect `prefers-reduced-motion`, `prefers-reduced-transparency`, and `prefers-contrast`.
 
 ## Checks
 
