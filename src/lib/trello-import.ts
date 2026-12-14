@@ -3,9 +3,33 @@
  *
  * Trello exports are large, loosely typed JSON documents. We only keep the
  * fields Orbitask can faithfully represent, clamp strings to the same limits
- * the app enforces, and leave out comments, actions, custom fields, and file
- * attachments (those remain in Trello).
+ * the app enforces, and leave out comments, actions, and custom fields. Image
+ * attachment references are kept so the importer can copy the bytes on
+ * request; other files remain in Trello.
  */
+
+/**
+ * Public Trello API key for the Orbitask import app. Trello API keys are
+ * public identifiers; the read-only user token is the secret and is only
+ * requested when someone chooses to copy card images.
+ */
+export const TRELLO_APP_KEY =
+  process.env.NEXT_PUBLIC_TRELLO_API_KEY ?? "01116ed2217147f546aa6bd52dcc35e2";
+
+export function trelloAuthorizeUrl(input: {
+  key: string;
+  returnUrl?: string;
+  expiration?: "1day" | "30days" | "never";
+}) {
+  const url = new URL("https://trello.com/1/authorize");
+  url.searchParams.set("expiration", input.expiration ?? "1day");
+  url.searchParams.set("name", "Orbitask import");
+  url.searchParams.set("scope", "read");
+  url.searchParams.set("response_type", "token");
+  url.searchParams.set("key", input.key);
+  if (input.returnUrl) url.searchParams.set("return_url", input.returnUrl);
+  return url.toString();
+}
 
 export const TRELLO_IMPORT_LIMITS = {
   lists: 100,

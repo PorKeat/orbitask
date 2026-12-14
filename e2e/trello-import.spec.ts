@@ -32,6 +32,9 @@ test("imports a Trello board and maps its members", async ({ page }) => {
     await expect(
       page.getByRole("button", { name: /Copy card images/ }),
     ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Connect Trello", exact: true }),
+    ).toBeVisible();
 
     await page
       .getByRole("combobox", {

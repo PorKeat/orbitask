@@ -705,7 +705,11 @@ export async function importTrelloBoard(input: {
       actorId: user.id,
       items: imagePlan,
       auth: data.trelloAuth,
-    });
+    }).catch(() => ({
+      imported: 0,
+      skipped: imagePlan.length,
+      needsAuth: !data.trelloAuth && imagePlan.length > 0,
+    }));
     const importedResult = {
       ...result,
       imagesImported: images.imported,

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   parseTrelloBoard,
+  TRELLO_APP_KEY,
   trelloApiDownloadUrl,
+  trelloAuthorizeUrl,
   trelloDoneListId,
   trelloLabelColor,
   trelloListRole,
@@ -197,6 +199,29 @@ describe("trello import parser", () => {
         { id: "c", title: "QA Report", archived: false },
       ]),
     ).toBe("b");
+  });
+
+  it("builds read-only Trello authorization URLs", () => {
+    const url = new URL(
+      trelloAuthorizeUrl({
+        key: TRELLO_APP_KEY,
+        returnUrl: "https://orbitask.example.com/trello/token",
+      }),
+    );
+    expect(url.origin).toBe("https://trello.com");
+    expect(url.pathname).toBe("/1/authorize");
+    expect(url.searchParams.get("key")).toBe(TRELLO_APP_KEY);
+    expect(url.searchParams.get("scope")).toBe("read");
+    expect(url.searchParams.get("expiration")).toBe("1day");
+    expect(url.searchParams.get("response_type")).toBe("token");
+    expect(url.searchParams.get("return_url")).toBe(
+      "https://orbitask.example.com/trello/token",
+    );
+    expect(
+      new URL(trelloAuthorizeUrl({ key: "abc", expiration: "30days" }))
+        .searchParams
+        .get("expiration"),
+    ).toBe("30days");
   });
 
   it("builds authenticated Trello API download URLs only", () => {
