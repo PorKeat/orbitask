@@ -39,6 +39,7 @@ export type SidebarWorkspace = {
   id: string;
   name: string;
   color: string;
+  logoImagePath: string | null;
   boards: SidebarBoard[];
 };
 

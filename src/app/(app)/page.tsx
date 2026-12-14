@@ -12,6 +12,7 @@ import { requireUser } from "@/lib/auth";
 import { getHomeData } from "@/lib/queries";
 import { WorkspaceAvatar } from "@/components/user-avatar";
 import { cn } from "@/lib/utils";
+import { workspaceLogoUrl } from "@/lib/workspace-logo";
 
 export default async function HomePage() {
   const user = await requireUser();
@@ -257,6 +258,7 @@ export default async function HomePage() {
                     <WorkspaceAvatar
                       name={workspace.name}
                       color={workspace.color}
+                      image={workspaceLogoUrl(workspace)}
                       className="size-8 rounded-md text-[11px]"
                     />
                     <div className="min-w-0 flex-1 overflow-hidden">

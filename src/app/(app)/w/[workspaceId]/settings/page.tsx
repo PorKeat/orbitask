@@ -32,6 +32,7 @@ export default async function WorkspaceSettingsPage({
         workspaceId={workspace.id}
         name={workspace.name}
         color={workspace.color}
+        logoImagePath={workspace.logoImagePath}
         description={workspace.description}
         defaultBoardVisibility={workspace.defaultBoardVisibility}
         defaultMethodology={workspace.defaultMethodology}

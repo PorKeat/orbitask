@@ -6,11 +6,13 @@ import { WorkspaceAvatar } from "@/components/user-avatar";
 import { BoardCard } from "@/features/boards/components/board-card";
 import { CreateBoardTile } from "@/features/boards/components/create-board-tile";
 import type { WorkspaceOption } from "@/lib/types";
+import { workspaceLogoUrl } from "@/lib/workspace-logo";
 
 type WorkspaceSectionData = {
   id: string;
   name: string;
   color: string;
+  logoImagePath: string | null;
   defaultBoardVisibility?: "PRIVATE" | "WORKSPACE" | "PUBLIC";
   defaultMethodology?:
     | "KANBAN"
@@ -60,6 +62,7 @@ export function WorkspaceSection({
         <WorkspaceAvatar
           name={workspace.name}
           color={workspace.color}
+          image={workspaceLogoUrl(workspace)}
           className="size-7 rounded-md text-[11px]"
         />
         <div className="min-w-0 flex-1 overflow-hidden">

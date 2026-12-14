@@ -84,6 +84,7 @@ model Workspace {
   id                     String           @id @default(cuid())
   name                   String
   color                  String           @default("#3B82F6")
+  logoImagePath          String?
   description            String?
   defaultBoardVisibility BoardVisibility  @default(WORKSPACE)
   defaultMethodology     BoardMethodology @default(KANBAN)

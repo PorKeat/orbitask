@@ -26,6 +26,7 @@ import { setThemeWithTransition } from "@/lib/theme";
 import type { NotificationPreferences } from "@/lib/notifications";
 import type { CurrentUser } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { workspaceLogoUrl } from "@/lib/workspace-logo";
 
 export type SettingsSection =
   | "profile"
@@ -107,7 +108,12 @@ export function SettingsClient({
   section,
 }: {
   user: CurrentUser;
-  workspaces: Array<{ id: string; name: string; color: string }>;
+  workspaces: Array<{
+    id: string;
+    name: string;
+    color: string;
+    logoImagePath: string | null;
+  }>;
   notificationPreferences: NotificationPreferences;
   section: SettingsSection;
 }) {
@@ -357,6 +363,7 @@ export function SettingsClient({
                 <WorkspaceAvatar
                   name={workspace.name}
                   color={workspace.color}
+                  image={workspaceLogoUrl(workspace)}
                   className="size-8 rounded-lg text-[11px]"
                 />
                 <span className="min-w-0 flex-1 truncate text-sm font-medium">

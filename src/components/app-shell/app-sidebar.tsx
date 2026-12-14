@@ -40,6 +40,7 @@ import {
 import { CreateWorkspaceDialog } from "@/features/workspaces/components/create-workspace-dialog";
 import type { SidebarWorkspace } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { workspaceLogoUrl } from "@/lib/workspace-logo";
 
 function SidebarLabel({
   name,
@@ -362,6 +363,7 @@ export function SidebarContent({
                     <WorkspaceAvatar
                       name={workspace.name}
                       color={workspace.color}
+                      image={workspaceLogoUrl(workspace)}
                       className="size-7 shrink-0 rounded-md text-[11px]"
                     />
                     <SidebarLabel

@@ -12,6 +12,7 @@ import type { ActionResult } from "@/lib/action-state";
 import { requireBoardAccess, requireWorkspaceAccess } from "@/lib/auth";
 import { isCoverPreset } from "@/lib/covers";
 import { prisma } from "@/lib/db";
+import { getKeycloakUser, searchKeycloakUsers } from "@/lib/keycloak-admin";
 import { methodologyProfile } from "@/lib/methodology";
 import { recordBoardView } from "@/lib/queries";
 import { notifyBoard, notifyWorkspace } from "@/lib/realtime";
@@ -319,26 +320,50 @@ export async function getWorkspaceImportMembers(
     const { user, workspace, membership } = await requireWorkspaceAccess(data);
     const canAddPeople =
       membership.role !== "MEMBER" || workspace.membersCanInvite;
-    const memberships = await prisma.workspaceMember.findMany({
-      where: { workspaceId: data },
-      select: {
-        role: true,
-        user: {
-          select: { id: true, name: true, email: true, image: true },
+    const [memberships, directory, keycloakUsers] = await Promise.all([
+      prisma.workspaceMember.findMany({
+        where: { workspaceId: data },
+        select: {
+          role: true,
+          user: {
+            select: { id: true, name: true, email: true, image: true },
+          },
         },
-      },
-    });
+      }),
+      canAddPeople
+        ? prisma.user.findMany({
+            orderBy: { name: "asc" },
+            take: 500,
+            select: { id: true, name: true, email: true, image: true },
+          })
+        : Promise.resolve([]),
+      canAddPeople
+        ? searchKeycloakUsers("", 500).catch((error) => {
+            console.error(
+              "Could not load the Keycloak directory for import mapping",
+              error,
+            );
+            return [];
+          })
+        : Promise.resolve([]),
+    ]);
 
-    const memberIds = new Set(
-      memberships.map((entry) => entry.user.id),
+    const memberIds = new Set(memberships.map((entry) => entry.user.id));
+    const directoryEmails = new Set(
+      [...memberships.map((entry) => entry.user), ...directory]
+        .map((entry) => entry.email?.trim().toLowerCase())
+        .filter((email): email is string => Boolean(email)),
     );
-    const directory = canAddPeople
-      ? await prisma.user.findMany({
-          orderBy: { name: "asc" },
-          take: 500,
-          select: { id: true, name: true, email: true, image: true },
-        })
-      : [];
+    const keycloakCandidates: WorkspaceMemberOption[] = keycloakUsers
+      .filter((entry) => !directoryEmails.has(entry.email.toLowerCase()))
+      .map((entry) => ({
+        id: `kc:${entry.id}`,
+        name: entry.name,
+        email: entry.email,
+        image: null,
+        role: null,
+        isMember: false,
+      }));
 
     const members: WorkspaceMemberOption[] = [
       ...memberships.map((entry) => ({
@@ -359,6 +384,7 @@ export async function getWorkspaceImportMembers(
           role: null,
           isMember: false,
         })),
+      ...keycloakCandidates,
     ].sort((a, b) => {
       if (a.isMember !== b.isMember) return a.isMember ? -1 : 1;
       return (a.name ?? a.email ?? "").localeCompare(
@@ -414,8 +440,73 @@ export async function importTrelloBoard(input: {
     );
 
     const mappedUsers = new Map<string, string>();
+    const keycloakMappings: Array<{ trelloMemberId: string; keycloakId: string }> =
+      [];
     for (const [trelloMemberId, userId] of Object.entries(data.memberMap)) {
-      if (userId) mappedUsers.set(trelloMemberId, userId);
+      if (!userId) continue;
+      if (userId.startsWith("kc:")) {
+        keycloakMappings.push({
+          trelloMemberId,
+          keycloakId: userId.slice(3),
+        });
+      } else {
+        mappedUsers.set(trelloMemberId, userId);
+      }
+    }
+
+    for (const entry of keycloakMappings) {
+      const keycloakUser = await getKeycloakUser(entry.keycloakId);
+      if (!keycloakUser) {
+        throw new Error(
+          "Someone in the member mapping is no longer in Keycloak. Refresh and try again.",
+        );
+      }
+      let localUser = await prisma.user.findFirst({
+        where: {
+          email: { equals: keycloakUser.email, mode: "insensitive" },
+        },
+        select: { id: true },
+      });
+      if (!localUser) {
+        localUser = await prisma.user.create({
+          data: {
+            name: keycloakUser.name,
+            email: keycloakUser.email,
+            accounts: {
+              create: {
+                type: "oidc",
+                provider: "keycloak",
+                providerAccountId: keycloakUser.id,
+              },
+            },
+          },
+          select: { id: true },
+        });
+      } else {
+        const existingAccount = await prisma.account.findFirst({
+          where: { userId: localUser.id, provider: "keycloak" },
+          select: { providerAccountId: true },
+        });
+        if (
+          existingAccount &&
+          existingAccount.providerAccountId !== keycloakUser.id
+        ) {
+          throw new Error(
+            `“${keycloakUser.email}” is linked to a different Keycloak account.`,
+          );
+        }
+        if (!existingAccount) {
+          await prisma.account.create({
+            data: {
+              userId: localUser.id,
+              type: "oidc",
+              provider: "keycloak",
+              providerAccountId: keycloakUser.id,
+            },
+          });
+        }
+      }
+      mappedUsers.set(entry.trelloMemberId, localUser.id);
     }
 
     const mappedUserIds = [...new Set(mappedUsers.values())];

@@ -247,7 +247,7 @@ export async function getUserWorkspaces(userId: string) {
   return prisma.workspace.findMany({
     where: { members: { some: { userId } } },
     orderBy: { createdAt: "asc" },
-    select: { id: true, name: true, color: true },
+    select: { id: true, name: true, color: true, logoImagePath: true },
   });
 }
 
@@ -440,6 +440,7 @@ export async function getSidebarWorkspaces(userId: string) {
       id: true,
       name: true,
       color: true,
+      logoImagePath: true,
       boards: {
         where: { archivedAt: null, ...boardVisibilityWhere(userId) },
         orderBy: { updatedAt: "desc" },

@@ -1,10 +1,18 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Loader2, Save, Workflow } from "lucide-react";
+import {
+  AlertTriangle,
+  ImagePlus,
+  Loader2,
+  Save,
+  Trash2,
+  Workflow,
+} from "lucide-react";
 import { toast } from "sonner";
 
+import { WorkspaceAvatar } from "@/components/user-avatar";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,13 +38,15 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { BoardVisibilitySelect } from "@/features/boards/components/board-visibility-select";
-import { deleteWorkspace, updateWorkspace } from "@/features/workspaces/actions";
+import { deleteWorkspace, removeWorkspaceLogo, updateWorkspace } from "@/features/workspaces/actions";
 import { WORKSPACE_COLORS } from "@/lib/covers";
+import { workspaceLogoUrl } from "@/lib/workspace-logo";
 
 export function WorkspaceSettingsForm({
   workspaceId,
   name,
   color,
+  logoImagePath,
   description,
   defaultBoardVisibility,
   defaultMethodology,
@@ -48,6 +58,7 @@ export function WorkspaceSettingsForm({
   workspaceId: string;
   name: string;
   color: string;
+  logoImagePath: string | null;
   description: string | null;
   defaultBoardVisibility: "PRIVATE" | "WORKSPACE" | "PUBLIC";
   defaultMethodology:
@@ -74,6 +85,49 @@ export function WorkspaceSettingsForm({
   const [canInvite, setCanInvite] = useState(membersCanInvite);
   const [pending, startTransition] = useTransition();
   const [deleting, startDelete] = useTransition();
+  const [logoUploading, setLogoUploading] = useState(false);
+  const [removingLogo, startRemoveLogo] = useTransition();
+  const logoInputRef = useRef<HTMLInputElement>(null);
+  const logoImage = workspaceLogoUrl({ id: workspaceId, logoImagePath });
+
+  async function uploadLogo(file: File) {
+    setLogoUploading(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("workspaceId", workspaceId);
+      const response = await fetch("/api/workspace-logo", {
+        method: "POST",
+        body: form,
+      });
+      const payload = (await response.json().catch(() => null)) as
+        | { error?: string }
+        | null;
+      if (!response.ok) {
+        throw new Error(payload?.error ?? "Logo upload failed.");
+      }
+      toast.success("Workspace logo updated.");
+      router.refresh();
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Logo upload failed.",
+      );
+    } finally {
+      setLogoUploading(false);
+    }
+  }
+
+  function removeLogo() {
+    startRemoveLogo(async () => {
+      const result = await removeWorkspaceLogo(workspaceId);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Workspace logo removed.");
+      router.refresh();
+    });
+  }
 
   function save() {
     if (!nextName.trim()) {
@@ -118,8 +172,75 @@ export function WorkspaceSettingsForm({
       <section className="rounded-xl border border-border/70 bg-card p-5">
         <h2 className="text-base font-semibold tracking-tight">Workspace details</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          This name and color appear in the sidebar and on every board.
+          This name, logo, and color appear in the sidebar and across the
+          workspace.
         </p>
+
+        <div className="mt-5 flex flex-wrap items-center gap-4 rounded-xl border border-border/60 bg-muted/20 p-3">
+          <WorkspaceAvatar
+            name={nextName || name}
+            color={nextColor}
+            image={logoImage}
+            className="size-14 rounded-xl text-lg"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium">Workspace logo</p>
+            <p className="text-xs text-muted-foreground">
+              Upload a square PNG, JPG, WebP, or GIF. Without a logo, the
+              workspace initial and color are used.
+            </p>
+            {canManage && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => logoInputRef.current?.click()}
+                  disabled={logoUploading || removingLogo}
+                >
+                  {logoUploading ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <ImagePlus className="size-3.5" />
+                  )}
+                  {logoImage ? "Replace logo" : "Upload logo"}
+                </Button>
+                {logoImage && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="gap-1.5 text-muted-foreground"
+                    onClick={removeLogo}
+                    disabled={logoUploading || removingLogo}
+                  >
+                    {removingLogo ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="size-3.5" />
+                    )}
+                    Remove
+                  </Button>
+                )}
+                <input
+                  ref={logoInputRef}
+                  id="workspace-logo-input"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  className="sr-only"
+                  aria-label="Workspace logo file"
+                  disabled={logoUploading}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) void uploadLogo(file);
+                    event.target.value = "";
+                  }}
+                />
+              </div>
+            )}
+          </div>
+        </div>
 
         <div className="mt-5 grid gap-5 sm:grid-cols-2">
           <div className="space-y-2">

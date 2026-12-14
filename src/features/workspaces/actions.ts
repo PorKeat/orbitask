@@ -10,7 +10,7 @@ import { requireUser, requireWorkspaceAccess } from "@/lib/auth";
 import { WORKSPACE_COLORS } from "@/lib/covers";
 import { prisma } from "@/lib/db";
 import { notifyWorkspace } from "@/lib/realtime";
-import { deletePrefix } from "@/lib/storage";
+import { deletePrefix, deleteObject } from "@/lib/storage";
 import {
   createInviteToken,
   hashInviteToken,
@@ -137,6 +137,40 @@ export async function updateWorkspace(input: {
     revalidatePath(`/w/${data.workspaceId}`);
     revalidatePath(`/w/${data.workspaceId}/settings`);
     return { workspaceId: data.workspaceId };
+  });
+}
+
+export async function removeWorkspaceLogo(
+  workspaceId: string,
+): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const { user } = await requireWorkspaceAccess(workspaceId, "ADMIN");
+    const workspace = await prisma.workspace.findUnique({
+      where: { id: workspaceId },
+      select: { logoImagePath: true },
+    });
+    if (!workspace) throw new Error("Workspace not found.");
+    await prisma.workspace.update({
+      where: { id: workspaceId },
+      data: { logoImagePath: null },
+    });
+    if (workspace.logoImagePath) {
+      await deleteObject(workspace.logoImagePath).catch(() => undefined);
+    }
+    await recordAudit({
+      workspaceId,
+      actorId: user.id,
+      action: "workspace.logo_removed",
+      entityType: "workspace",
+      entityId: workspaceId,
+      summary: "Removed workspace logo",
+    });
+    await notifyWorkspace(workspaceId, user.id);
+    revalidatePath("/");
+    revalidatePath("/settings");
+    revalidatePath(`/w/${workspaceId}`);
+    revalidatePath(`/w/${workspaceId}/settings`);
+    return undefined;
   });
 }
 

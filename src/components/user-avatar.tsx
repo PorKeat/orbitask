@@ -1,3 +1,5 @@
+import Image from "next/image";
+
 import {
   Avatar,
   AvatarBadge,
@@ -70,21 +72,37 @@ export function UserAvatar({
 export function WorkspaceAvatar({
   name,
   color,
+  image,
   className,
 }: {
   name: string;
   color: string;
+  image?: string | null;
   className?: string;
 }) {
   return (
     <span
+      data-slot="workspace-avatar"
       className={cn(
-        "grid size-8 shrink-0 place-items-center rounded-lg text-xs font-bold shadow-inner ring-1 ring-white/15",
+        "relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg text-xs font-bold shadow-inner ring-1 ring-white/15",
         className,
       )}
-      style={{ backgroundColor: color, color: readableOn(color) }}
+      style={
+        image ? undefined : { backgroundColor: color, color: readableOn(color) }
+      }
     >
-      {initials(name).slice(0, 1)}
+      {image ? (
+        <Image
+          src={image}
+          alt=""
+          fill
+          sizes="64px"
+          unoptimized
+          className="object-cover"
+        />
+      ) : (
+        initials(name).slice(0, 1)
+      )}
     </span>
   );
 }

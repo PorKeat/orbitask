@@ -564,7 +564,7 @@ export function TrelloImportPanel({
                       <h3 className="text-sm font-semibold">Member mapping</h3>
                       <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
                         {members?.some((member) => !member.isMember)
-                          ? "Search everyone who has signed in with Keycloak. People outside this workspace are added when you import."
+                          ? "Search everyone in Keycloak. People outside this workspace are added when you import."
                           : "Cards keep their assignees only where you choose a person. Everyone else stays unassigned."}
                       </p>
                     </div>
