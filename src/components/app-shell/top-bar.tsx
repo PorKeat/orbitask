@@ -22,12 +22,14 @@ export function TopBar({
   notifications = [],
   notificationUnreadCount = 0,
   activeWorkspaceId,
+  showMenuOnDesktop = false,
 }: {
   user: CurrentUser;
   onOpenSidebar: () => void;
   notifications?: AppNotification[];
   notificationUnreadCount?: number;
   activeWorkspaceId?: string;
+  showMenuOnDesktop?: boolean;
 }) {
   const [helpOpen, setHelpOpen] = useState(false);
 
@@ -55,7 +57,7 @@ export function TopBar({
         <Button
           variant="ghost"
           size="icon"
-          className="lg:hidden"
+          className={showMenuOnDesktop ? "inline-flex" : "lg:hidden"}
           onClick={onOpenSidebar}
           aria-label="Open navigation"
         >

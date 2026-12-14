@@ -74,6 +74,7 @@ export function AppShell({
           notifications={notifications}
           notificationUnreadCount={notificationUnreadCount}
           activeWorkspaceId={activeWorkspaceId}
+          showMenuOnDesktop={isBoard}
         />
 
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -110,13 +111,15 @@ export function AppShell({
         </Sheet>
 
         <div className="relative z-10 flex min-h-0 flex-1">
-          <aside className="hidden w-[240px] shrink-0 border-r border-sidebar-border/70 lg:block">
-            <SidebarContent
-              workspaces={workspaces}
-              myWorkCount={myWorkCount}
-              recentBoards={recentBoards}
-            />
-          </aside>
+          {!isBoard && (
+            <aside className="hidden w-[240px] shrink-0 border-r border-sidebar-border/70 lg:block">
+              <SidebarContent
+                workspaces={workspaces}
+                myWorkCount={myWorkCount}
+                recentBoards={recentBoards}
+              />
+            </aside>
+          )}
           <main
             id="main-content"
             className={
