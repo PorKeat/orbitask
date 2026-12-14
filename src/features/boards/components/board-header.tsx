@@ -560,6 +560,9 @@ export function BoardHeader({
               <Button
                 variant="ghost"
                 className="relative hidden h-8 gap-1.5 px-2 text-muted-foreground hover:bg-muted hover:text-foreground md:inline-flex"
+                aria-label={
+                  filterCount > 0 ? `Filter cards, ${filterCount} active` : "Filter cards"
+                }
               >
                 <Filter className="size-4" />
                 <span className="hidden xl:inline">Filter</span>
