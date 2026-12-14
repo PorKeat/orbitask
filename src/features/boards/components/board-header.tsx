@@ -336,29 +336,26 @@ export function BoardHeader({
   }
 
   return (
-    <header className="px-4 pt-3 pb-3 sm:px-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="min-w-0 flex-1">
+    <header className="px-4 sm:px-6">
+      <div className="flex h-14 items-center gap-2.5 sm:h-[60px]">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           {!isGuest && (
-            <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-              <Link
-                href={`/w/${board.workspace.id}`}
-                className="flex min-w-0 items-center gap-1 rounded px-1 py-0.5 transition-colors hover:bg-muted hover:text-foreground"
-              >
-                <span
-                  className="size-1.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: board.workspace.color }}
-                />
-                <span className="truncate">{board.workspace.name}</span>
-              </Link>
-            </div>
+            <Link
+              href={`/w/${board.workspace.id}`}
+              className="hidden min-w-0 max-w-[180px] shrink-0 items-center gap-1.5 rounded-lg px-1.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground lg:flex"
+            >
+              <span
+                className="size-1.5 shrink-0 rounded-full"
+                style={{ backgroundColor: board.workspace.color }}
+              />
+              <span className="truncate">{board.workspace.name}</span>
+            </Link>
           )}
 
-          <div className="mt-1 flex min-w-0 items-center gap-2">
-            <BoardCover
-              board={board}
-              className="size-9 shrink-0 rounded-lg sm:size-10 sm:rounded-xl"
-            />
+          <BoardCover
+            board={board}
+            className="size-8 shrink-0 rounded-lg sm:size-9 sm:rounded-xl"
+          />
             {renaming ? (
               <div className="flex min-w-0 flex-1 items-center gap-1.5">
                 <input
@@ -380,7 +377,7 @@ export function BoardHeader({
                   maxLength={80}
                   autoFocus
                   aria-label="Board name"
-                  className="h-9 w-full min-w-0 max-w-[420px] rounded-md border border-input bg-background px-2.5 text-xl font-semibold tracking-tight text-foreground outline-none placeholder:text-muted-foreground focus:border-foreground/40"
+                  className="h-8 w-full min-w-0 max-w-[420px] rounded-md border border-input bg-background px-2.5 text-lg font-semibold tracking-tight text-foreground outline-none placeholder:text-muted-foreground focus:border-foreground/40 sm:text-xl"
                 />
                 {renamePending && (
                   <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
@@ -388,40 +385,36 @@ export function BoardHeader({
               </div>
             ) : (
               <>
-                <div className="flex min-w-0 flex-1 items-center gap-1">
-                  <h1 className="min-w-0 truncate text-xl font-semibold tracking-tight sm:text-2xl">
-                    {board.name}
-                  </h1>
-                  {canManageBoard && (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground"
-                          onClick={beginRename}
-                          aria-label="Rename board"
-                        >
-                          <Pencil className="size-4" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>Rename board</TooltipContent>
-                    </Tooltip>
-                  )}
-                </div>
+                <h1 className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight sm:text-xl">
+                  {board.name}
+                </h1>
+                {canManageBoard && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className="hidden shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground sm:inline-flex"
+                        onClick={beginRename}
+                        aria-label="Rename board"
+                      >
+                        <Pencil className="size-3.5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Rename board</TooltipContent>
+                  </Tooltip>
+                )}
                 {canManageBoard ? (
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button
                         variant="ghost"
-                        className="h-8 shrink-0 gap-1.5 px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                        size="icon"
+                        className="hidden shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground sm:inline-flex"
                         onClick={() => setVisibilityOpen(true)}
                         aria-label={`Board visibility: ${visibility.label}. Change visibility`}
                       >
-                        <VisibilityIcon className="size-3.5" />
-                        <span className="hidden sm:inline">
-                          {visibility.label}
-                        </span>
+                        <VisibilityIcon className="size-4" />
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent>
@@ -429,48 +422,22 @@ export function BoardHeader({
                     </TooltipContent>
                   </Tooltip>
                 ) : (
-                  <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-                    <VisibilityIcon className="size-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline">
-                      {visibility.label}
+                  <span
+                    className="hidden shrink-0 items-center text-muted-foreground sm:flex"
+                    title={`Visibility: ${visibility.label}`}
+                  >
+                    <VisibilityIcon className="size-4" aria-hidden="true" />
+                    <span className="sr-only">
+                      Visibility: {visibility.label}
                     </span>
                   </span>
                 )}
               </>
             )}
-            {!renaming && (
-              <Tooltip disableHoverableContent>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="shrink-0 text-muted-foreground hover:bg-muted hover:text-amber-500"
-                    onClick={toggleStar}
-                    aria-label={starred ? "Unstar board" : "Star board"}
-                    aria-pressed={starred}
-                  >
-                    {starPending ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <Star
-                        className={cn(
-                          "size-4.5 transition-colors",
-                          starred && "fill-amber-400 text-amber-400",
-                        )}
-                      />
-                    )}
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  {starred ? "Unstar board" : "Star board"}
-                </TooltipContent>
-              </Tooltip>
-            )}
-          </div>
         </div>
 
-        <div className="flex items-center gap-1.5 self-end sm:self-auto">
-          <AvatarGroup className="mr-1 -space-x-1.5">
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <AvatarGroup className="mr-1 hidden -space-x-1.5 md:flex">
             {shownMembers.map((member) => {
               const online = onlineIds.has(member.user.id);
               return (
@@ -487,7 +454,7 @@ export function BoardHeader({
                         image={member.user.image}
                         size="default"
                         online={online}
-                        className="size-7 ring-2 ring-background"
+                        className="size-[26px] ring-2 ring-background"
                       />
                     </span>
                   </TooltipTrigger>
@@ -504,7 +471,7 @@ export function BoardHeader({
                 <PopoverTrigger asChild>
                   <button
                     type="button"
-                    className="grid size-7 place-items-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground ring-2 ring-background transition-colors hover:bg-muted/80 hover:text-foreground"
+                    className="grid size-[26px] place-items-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground ring-2 ring-background transition-colors hover:bg-muted/80 hover:text-foreground"
                     aria-label={`View ${extraMembers} more members`}
                   >
                     +{extraMembers}
@@ -539,16 +506,50 @@ export function BoardHeader({
             )}
           </AvatarGroup>
 
+          {!renaming && (
+            <Tooltip disableHoverableContent>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="shrink-0 text-muted-foreground hover:bg-muted hover:text-amber-500"
+                  onClick={toggleStar}
+                  aria-label={starred ? "Unstar board" : "Star board"}
+                  aria-pressed={starred}
+                >
+                  {starPending ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Star
+                      className={cn(
+                        "size-4.5 transition-colors",
+                        starred && "fill-amber-400 text-amber-400",
+                      )}
+                    />
+                  )}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                {starred ? "Unstar board" : "Star board"}
+              </TooltipContent>
+            </Tooltip>
+          )}
+
+          <span
+            aria-hidden
+            className="mx-0.5 hidden h-5 w-px shrink-0 bg-border/70 md:block"
+          />
+
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
                 size="icon"
-                className="text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground"
                 onClick={() => setSearchOpen(true)}
                 aria-label="Search this board"
               >
-                <Search className="size-4.5" />
+                <Search className="size-4" />
               </Button>
             </TooltipTrigger>
             <TooltipContent>Search this board</TooltipContent>
@@ -558,10 +559,10 @@ export function BoardHeader({
             <PopoverTrigger asChild>
               <Button
                 variant="ghost"
-                className="relative gap-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="relative hidden h-8 gap-1.5 px-2 text-muted-foreground hover:bg-muted hover:text-foreground md:inline-flex"
               >
                 <Filter className="size-4" />
-                <span className="hidden sm:inline">Filter</span>
+                <span className="hidden xl:inline">Filter</span>
                 {filterCount > 0 && (
                   <span className="grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[11px] font-bold tabular-nums text-primary-foreground">
                     {filterCount}
@@ -769,11 +770,11 @@ export function BoardHeader({
             <Button
               variant="outline"
               onClick={() => setShareOpen(true)}
-              className="h-8 gap-1.5"
+              className="h-8 shrink-0 gap-1.5 px-2.5"
               aria-label="Share board"
             >
               <Share2 className="size-4" />
-              <span className="hidden sm:inline">Share</span>
+              <span className="hidden xl:inline">Share</span>
             </Button>
           )}
 
@@ -783,11 +784,11 @@ export function BoardHeader({
               <Button
                 variant="ghost"
                 size="icon"
-                className="text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground"
                 aria-label="Board menu"
                 title="Board menu"
               >
-                <MoreHorizontal className="size-4.5" />
+                <MoreHorizontal className="size-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
