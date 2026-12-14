@@ -126,6 +126,7 @@ const ROLE_COLORS: Record<WorkflowNodeRole, string> = {
   error: "#EF4444",
 };
 
+const NODE_WIDTH = 210;
 const COLUMN_GAP = 236;
 const ROW_GAP = 104;
 
@@ -345,6 +346,7 @@ export function BoardFlowDialog({
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const flowRef = useRef<ReactFlowInstance<FlowNode, Edge> | null>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -370,29 +372,6 @@ export function BoardFlowDialog({
       window.clearTimeout(timer);
     };
   }, [open, workflow, setNodes, setEdges]);
-
-  useEffect(() => {
-    if (!open) return;
-    const timer = window.setTimeout(() => {
-      const wide = window.matchMedia("(min-width: 1024px)").matches;
-      flowRef.current?.fitView({
-        padding: selectedNodeId
-          ? wide
-            ? {
-                top: "16px",
-                right: "352px",
-                bottom: "16px",
-                left: "16px",
-              }
-            : { top: "16px", right: "16px", bottom: "16px", left: "16px" }
-          : "8%",
-        maxZoom: 1.1,
-        minZoom: 0.4,
-        duration: 260,
-      });
-    }, 60);
-    return () => window.clearTimeout(timer);
-  }, [open, selectedNodeId]);
 
   const selectedNode = useMemo(
     () => nodes.find((node) => node.id === selectedNodeId) ?? null,
@@ -486,8 +465,49 @@ export function BoardFlowDialog({
     );
   }
 
-  function selectNode(id: string) {
+  function focusNode(id: string, attempt = 0) {
+    const instance = flowRef.current;
+    const node = instance?.getNode(id);
+    if ((!instance || !node) && attempt < 8) {
+      window.setTimeout(() => focusNode(id, attempt + 1), 60);
+      return;
+    }
+    if (!instance || !node) return;
+
+    const box = canvasRef.current;
+    const width = box?.clientWidth ?? 0;
+    const height = box?.clientHeight ?? 0;
+    const viewport = instance.getViewport();
+    const nodeWidth = node.measured?.width ?? NODE_WIDTH;
+    const nodeHeight = node.measured?.height ?? 68;
+    const inspectorWidth = window.matchMedia("(min-width: 1024px)").matches
+      ? 344
+      : 0;
+    const visibleWidth = Math.max(width - inspectorWidth, 240);
+    const screenX = node.position.x * viewport.zoom + viewport.x;
+    const screenY = node.position.y * viewport.zoom + viewport.y;
+    const visible =
+      screenX >= 12 &&
+      screenY >= 12 &&
+      screenX + nodeWidth * viewport.zoom <= visibleWidth - 12 &&
+      screenY + nodeHeight * viewport.zoom <= height - 12;
+
+    if (visible && width > 0) return;
+
+    const zoom = Math.max(viewport.zoom, 0.8);
+    const offset = inspectorWidth / 2 / zoom;
+    instance.setCenter(
+      node.position.x + nodeWidth / 2 + offset,
+      node.position.y + nodeHeight / 2,
+      { zoom, duration: 260 },
+    );
+  }
+
+  function selectNode(id: string, focus = false) {
     setSelectedNodeId(id);
+    if (focus) {
+      window.setTimeout(() => focusNode(id), 30);
+    }
   }
 
   function addStatus(role: WorkflowNodeRole = "normal") {
@@ -540,7 +560,7 @@ export function BoardFlowDialog({
           : current;
       return [...base, node];
     });
-    selectNode(id);
+    selectNode(id, true);
   }
 
   function deleteSelected() {
@@ -656,7 +676,7 @@ export function BoardFlowDialog({
                 "radial-gradient(60% 55% at 50% 0%, color-mix(in srgb, var(--brand) 7%, transparent), transparent 70%)",
             }}
           />
-          <div className="absolute inset-0">
+          <div ref={canvasRef} className="absolute inset-0">
             <ReactFlow<FlowNode, Edge>
               className="workflow-canvas"
               nodes={nodes}
@@ -673,7 +693,7 @@ export function BoardFlowDialog({
               onInit={(instance) => {
                 flowRef.current = instance;
               }}
-              onNodeClick={(_, node) => selectNode(node.id)}
+              onNodeClick={(_, node) => selectNode(node.id, true)}
               onPaneClick={() => setSelectedNodeId(null)}
               isValidConnection={(connection) =>
                 Boolean(
@@ -930,7 +950,7 @@ export function BoardFlowDialog({
                         <button
                           key={edge.id}
                           type="button"
-                          onClick={() => selectNode(source.id)}
+                          onClick={() => selectNode(source.id, true)}
                           className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border/70 bg-background/60 px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
                         >
                           <span
@@ -966,7 +986,7 @@ export function BoardFlowDialog({
                     >
                       <button
                         type="button"
-                        onClick={() => selectNode(target.id)}
+                        onClick={() => selectNode(target.id, true)}
                         className="flex min-w-0 flex-1 items-center gap-1.5 py-0.5 text-left text-[11px] text-muted-foreground transition-colors hover:text-foreground"
                       >
                         <span
@@ -1049,7 +1069,7 @@ export function BoardFlowDialog({
                   <button
                     key={node.id}
                     type="button"
-                    onClick={() => selectNode(node.id)}
+                    onClick={() => selectNode(node.id, true)}
                     aria-pressed={selected}
                     className={cn(
                       "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition-colors",
