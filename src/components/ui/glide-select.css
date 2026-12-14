@@ -1,8 +1,11 @@
 .glide-select {
   --gs-accent: var(--brand);
-  --gs-surface: var(--popover);
+  --gs-surface: var(--surface-control);
   --gs-highlight: var(--accent);
   --gs-text: var(--popover-foreground);
+  --gs-menu-surface: var(--glass-overlay);
+  --gs-menu-border: var(--glass-overlay-border);
+  --gs-menu-shadow: var(--glass-overlay-shadow);
   --gs-radius: 10px;
   --gs-inner-radius: 6px;
   --gs-chip: 32px;
@@ -137,12 +140,13 @@
   width: var(--gs-menu-w);
   max-width: min(320px, calc(100vw - 16px));
   padding: 4px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--gs-menu-border);
   border-radius: var(--gs-radius);
-  background: var(--gs-surface);
+  background: var(--gs-menu-surface);
   pointer-events: auto;
-  box-shadow: 0 16px 40px color-mix(in srgb, #000 28%, transparent);
-  backdrop-filter: blur(24px) saturate(1.2);
+  box-shadow: var(--gs-menu-shadow);
+  backdrop-filter: blur(calc(var(--glass-blur) + 4px))
+    saturate(var(--glass-saturate));
   transform-origin: var(--gs-origin);
   opacity: 0;
   transform: scale(0.95);
@@ -239,4 +243,17 @@
   .glide-select__trigger { transition: background-color 100ms ease; }
   .glide-select__trigger:not(:disabled):active { transform: none; }
   .glide-select[data-swap] .glide-select__label { animation: none; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glide-select__menu {
+    background: var(--overlay-solid);
+    backdrop-filter: none;
+  }
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .glide-select__menu {
+    background: var(--overlay-solid);
+  }
 }

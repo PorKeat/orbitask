@@ -58,7 +58,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setThemeState(next);
     setSystem(media.matches ? "dark" : "light");
     media.addEventListener("change", updateSystem);
-    return () => media.removeEventListener("change", updateSystem);
+
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== "theme") return;
+      setThemeState(readStoredTheme());
+    };
+    window.addEventListener("storage", onStorage);
+
+    return () => {
+      media.removeEventListener("change", updateSystem);
+      window.removeEventListener("storage", onStorage);
+    };
   }, []);
 
   const resolvedTheme: ResolvedTheme = theme === "system" ? system : theme;

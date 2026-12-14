@@ -1,6 +1,12 @@
+"use client";
+
 import Orb from "@/components/Orb";
+import { useTheme } from "@/components/theme-provider";
 
 export function AuthOrbBackground() {
+  const { resolvedTheme } = useTheme();
+  const dark = resolvedTheme === "dark";
+
   return (
     <div
       aria-hidden
@@ -10,10 +16,14 @@ export function AuthOrbBackground() {
 
       <div className="absolute inset-0">
         <Orb
-          colors={["#3b82f6", "#22d3ee", "#0b1b33"]}
-          backgroundColor="#08050f"
+          colors={
+            dark
+              ? ["#3b82f6", "#22d3ee", "#0b1b33"]
+              : ["#2563eb", "#a78bfa", "#dbeafe"]
+          }
+          backgroundColor={dark ? "#090d16" : "#f5f7fb"}
           size={1.15}
-          glow={0.9}
+          glow={dark ? 0.9 : 0.55}
           bleed={1.1}
           wobble={0.7}
           highlight={1}
@@ -24,7 +34,7 @@ export function AuthOrbBackground() {
           hoverIntensity={0.8}
           followCursor
           clickPulse
-          opacity={0.9}
+          opacity={dark ? 0.9 : 0.5}
         />
       </div>
 

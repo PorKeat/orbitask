@@ -43,7 +43,7 @@ export function BoardCover({
           className="object-cover"
         />
       ) : (
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_15%,rgba(255,255,255,0.22),transparent_50%)]" />
+        <div className="cover-sheen absolute inset-0" />
       )}
     </div>
   );

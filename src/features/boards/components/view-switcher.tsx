@@ -50,7 +50,7 @@ export function ViewSwitcher({
       aria-label="Board views"
       className="liquid-chrome flex shrink-0 items-center gap-3 overflow-x-auto border-b px-2 py-2 sm:px-3"
     >
-      <div className="flex items-center gap-0.5 rounded-lg border border-border/50 bg-background/45 p-0.5 backdrop-blur-md">
+      <div className="glass-control flex items-center gap-0.5 rounded-lg p-0.5">
         {visibleViews.map((view) => {
           const Icon = view.icon;
           const selected = view.value === active;

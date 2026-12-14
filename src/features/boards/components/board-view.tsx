@@ -794,7 +794,7 @@ export function BoardView({
             <div ref={overlayRef} className="w-[286px] will-change-transform">
               <CardDragPreview
                 card={activeCard}
-                className="shadow-2xl shadow-black/45"
+                className="shadow-[var(--glass-overlay-shadow)]"
               />
             </div>
           ) : activeList ? (
@@ -810,7 +810,7 @@ export function BoardView({
 
       {selecting && (
         <div className="pointer-events-none absolute inset-x-3 bottom-3 z-30 flex justify-center">
-          <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-xl border border-border bg-card px-2 py-1.5 shadow-lg shadow-black/10">
+          <div className="glass-overlay pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-xl px-2 py-1.5">
             <span className="px-1.5 text-xs font-medium tabular-nums">
               {selectedIds.size} selected
             </span>
@@ -1132,7 +1132,7 @@ function ListDragPreview({
   cards: BoardCard[];
 }) {
   return (
-    <div className="kanban-list flex max-h-[68dvh] w-[286px] flex-col overflow-hidden rounded-lg shadow-2xl shadow-black/45">
+    <div className="kanban-list flex max-h-[68dvh] w-[286px] flex-col overflow-hidden rounded-xl shadow-[var(--glass-overlay-shadow)]">
       <div className="flex select-none items-center gap-1.5 px-3 pt-2.5 pb-1.5">
         <div className="flex min-w-0 flex-1 items-center gap-2 px-1 py-0.5">
           <span className="truncate text-sm font-semibold text-foreground">

@@ -8,7 +8,7 @@ import { Logo } from "@/components/brand/logo";
 
 export function AuthShell({ children }: { children: ReactNode }) {
   return (
-    <main className="relative h-dvh overflow-hidden bg-[#08050f] px-4 text-foreground sm:px-6">
+    <main className="relative h-dvh overflow-hidden bg-background px-4 text-foreground sm:px-6">
       <AuthOrbBackground />
 
       <div className="relative z-10 flex h-full flex-col">
@@ -29,7 +29,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
         <div className="flex min-h-0 flex-1 items-center justify-center py-6">
           <section className="w-full max-w-[430px]">
             <div className="liquid-panel max-h-[calc(100dvh-9.5rem)] overflow-y-auto rounded-[26px] border p-6 sm:p-8">
-              <div className="mb-6 grid size-10 place-items-center rounded-xl border border-white/10 bg-white/5">
+              <div className="glass-control mb-6 grid size-10 place-items-center rounded-xl">
                 <Sparkles className="size-4 text-brand" />
               </div>
               {children}

@@ -33,12 +33,13 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 Orbitask is an operate-first app. Follow the app-screen discipline:
 
-- Neutral chrome: the brand hue and status colors go on content, labels, data, and the logo. The onboarding New workspace CTA may use the brand accent; local primary controls stay near-black/near-white. Active nav may use the brand hue on its icon only.
-- Flat surfaces: separate surfaces with a 1px border or one tone step. Cards, panels and columns use 12px radii. Shadows only on floating menus, dialogs, tooltips, and the drag overlay.
-- No glass or backdrop blur in app chrome; no gradient washes, glows, icon tiles, or rows of identical feature cards.
+- Neutral glass chrome: the top bar, sidebar, and board header use a quiet tinted glass surface. The brand hue and status colors go on content, labels, data, and the logo. The onboarding New workspace CTA may use the brand accent; local primary controls stay near-black/near-white. Active nav may use the brand hue on its icon only.
+- Layered surfaces: work surfaces (kanban columns/cards, tables, forms, panels, empty states) are near-opaque frosted surfaces with a 1px border and 12px radii. Full liquid glass is reserved for auth, chrome, dialogs, popovers, dropdowns, tooltips, and floating overlays. Do not put backdrop blur on dense work surfaces or table rows.
+- Ambient backgrounds: static blue/violet/lavender radial gradients sit behind the app. No animated ambient blobs, glow washes, icon tiles, or rows of identical feature cards. All glass, surface, border, shadow, and ambient values come from semantic CSS tokens; no raw glass colors in components.
+- Shadows: soft, tokenized shadows on floating surfaces; work surfaces use fine borders and inset highlights instead of elevation.
 - One typeface (Plus Jakarta Sans). App h1s are 28–30px. Labels 12px, never uppercase tracked micro-labels. 11px floor for badges.
 - One primary action per screen. Creation is contextual to the current page and workspace; do not add a duplicate global Create menu. Navigation recedes; active nav is a neutral fill or brightness change.
-- Motion is feedback only (hover, press, menu, drag). No entrance or scroll animations in app screens. Respect `prefers-reduced-motion`.
+- Motion is feedback only (hover, press, menu, drag). No entrance or scroll animations in app screens. Respect `prefers-reduced-motion`, `prefers-reduced-transparency`, and `prefers-contrast`.
 - Home answers what needs the user first: Focus, counts, then workspaces. My work is the full assigned-card queue grouped by due date.
 - Card detail stays single-column and content-first: compact property chips, header actions, then description, checklists, and attachments. Never add empty activity/comment panels or a second column of duplicate controls.
 

@@ -328,7 +328,7 @@ export function LocationPickerDialog({
               .
             </p>
             {searchResults.length > 0 && (
-              <ul className="max-h-44 divide-y divide-border/60 overflow-y-auto rounded-lg border border-border/70 bg-popover">
+              <ul className="max-h-44 divide-y divide-border/60 overflow-y-auto rounded-lg border border-border/70 bg-card">
                 {searchResults.map((result) => (
                   <li key={result.id}>
                     <button

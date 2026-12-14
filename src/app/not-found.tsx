@@ -8,7 +8,7 @@ export default function NotFound() {
     <div className="relative flex min-h-[calc(100dvh-3.5rem)] items-center justify-center overflow-hidden px-4 py-10">
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_28%,rgba(37,99,235,0.16),transparent_58%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_28%,var(--ambient-blue),transparent_58%)]"
       />
       <span
         aria-hidden
@@ -19,7 +19,7 @@ export default function NotFound() {
 
       <div className="relative z-10 w-full max-w-[430px]">
         <div className="liquid-panel rounded-[28px] border p-7 text-center sm:p-9">
-          <div className="mx-auto grid size-14 place-items-center rounded-2xl border border-white/10 bg-white/5">
+          <div className="glass-control mx-auto grid size-14 place-items-center rounded-2xl">
             <Orbit className="size-6 text-brand" />
           </div>
 

@@ -77,7 +77,7 @@ function SettingsSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
+    <div className="liquid-chrome flex h-full min-h-0 flex-col text-sidebar-foreground">
       <div className="border-b border-sidebar-border/70 px-3 py-3">
         <Link
           href="/"

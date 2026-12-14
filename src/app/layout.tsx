@@ -42,7 +42,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport = {
-  themeColor: "#08050F",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f5f7fb" },
+    { media: "(prefers-color-scheme: dark)", color: "#090d16" },
+  ],
 };
 
 export default function RootLayout({
