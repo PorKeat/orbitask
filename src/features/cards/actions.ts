@@ -500,11 +500,20 @@ export async function transitionCardWorkflow(input: {
 
     const isSameNode = target.id === current.id;
     if (!isSameNode) {
-      const allowed = workflow.edges.some(
+      const isNextStep = workflow.edges.some(
         (edge) =>
           edge.source === current.id && edge.target === target.id,
       );
-      if (!allowed) {
+      // Reopen follows the incoming edge from the done step, matching the
+      // action shown on a completed card. The graph itself can stay one-way.
+      const isReopen =
+        current.isDone &&
+        card.completed &&
+        workflow.edges.some(
+          (edge) =>
+            edge.source === target.id && edge.target === current.id,
+        );
+      if (!isNextStep && !isReopen) {
         throw new Error(
           `“${target.label}” is not a next step from “${current.label}”.`,
         );
