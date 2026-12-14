@@ -3,9 +3,11 @@ import Link from "next/link";
 import { format } from "date-fns";
 import {
   ArrowRight,
+  CheckCircle2,
   Link2,
   Mail,
   ShieldCheck,
+  Sparkles,
   UserRound,
   XCircle,
 } from "lucide-react";
@@ -18,6 +20,7 @@ import { JoinWorkspaceButton } from "@/features/workspaces/components/join-works
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { hashInviteToken, isInviteUsable } from "@/lib/invites";
+import { inviteLogoDataUrl } from "@/lib/invite-logo";
 import { getInviteByTokenHash } from "@/lib/queries";
 
 type InvitePageProps = {
@@ -38,8 +41,14 @@ export async function generateMetadata({
 
   const title = `Join ${invite.workspace.name} on Orbitask`;
   const description = `${invite.createdBy.name ?? "A teammate"} invited you to collaborate with Orbitask.`;
+  const version = [
+    invite.workspace.logoImagePath ?? "no-logo",
+    invite.workspace.name,
+    invite.workspace.color,
+    invite.role,
+  ].join(":");
   const image = {
-    url: `/invite/${token}/opengraph-image`,
+    url: `/invite/${token}/opengraph-image?v=${encodeURIComponent(version)}`,
     width: 1200,
     height: 630,
     alt: title,
@@ -49,7 +58,14 @@ export async function generateMetadata({
     title,
     description,
     robots: { index: false, follow: false },
-    openGraph: { title, description, type: "website", images: [image] },
+    openGraph: {
+      title,
+      description,
+      type: "website",
+      siteName: "Orbitask",
+      locale: "en_US",
+      images: [image],
+    },
     twitter: {
       card: "summary_large_image",
       title,
@@ -84,8 +100,13 @@ export default async function InvitePage({ params }: InvitePageProps) {
     Boolean(user?.email) &&
     invite!.email!.toLowerCase() !== user!.email!.toLowerCase();
 
+  const logo =
+    valid && invite
+      ? await inviteLogoDataUrl(invite.workspace.logoImagePath)
+      : null;
+
   return (
-    <AuthShell>
+    <AuthShell showIcon={false}>
       {!invite || !valid ? (
         <div className="text-center">
           <XCircle className="mx-auto size-8 text-rose-600 dark:text-rose-400" />
@@ -102,85 +123,110 @@ export default async function InvitePage({ params }: InvitePageProps) {
         </div>
       ) : (
         <div>
-          <div className="-mx-6 -mt-6 mb-6 overflow-hidden border-b border-border/70 sm:-mx-7 sm:-mt-7">
+          <div className="-mx-6 -mt-6 mb-6 overflow-hidden border-b border-border/60 sm:-mx-8 sm:-mt-8">
             <div
-              className="h-1.5 w-full"
-              style={{ backgroundColor: invite.workspace.color }}
-            />
-            <div
-              className="flex items-center gap-3 px-6 py-5 sm:px-7"
+              className="relative isolate overflow-hidden px-6 pb-6 pt-7 sm:px-8 sm:pt-8"
               style={{
-                background: `linear-gradient(135deg, ${invite.workspace.color}1f, transparent 72%)`,
+                background: `linear-gradient(180deg, ${invite.workspace.color}18 0%, transparent 100%)`,
               }}
             >
-              <WorkspaceAvatar
-                name={invite.workspace.name}
-                color={invite.workspace.color}
-                className="size-11 rounded-xl text-sm"
+              <div
+                aria-hidden
+                className="pointer-events-none absolute -top-24 -right-20 size-64 rounded-full opacity-25 blur-3xl"
+                style={{ backgroundColor: invite.workspace.color }}
               />
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium text-muted-foreground">
-                  You&apos;re invited to join
-                </p>
-                <h1 className="truncate text-2xl font-semibold tracking-tight">
-                  {invite.workspace.name}
-                </h1>
+              <div className="flex items-start gap-4">
+                <WorkspaceAvatar
+                  name={invite.workspace.name}
+                  color={invite.workspace.color}
+                  image={logo}
+                  className="size-14 rounded-2xl text-lg shadow-lg ring-1 ring-white/50"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background/70 px-2.5 py-1 text-[10px] font-semibold text-muted-foreground backdrop-blur">
+                      <Sparkles className="size-3 text-brand" />
+                      Workspace invitation
+                    </span>
+                    <span className="rounded-full border border-border/60 bg-background/70 px-2.5 py-1 text-[10px] font-medium capitalize text-muted-foreground">
+                      {invite.role.toLowerCase()}
+                    </span>
+                  </div>
+                  <p className="mt-3 text-[11px] font-medium text-muted-foreground">
+                    You&apos;re invited to join
+                  </p>
+                  <h1 className="mt-1 text-[26px] leading-tight font-semibold tracking-tight">
+                    {invite.workspace.name}
+                  </h1>
+                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                    {invite.createdBy.name ?? "A workspace admin"} invited you
+                    to collaborate.
+                  </p>
+                </div>
               </div>
             </div>
           </div>
 
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            {invite.createdBy.name ?? "A workspace admin"} invited you to
-            collaborate with their team on Orbitask.
-          </p>
-
-          <div className="mt-5 space-y-2.5 rounded-xl border border-border bg-muted/20 p-4 text-sm">
-            <div className="flex items-center justify-between gap-3">
-              <span className="flex items-center gap-2 text-muted-foreground">
-                <UserRound className="size-4" />
+          <div className="overflow-hidden rounded-2xl border border-border/70 bg-background/55">
+            <div className="flex items-center justify-between gap-3 px-4 py-3">
+              <span className="flex items-center gap-2.5 text-sm text-muted-foreground">
+                <span className="grid size-7 place-items-center rounded-lg bg-muted/70">
+                  <UserRound className="size-3.5" />
+                </span>
                 Role
               </span>
               <Badge variant="secondary" className="capitalize">
                 {invite.role.toLowerCase()}
               </Badge>
             </div>
-            <div className="flex items-center justify-between gap-3">
-              <span className="flex items-center gap-2 text-muted-foreground">
-                <Link2 className="size-4" />
+            <div className="flex items-center justify-between gap-3 border-t border-border/60 px-4 py-3">
+              <span className="flex items-center gap-2.5 text-sm text-muted-foreground">
+                <span className="grid size-7 place-items-center rounded-lg bg-muted/70">
+                  <Link2 className="size-3.5" />
+                </span>
                 Invited by
               </span>
-              <span className="truncate text-foreground">
+              <span className="truncate text-sm font-medium text-foreground">
                 {invite.createdBy.name ?? "A workspace admin"}
               </span>
             </div>
             {invite.email && (
-              <div className="flex items-center justify-between gap-3">
-                <span className="flex items-center gap-2 text-muted-foreground">
-                  <Mail className="size-4" />
+              <div className="flex items-center justify-between gap-3 border-t border-border/60 px-4 py-3">
+                <span className="flex items-center gap-2.5 text-sm text-muted-foreground">
+                  <span className="grid size-7 place-items-center rounded-lg bg-muted/70">
+                    <Mail className="size-3.5" />
+                  </span>
                   For
                 </span>
-                <span className="truncate text-foreground">
+                <span className="truncate text-sm font-medium text-foreground">
                   {invite.email}
                 </span>
               </div>
             )}
-            <div className="flex items-center justify-between gap-3">
-              <span className="flex items-center gap-2 text-muted-foreground">
-                <ShieldCheck className="size-4" />
+            <div className="flex items-center justify-between gap-3 border-t border-border/60 px-4 py-3">
+              <span className="flex items-center gap-2.5 text-sm text-muted-foreground">
+                <span className="grid size-7 place-items-center rounded-lg bg-muted/70">
+                  <ShieldCheck className="size-3.5" />
+                </span>
                 Expires
               </span>
-              <span className="text-foreground">
+              <span className="text-sm font-medium text-foreground">
                 {format(invite.expiresAt, "MMM d, yyyy")}
               </span>
             </div>
           </div>
 
+          <p className="mt-3 text-center text-[11px] leading-relaxed text-muted-foreground">
+            This is a private invite link and can only be used once.
+          </p>
+
           {alreadyMember ? (
-            <div className="mt-6">
-              <p className="mb-3 text-center text-sm text-muted-foreground">
-                You are already a member of this workspace.
-              </p>
-              <Button asChild variant="brand" className="w-full gap-2">
+            <div className="mt-5 space-y-3">
+              <div className="flex items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2.5 text-sm text-emerald-700 dark:text-emerald-300">
+                <CheckCircle2 className="size-4 shrink-0" />
+                You&apos;re already a member of this workspace.
+              </div>
+              <Button asChild className="h-11 w-full gap-2 rounded-xl">
                 <Link href={`/w/${invite.workspaceId}`}>
                   Open workspace
                   <ArrowRight className="size-4" />
@@ -188,12 +234,12 @@ export default async function InvitePage({ params }: InvitePageProps) {
               </Button>
             </div>
           ) : emailMismatch ? (
-            <div className="mt-6 rounded-xl border border-amber-500/20 bg-amber-500/10 p-4 text-sm leading-relaxed text-amber-800 dark:text-amber-200">
+            <div className="mt-5 rounded-xl border border-amber-500/25 bg-amber-500/10 p-4 text-sm leading-relaxed text-amber-800 dark:text-amber-200">
               This invitation is for <strong>{invite.email}</strong>. Sign in
               with that Keycloak account to join.
             </div>
           ) : user ? (
-            <div className="mt-6 space-y-3">
+            <div className="mt-5 space-y-3">
               <JoinWorkspaceButton token={token} />
               <p className="text-center text-[11px] leading-relaxed text-muted-foreground">
                 Signed in as {user.email}. This invitation can only be used
@@ -201,8 +247,8 @@ export default async function InvitePage({ params }: InvitePageProps) {
               </p>
             </div>
           ) : (
-            <div className="mt-6 space-y-3">
-              <Button asChild variant="brand" size="lg" className="w-full gap-2">
+            <div className="mt-5 space-y-3">
+              <Button asChild size="lg" className="h-11 w-full gap-2 rounded-xl">
                 <Link
                   href={`/login?next=${encodeURIComponent(`/invite/${token}`)}`}
                 >

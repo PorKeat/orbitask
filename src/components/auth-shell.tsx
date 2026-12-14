@@ -6,7 +6,13 @@ import { ThemeToggle } from "@/components/app-shell/theme-toggle";
 import { AuthOrbBackground } from "@/components/auth-orb-background";
 import { Logo } from "@/components/brand/logo";
 
-export function AuthShell({ children }: { children: ReactNode }) {
+export function AuthShell({
+  children,
+  showIcon = true,
+}: {
+  children: ReactNode;
+  showIcon?: boolean;
+}) {
   return (
     <main className="relative h-dvh overflow-hidden bg-background px-4 text-foreground sm:px-6">
       <AuthOrbBackground />
@@ -29,9 +35,11 @@ export function AuthShell({ children }: { children: ReactNode }) {
         <div className="flex min-h-0 flex-1 items-center justify-center py-6">
           <section className="w-full max-w-[430px]">
             <div className="liquid-panel max-h-[calc(100dvh-9.5rem)] overflow-y-auto rounded-[26px] border p-6 sm:p-8">
-              <div className="glass-control mb-6 grid size-10 place-items-center rounded-xl">
-                <Sparkles className="size-4 text-brand" />
-              </div>
+              {showIcon && (
+                <div className="glass-control mb-6 grid size-10 place-items-center rounded-xl">
+                  <Sparkles className="size-4 text-brand" />
+                </div>
+              )}
               {children}
             </div>
             <p className="mt-4 text-center text-[11px] text-muted-foreground">

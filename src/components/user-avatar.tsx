@@ -1,5 +1,3 @@
-import Image from "next/image";
-
 import {
   Avatar,
   AvatarBadge,
@@ -88,21 +86,17 @@ export function WorkspaceAvatar({
         className,
       )}
       style={
-        image ? undefined : { backgroundColor: color, color: readableOn(color) }
+        image
+          ? {
+              backgroundImage: `url("${image}")`,
+              backgroundSize: "cover",
+              backgroundPosition: "center",
+            }
+          : { backgroundColor: color, color: readableOn(color) }
       }
+      aria-hidden={image ? true : undefined}
     >
-      {image ? (
-        <Image
-          src={image}
-          alt=""
-          fill
-          sizes="64px"
-          unoptimized
-          className="object-cover"
-        />
-      ) : (
-        initials(name).slice(0, 1)
-      )}
+      {image ? null : initials(name).slice(0, 1)}
     </span>
   );
 }

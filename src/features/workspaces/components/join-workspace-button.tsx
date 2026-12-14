@@ -14,9 +14,8 @@ export function JoinWorkspaceButton({ token }: { token: string }) {
 
   return (
     <Button
-      variant="brand"
       size="lg"
-      className="w-full gap-2"
+      className="h-11 w-full gap-2 rounded-xl"
       disabled={pending}
       onClick={() => {
         startTransition(async () => {

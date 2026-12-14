@@ -726,7 +726,14 @@ export async function getInviteByTokenHash(tokenHash: string) {
   return prisma.workspaceInvite.findUnique({
     where: { tokenHash },
     include: {
-      workspace: { select: { id: true, name: true, color: true } },
+      workspace: {
+        select: {
+          id: true,
+          name: true,
+          color: true,
+          logoImagePath: true,
+        },
+      },
       createdBy: { select: { name: true } },
     },
   });
