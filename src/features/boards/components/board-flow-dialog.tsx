@@ -78,8 +78,8 @@ type FlowNodeData = {
 type FlowNode = Node<FlowNodeData, "workflow">;
 
 const NODE_WIDTH = 210;
-const COLUMN_GAP = 264;
-const ROW_GAP = 112;
+const COLUMN_GAP = 236;
+const ROW_GAP = 104;
 
 const nodeTypes = { workflow: WorkflowFlowNode };
 
@@ -297,14 +297,14 @@ export function BoardFlowDialog({
     setSelectedNodeId(null);
     const frame = requestAnimationFrame(() => {
       flowRef.current?.fitView({
-        padding: 0.18,
+        padding: 0.12,
         maxZoom: 1.1,
         duration: 220,
       });
     });
     const timer = window.setTimeout(() => {
       flowRef.current?.fitView({
-        padding: 0.18,
+        padding: 0.12,
         maxZoom: 1.1,
         duration: 220,
       });
@@ -478,7 +478,7 @@ export function BoardFlowDialog({
     setNodes(arrangeNodes(nodes, edges));
     window.setTimeout(() => {
       flowRef.current?.fitView({
-        padding: 0.18,
+        padding: 0.12,
         maxZoom: 1.1,
         duration: 260,
       });
@@ -492,7 +492,7 @@ export function BoardFlowDialog({
     setSelectedNodeId(null);
     window.setTimeout(() => {
       flowRef.current?.fitView({
-        padding: 0.18,
+        padding: 0.12,
         maxZoom: 1.1,
         duration: 260,
       });
@@ -547,6 +547,14 @@ export function BoardFlowDialog({
         </DialogHeader>
 
         <div className="relative min-h-0 flex-1 bg-background">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0"
+            style={{
+              backgroundImage:
+                "radial-gradient(60% 55% at 50% 0%, color-mix(in srgb, var(--brand) 7%, transparent), transparent 70%)",
+            }}
+          />
           <div className="absolute inset-0">
             <ReactFlow<FlowNode, Edge>
               className="workflow-canvas"
@@ -579,7 +587,7 @@ export function BoardFlowDialog({
                 )
               }
               fitView
-              fitViewOptions={{ padding: 0.18, maxZoom: 1.1 }}
+              fitViewOptions={{ padding: 0.12, maxZoom: 1.1 }}
               minZoom={0.35}
               maxZoom={1.2}
               zoomOnDoubleClick={false}
@@ -664,7 +672,7 @@ export function BoardFlowDialog({
               aria-label="Fit flow to view"
               onClick={() =>
                 flowRef.current?.fitView({
-                  padding: 0.18,
+                  padding: 0.12,
                   maxZoom: 1.1,
                   duration: 240,
                 })
@@ -788,7 +796,9 @@ export function BoardFlowDialog({
                     </div>
                   ) : (
                     <p className="text-xs text-muted-foreground">
-                      This is a starting step.
+                      {selectedNode.data.kind === "list"
+                        ? "This is a starting step."
+                        : "No incoming steps yet. Connect a previous step to make this status reachable."}
                     </p>
                   )}
                 </div>
@@ -852,7 +862,9 @@ export function BoardFlowDialog({
                   )}
                   {connectionTargets.length === 0 && (
                     <p className="text-xs text-muted-foreground">
-                      This step is connected to every other step.
+                      {nodes.length <= 1
+                        ? "Add another step to create a transition."
+                        : "This step is connected to every other step."}
                     </p>
                   )}
                 </div>
