@@ -165,6 +165,52 @@
   pointer-events: none;
 }
 
+.glide-select__search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--gs-row);
+  margin-bottom: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--gs-menu-border);
+  border-radius: var(--gs-inner-radius);
+  background: color-mix(in srgb, var(--gs-text) 6%, transparent);
+  color: color-mix(in srgb, var(--gs-text) 55%, transparent);
+  transition: border-color 100ms ease, box-shadow 100ms ease;
+}
+
+.glide-select__search:focus-within {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 22%, transparent);
+}
+
+.glide-select__search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--gs-text);
+  font-family: inherit;
+  font-size: var(--gs-font);
+  font-weight: 400;
+  line-height: 1;
+  outline: none;
+}
+
+.glide-select__search input::placeholder {
+  color: color-mix(in srgb, var(--gs-text) 48%, transparent);
+  opacity: 1;
+}
+
+.glide-select__empty {
+  padding: 8px 10px;
+  color: color-mix(in srgb, var(--gs-text) 55%, transparent);
+  font-size: var(--gs-font);
+  line-height: 1.4;
+}
+
 .glide-select__list {
   position: relative;
   display: grid;
@@ -235,6 +281,12 @@
 
 .glide-select__check[data-on] {
   visibility: visible;
+}
+
+@media (max-width: 640px) {
+  .glide-select__search input {
+    font-size: 16px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

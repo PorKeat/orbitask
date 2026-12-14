@@ -106,12 +106,16 @@ function Select({
   defaultValue,
   onValueChange,
   disabled,
+  searchable,
+  searchPlaceholder,
   children,
 }: {
   value?: string;
   defaultValue?: string;
   onValueChange?: (value: string) => void;
   disabled?: boolean;
+  searchable?: boolean;
+  searchPlaceholder?: string;
   children: React.ReactNode;
 }) {
   const parsed: ParsedSelect = { items: [] };
@@ -142,6 +146,8 @@ function Select({
       surfaceColor="var(--surface-control)"
       className={widthClasses}
       leading={parsed.leading}
+      searchable={searchable}
+      searchPlaceholder={searchPlaceholder}
       variant={parsed.variant}
     />
   );

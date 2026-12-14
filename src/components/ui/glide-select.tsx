@@ -15,7 +15,11 @@ import {
 } from "react";
 import { DismissableLayerBranch } from "@radix-ui/react-dismissable-layer";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowDown01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import {
+  ArrowDown01Icon,
+  Search01Icon,
+  Tick02Icon,
+} from "@hugeicons/core-free-icons";
 
 import "./glide-select.css";
 
@@ -59,6 +63,14 @@ const typeaheadIndex = (
   return from;
 };
 
+const filterItems = (items: NormalizedOption[], query: string) => {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return items;
+  return items.filter((item) =>
+    `${textOf(item)} ${item.value}`.toLowerCase().includes(needle),
+  );
+};
+
 export default function GlideSelect({
   options = DEFAULT_OPTIONS,
   value,
@@ -84,6 +96,8 @@ export default function GlideSelect({
   className = "",
   id,
   leading,
+  searchable = false,
+  searchPlaceholder = "Search…",
   variant = "default",
 }: {
   options?: Option[];
@@ -110,6 +124,8 @@ export default function GlideSelect({
   className?: string;
   id?: string;
   leading?: ReactNode;
+  searchable?: boolean;
+  searchPlaceholder?: string;
   variant?: "default" | "ghost";
 }) {
   const items = options.map(norm);
@@ -118,15 +134,21 @@ export default function GlideSelect({
   const selected = items.findIndex((item) => item.value === current);
   const [phase, setPhase] = useState<Phase>("closed");
   const [active, setActive] = useState<number | null>(null);
+  const [query, setQuery] = useState("");
   const [side, setSide] = useState<Side>(placement);
   const [menuPosition, setMenuPosition] = useState<{
     top: number;
     left: number;
     width: number;
+    mode: "fixed" | "absolute";
   } | null>(null);
+  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(
+    null,
+  );
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const pillRef = useRef<HTMLSpanElement>(null);
   const instant = useRef(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -135,6 +157,68 @@ export default function GlideSelect({
   const sizeSpec = SIZES[size] ?? SIZES.md;
   const step = sizeSpec.row + GAP;
   const popOut = Math.round((popDuration * 2) / 3);
+  const filteredItems = searchable ? filterItems(items, query) : items;
+
+  const positionMenu = () => {
+    const element = menuRef.current;
+    const root = rootRef.current;
+    if (!element || !root) return;
+
+    const rect = root.getBoundingClientRect();
+    const menuHeight = element.offsetHeight;
+    const container =
+      portalContainer && portalContainer !== document.body
+        ? portalContainer
+        : null;
+    const boundary = container
+      ? container.getBoundingClientRect()
+      : {
+          top: 0,
+          left: 0,
+          right: window.innerWidth,
+          bottom: window.innerHeight,
+          width: window.innerWidth,
+          height: window.innerHeight,
+        };
+    const borderLeft = container?.clientLeft ?? 0;
+    const borderTop = container?.clientTop ?? 0;
+    const maxWidth = Math.min(320, boundary.width - 16);
+    const nextWidth = Math.min(maxWidth, Math.max(menuWidth, rect.width));
+    const spaceBelow =
+      boundary.bottom - rect.bottom - MENU_GAP - borderTop;
+    const spaceAbove = rect.top - boundary.top - MENU_GAP - borderTop;
+    const nextSide: Side =
+      placement === "bottom" &&
+      menuHeight > spaceBelow &&
+      spaceAbove > spaceBelow
+        ? "top"
+        : placement === "top" &&
+            menuHeight > spaceAbove &&
+            spaceBelow > spaceAbove
+          ? "bottom"
+          : placement;
+    const topViewport =
+      nextSide === "bottom"
+        ? rect.bottom + MENU_GAP
+        : rect.top - menuHeight - MENU_GAP;
+    const rawLeft =
+      align === "left"
+        ? rect.left - boundary.left
+        : rect.right - boundary.left - nextWidth;
+    const left = Math.max(
+      8,
+      Math.min(rawLeft, boundary.width - nextWidth - 8),
+    );
+    setSide(nextSide);
+    setMenuPosition({
+      top: container
+        ? topViewport - boundary.top - borderTop
+        : topViewport,
+      left: container ? left - borderLeft : left,
+      width: nextWidth,
+      mode: container ? "absolute" : "fixed",
+    });
+  };
 
   useLayoutEffect(() => {
     if (phase !== "open") return;
@@ -142,39 +226,9 @@ export default function GlideSelect({
     const root = rootRef.current;
     if (!element || !root) return;
 
-    const position = () => {
-      const rect = root.getBoundingClientRect();
-      const menuHeight = element.offsetHeight;
-      const maxWidth = Math.min(320, window.innerWidth - 16);
-      const nextWidth = Math.min(
-        maxWidth,
-        Math.max(menuWidth, rect.width),
-      );
-      const nextSide: Side =
-        placement === "bottom" &&
-        rect.bottom + menuHeight + MENU_GAP > window.innerHeight
-          ? "top"
-          : placement === "top" &&
-              rect.top - menuHeight - MENU_GAP < 0
-            ? "bottom"
-            : placement;
-      const top =
-        nextSide === "bottom"
-          ? rect.bottom + MENU_GAP
-          : rect.top - menuHeight - MENU_GAP;
-      const rawLeft =
-        align === "left" ? rect.left : rect.right - nextWidth;
-      const left = Math.max(
-        8,
-        Math.min(rawLeft, window.innerWidth - nextWidth - 8),
-      );
-      setSide(nextSide);
-      setMenuPosition({ top, left, width: nextWidth });
-    };
-
-    position();
-    window.addEventListener("resize", position);
-    document.addEventListener("scroll", position, true);
+    positionMenu();
+    window.addEventListener("resize", positionMenu);
+    document.addEventListener("scroll", positionMenu, true);
 
     element.style.transitionDuration = instant.current ? "0ms" : "";
     element.dataset.state = "closed";
@@ -189,11 +243,16 @@ export default function GlideSelect({
       pill.style.transition = "";
     }
     return () => {
-      window.removeEventListener("resize", position);
-      document.removeEventListener("scroll", position, true);
+      window.removeEventListener("resize", positionMenu);
+      document.removeEventListener("scroll", positionMenu, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, placement, align, menuWidth]);
+  }, [phase, placement, align, menuWidth, portalContainer]);
+
+  useLayoutEffect(() => {
+    if (phase === "open") positionMenu();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, phase]);
 
   useLayoutEffect(() => {
     const pill = pillRef.current;
@@ -209,11 +268,27 @@ export default function GlideSelect({
     instant.current = false;
   }, [active, phase, step]);
 
+  useEffect(() => {
+    if (phase !== "open" || !searchable) return undefined;
+    const frame = requestAnimationFrame(() => {
+      searchRef.current?.focus({ preventScroll: true });
+      searchRef.current?.select();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [phase, searchable]);
+
   const open = (viaKey: boolean) => {
     if (disabled) return;
     clearTimeout(closeTimer.current);
     instant.current = true;
+    const dialog = searchable
+      ? rootRef.current?.closest<HTMLElement>(
+          '[data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-content"]',
+        )
+      : null;
+    setPortalContainer(dialog ?? null);
     setMenuPosition(null);
+    setQuery("");
     setActive(selected >= 0 ? selected : viaKey ? 0 : null);
     setPhase("open");
   };
@@ -233,7 +308,7 @@ export default function GlideSelect({
   };
 
   const pick = (index: number, viaKey: boolean) => {
-    const item = items[index];
+    const item = filteredItems[index];
     if (!item) {
       close("instant");
       return;
@@ -247,10 +322,65 @@ export default function GlideSelect({
     triggerRef.current?.focus({ preventScroll: true });
   };
 
+  const updateQuery = (next: string) => {
+    const matches = filterItems(items, next);
+    setQuery(next);
+    instant.current = true;
+    setActive(
+      matches.length > 0
+        ? Math.max(
+            0,
+            matches.findIndex((item) => item.value === current),
+          )
+        : null,
+    );
+  };
+
+  const onSearchKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    const key = event.key;
+    const length = filteredItems.length;
+    const currentIndex = active ?? 0;
+    if (key === "ArrowDown" || key === "ArrowUp") {
+      event.preventDefault();
+      if (length === 0) {
+        setActive(null);
+        return;
+      }
+      instant.current = true;
+      const next =
+        active === null
+          ? key === "ArrowDown"
+            ? 0
+            : length - 1
+          : currentIndex + (key === "ArrowDown" ? 1 : -1);
+      setActive(Math.min(length - 1, Math.max(0, next)));
+    } else if (key === "Home" || key === "End") {
+      event.preventDefault();
+      if (length === 0) {
+        setActive(null);
+        return;
+      }
+      instant.current = true;
+      setActive(key === "Home" ? 0 : length - 1);
+    } else if (key === "Enter") {
+      event.preventDefault();
+      pick(currentIndex, true);
+    } else if (key === "Escape") {
+      event.preventDefault();
+      close("instant");
+      triggerRef.current?.focus({ preventScroll: true });
+    } else if (key === "Tab") {
+      close("instant");
+    }
+  };
+
   const onTriggerKey = (event: KeyboardEvent<HTMLButtonElement>) => {
     const key = event.key;
-    const length = items.length;
-    const currentIndex = active ?? Math.max(0, selected);
+    const length = filteredItems.length;
+    const selectedVisible = filteredItems.findIndex(
+      (item) => item.value === current,
+    );
+    const currentIndex = active ?? Math.max(0, selectedVisible);
     if (phase !== "open") {
       if (
         key === "Enter" ||
@@ -260,16 +390,33 @@ export default function GlideSelect({
       ) {
         event.preventDefault();
         open(true);
+        return;
+      }
+      if (
+        searchable &&
+        key.length === 1 &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey
+      ) {
+        event.preventDefault();
+        open(true);
+        updateQuery(key);
       }
       return;
     }
     const go = (index: number) => {
       event.preventDefault();
+      if (length === 0) return;
       instant.current = true;
       setActive(Math.min(length - 1, Math.max(0, index)));
     };
     if (key === "ArrowDown" || key === "ArrowUp") {
-      go(active === null ? currentIndex : currentIndex + (key === "ArrowDown" ? 1 : -1));
+      go(
+        active === null
+          ? currentIndex
+          : currentIndex + (key === "ArrowDown" ? 1 : -1),
+      );
     } else if (key === "Home" || key === "End") {
       go(key === "Home" ? 0 : length - 1);
     } else if (key === "Enter" || key === " ") {
@@ -278,8 +425,13 @@ export default function GlideSelect({
     } else if (key === "Escape" || key === "Tab") {
       if (key === "Escape") event.preventDefault();
       close("instant");
-    } else if (key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
-      go(typeaheadIndex(items, currentIndex, key));
+    } else if (
+      key.length === 1 &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey
+    ) {
+      go(typeaheadIndex(filteredItems, currentIndex, key));
     }
   };
 
@@ -313,7 +465,7 @@ export default function GlideSelect({
     const currentScrub = scrub.current;
     if (!currentScrub) return null;
     const index = Math.floor((clientY - currentScrub.top - PAD) / step);
-    return index >= 0 && index < items.length ? index : null;
+    return index >= 0 && index < filteredItems.length ? index : null;
   };
 
   const onListDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -393,7 +545,11 @@ export default function GlideSelect({
         aria-haspopup="listbox"
         aria-expanded={phase === "open"}
         aria-controls={`${listId}-list`}
-        aria-activedescendant={active !== null ? `${listId}-${active}` : undefined}
+        aria-activedescendant={
+          active !== null && filteredItems[active]
+            ? `${listId}-${active}`
+            : undefined
+        }
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         disabled={disabled}
@@ -432,13 +588,43 @@ export default function GlideSelect({
               data-align={align}
               style={{
                 ...style,
-                position: "fixed",
+                position: menuPosition?.mode ?? "fixed",
                 top: menuPosition?.top ?? 0,
                 left: menuPosition?.left ?? 0,
                 width: menuPosition?.width ?? menuWidth,
                 visibility: menuPosition ? "visible" : "hidden",
               }}
             >
+              {searchable && (
+                <div className="glide-select__search">
+                  <HugeiconsIcon
+                    icon={Search01Icon}
+                    size={14}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                  <input
+                    ref={searchRef}
+                    type="text"
+                    role="combobox"
+                    aria-expanded="true"
+                    aria-controls={`${listId}-list`}
+                    aria-activedescendant={
+                      active !== null && filteredItems[active]
+                        ? `${listId}-${active}`
+                        : undefined
+                    }
+                    aria-autocomplete="list"
+                    aria-label={searchPlaceholder}
+                    placeholder={searchPlaceholder}
+                    value={query}
+                    onChange={(event) => updateQuery(event.target.value)}
+                    onKeyDown={onSearchKey}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </div>
+              )}
               <div
                 id={`${listId}-list`}
                 role="listbox"
@@ -460,35 +646,45 @@ export default function GlideSelect({
                   className="glide-select__pill"
                   aria-hidden="true"
                 />
-                {items.map((item, index) => (
+                {filteredItems.length === 0 ? (
                   <div
-                    key={item.value}
-                    id={`${listId}-${index}`}
-                    role="option"
-                    aria-selected={index === selected}
-                    data-index={index}
-                    className="glide-select__option"
+                    className="glide-select__empty"
+                    role="status"
+                    aria-live="polite"
                   >
-                    <span className="glide-select__name">{item.label}</span>
-                    {showTags && item.tag ? (
-                      <span className="glide-select__tag">{item.tag}</span>
-                    ) : null}
-                    <span
-                      className="glide-select__check"
-                      data-on={index === selected ? "" : undefined}
-                      aria-hidden="true"
-                    >
-                      <HugeiconsIcon
-                        icon={Tick02Icon}
-                        size={13}
-                        strokeWidth={2.5}
-                      />
-                    </span>
+                    No matches
                   </div>
-                ))}
+                ) : (
+                  filteredItems.map((item, index) => (
+                    <div
+                      key={item.value}
+                      id={`${listId}-${index}`}
+                      role="option"
+                      aria-selected={item.value === current}
+                      data-index={index}
+                      className="glide-select__option"
+                    >
+                      <span className="glide-select__name">{item.label}</span>
+                      {showTags && item.tag ? (
+                        <span className="glide-select__tag">{item.tag}</span>
+                      ) : null}
+                      <span
+                        className="glide-select__check"
+                        data-on={item.value === current ? "" : undefined}
+                        aria-hidden="true"
+                      >
+                        <HugeiconsIcon
+                          icon={Tick02Icon}
+                          size={13}
+                          strokeWidth={2.5}
+                        />
+                      </span>
+                    </div>
+                  ))
+                )}
               </div>
             </DismissableLayerBranch>,
-            document.body,
+            portalContainer ?? document.body,
           )
         : null}
     </div>

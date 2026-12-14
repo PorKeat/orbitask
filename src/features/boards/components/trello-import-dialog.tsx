@@ -561,6 +561,8 @@ export function TrelloImportPanel({
                                 onValueChange={(value) =>
                                   assign(member, value)
                                 }
+                                searchable
+                                searchPlaceholder="Search people…"
                               >
                                 <SelectTrigger
                                   aria-label={`Assign ${member.name} to an Orbitask member`}

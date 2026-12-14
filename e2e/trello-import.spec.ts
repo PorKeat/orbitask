@@ -35,6 +35,16 @@ test("imports a Trello board and maps its members", async ({ page }) => {
         name: "Assign Alice Nguyen to an Orbitask member",
       })
       .click();
+    const search = page.getByRole("combobox", {
+      name: "Search people…",
+    });
+    await expect(search).toBeFocused();
+    await search.fill("zzz");
+    await expect(page.getByText("No matches")).toBeVisible();
+    await search.fill("ali");
+    await expect(
+      page.getByRole("option", { name: /Alice Nguyen/ }),
+    ).toBeVisible();
     await page.getByRole("option", { name: /Alice Nguyen/ }).click();
     await page.getByRole("button", { name: "Import board" }).click();
     await page.waitForURL(/\/b\//, { timeout: 30_000 });
