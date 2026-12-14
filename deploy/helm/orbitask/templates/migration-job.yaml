@@ -35,11 +35,22 @@ spec:
         - name: wait-for-postgres
           image: {{ .Values.postgres.image }}
           imagePullPolicy: IfNotPresent
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "orbitask.secretName" . }}
+                  key: {{ .Values.postgres.auth.usernameKey }}
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "orbitask.secretName" . }}
+                  key: {{ .Values.postgres.auth.databaseKey }}
           command:
             - /bin/sh
             - -c
             - |
-              until pg_isready -h {{ $databaseHost }} -p {{ .Values.migration.databasePort }}; do
+              until pg_isready -h {{ $databaseHost }} -p {{ .Values.migration.databasePort }} -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do
                 echo "waiting for postgres";
                 sleep 2;
               done
