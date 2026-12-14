@@ -90,12 +90,13 @@ async function getAdminToken() {
   return data.access_token;
 }
 
-async function adminRequest(path: string) {
+async function adminRequest(path: string, method = "GET") {
   const { adminUrl, realm } = keycloakTarget();
   const token = await getAdminToken();
   const response = await fetch(
     `${adminUrl}/admin/realms/${realm}${path}`,
     {
+      method,
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
@@ -107,6 +108,42 @@ async function adminRequest(path: string) {
   }
 
   return response;
+}
+
+export async function removeKeycloakSession(
+  keycloakUserId: string,
+  sessionId: string | null,
+): Promise<boolean> {
+  try {
+    if (sessionId) {
+      const sessionsResponse = await adminRequest(
+        `/users/${encodeURIComponent(keycloakUserId)}/sessions`,
+      );
+      const sessions = (await sessionsResponse.json()) as Array<{
+        id?: string;
+      }>;
+
+      if (sessions.some((session) => session.id === sessionId)) {
+        await adminRequest(
+          `/sessions/${encodeURIComponent(sessionId)}`,
+          "DELETE",
+        );
+        return true;
+      }
+    }
+
+    // No usable session id, or it is no longer active. A newer Keycloak SSO
+    // session may still be alive in this browser, so end the user's sessions
+    // rather than leaving a silent SSO session behind.
+    await adminRequest(
+      `/users/${encodeURIComponent(keycloakUserId)}/logout`,
+      "POST",
+    );
+    return true;
+  } catch (error) {
+    console.error("Could not end the Keycloak session", error);
+    return false;
+  }
 }
 
 function toUser(user: KeycloakUserResponse): KeycloakUser | null {
