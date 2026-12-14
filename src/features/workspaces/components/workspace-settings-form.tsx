@@ -17,6 +17,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ColorPicker } from "@/components/ui/color-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -31,7 +32,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { BoardVisibilitySelect } from "@/features/boards/components/board-visibility-select";
 import { deleteWorkspace, updateWorkspace } from "@/features/workspaces/actions";
 import { WORKSPACE_COLORS } from "@/lib/covers";
-import { cn } from "@/lib/utils";
 
 export function WorkspaceSettingsForm({
   workspaceId,
@@ -134,23 +134,12 @@ export function WorkspaceSettingsForm({
           </div>
           <div className="space-y-2">
             <Label>Color</Label>
-            <div className="flex flex-wrap gap-2">
-              {WORKSPACE_COLORS.map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  aria-label={`Select color ${option}`}
-                  aria-pressed={nextColor === option}
-                  onClick={() => setNextColor(option)}
-                  disabled={!canManage}
-                  className={cn(
-                    "size-8 rounded-lg ring-offset-2 ring-offset-card transition-transform hover:scale-105 disabled:opacity-50",
-                    nextColor === option ? "ring-2 ring-foreground" : "ring-1 ring-border",
-                  )}
-                  style={{ backgroundColor: option }}
-                />
-              ))}
-            </div>
+            <ColorPicker
+              value={nextColor}
+              onChange={setNextColor}
+              presets={WORKSPACE_COLORS}
+              disabled={!canManage}
+            />
           </div>
         </div>
 

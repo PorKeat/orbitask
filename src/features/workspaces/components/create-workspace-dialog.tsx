@@ -6,6 +6,7 @@ import { ArrowUpRight, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { ColorPicker } from "@/components/ui/color-picker";
 import {
   Dialog,
   DialogContent,
@@ -18,7 +19,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createWorkspace } from "@/features/workspaces/actions";
 import { WORKSPACE_COLORS } from "@/lib/covers";
-import { cn } from "@/lib/utils";
 
 export function CreateWorkspaceDialog({
   open,
@@ -85,22 +85,11 @@ export function CreateWorkspaceDialog({
 
           <div className="space-y-2">
             <Label>Color</Label>
-            <div className="flex flex-wrap gap-2">
-              {WORKSPACE_COLORS.map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  aria-label={`Select color ${option}`}
-                  aria-pressed={color === option}
-                  onClick={() => setColor(option)}
-                  className={cn(
-                    "size-8 rounded-lg ring-offset-2 ring-offset-popover transition-transform hover:scale-105",
-                    color === option ? "ring-2 ring-foreground" : "ring-1 ring-white/10",
-                  )}
-                  style={{ backgroundColor: option }}
-                />
-              ))}
-            </div>
+            <ColorPicker
+              value={color}
+              onChange={setColor}
+              presets={WORKSPACE_COLORS}
+            />
           </div>
         </div>
 

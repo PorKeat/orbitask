@@ -24,6 +24,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ColorPicker } from "@/components/ui/color-picker";
 import {
   Dialog,
   DialogContent,
@@ -424,22 +425,11 @@ export function ManageLabelsDialog({
               if (event.key === "Enter") submit();
             }}
           />
-          <div className="flex flex-wrap gap-1.5">
-            {LABEL_COLORS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                aria-label={option.name}
-                aria-pressed={color === option.value}
-                onClick={() => setColor(option.value)}
-                className={cn(
-                  "size-6 rounded-md ring-offset-2 ring-offset-popover transition-transform hover:scale-110",
-                  color === option.value ? "ring-2 ring-foreground" : "ring-1 ring-border",
-                )}
-                style={{ backgroundColor: option.value }}
-              />
-            ))}
-          </div>
+          <ColorPicker
+            value={color}
+            onChange={setColor}
+            presets={LABEL_COLORS}
+          />
           <Button onClick={submit} disabled={pending} className="w-full">
             {pending ? (
               <Loader2 className="size-4 animate-spin" />

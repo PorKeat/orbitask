@@ -62,6 +62,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ColorPicker } from "@/components/ui/color-picker";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -610,39 +611,13 @@ export const SortableList = memo(function SortableList({
               color.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid grid-cols-6 gap-2">
-            <button
-              type="button"
-              onClick={() => setColorDraft("")}
-              aria-label="No color"
-              aria-pressed={!colorDraft}
-              className={cn(
-                "grid h-9 place-items-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-muted",
-                !colorDraft && "ring-2 ring-foreground",
-              )}
-            >
-              <Eraser className="size-3.5" />
-            </button>
-            {WORKSPACE_COLORS.map((option) => {
-              const selected = colorDraft === option;
-              return (
-                <button
-                  key={option}
-                  type="button"
-                  onClick={() => setColorDraft(option)}
-                  aria-label={`Use list color ${option}`}
-                  aria-pressed={selected}
-                  className={cn(
-                    "grid h-9 place-items-center rounded-lg transition-transform hover:scale-105",
-                    selected && "ring-2 ring-foreground ring-offset-2 ring-offset-card",
-                  )}
-                  style={{ backgroundColor: option }}
-                >
-                  {selected && <Check className="size-3.5 text-white" />}
-                </button>
-              );
-            })}
-          </div>
+          <ColorPicker
+            value={colorDraft}
+            onChange={setColorDraft}
+            presets={WORKSPACE_COLORS}
+            allowClear
+            clearLabel="No color"
+          />
           <DialogFooter>
             <Button
               variant="outline"

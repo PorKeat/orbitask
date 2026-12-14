@@ -40,6 +40,7 @@ import {
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { ColorPicker } from "@/components/ui/color-picker";
 import {
   Dialog,
   DialogClose,
@@ -878,26 +879,11 @@ export function BoardFlowDialog({
 
                 <div className="space-y-2">
                   <Label>Color</Label>
-                  <div className="flex flex-wrap gap-2">
-                    {LABEL_COLORS.map((color) => (
-                      <button
-                        key={color.value}
-                        type="button"
-                        aria-label={color.name}
-                        aria-pressed={
-                          selectedNode.data.color === color.value
-                        }
-                        onClick={() => updateSelected({ color: color.value })}
-                        className={cn(
-                          "size-6 rounded-full border-2 transition-transform hover:scale-110",
-                          selectedNode.data.color === color.value
-                            ? "border-foreground"
-                            : "border-transparent",
-                        )}
-                        style={{ backgroundColor: color.value }}
-                      />
-                    ))}
-                  </div>
+                  <ColorPicker
+                    value={selectedNode.data.color}
+                    onChange={(color) => updateSelected({ color })}
+                    presets={LABEL_COLORS}
+                  />
                 </div>
 
                 <div className="space-y-2">
