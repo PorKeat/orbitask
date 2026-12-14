@@ -50,37 +50,36 @@ The realtime service exposes `GET /health` on `3001`; the worker exposes
 
 ## 2. Keycloak
 
-Create one confidential OpenID client per environment in the existing
-`unity-workspace` Keycloak:
+Production uses the existing `unity-workspace` realm so existing Unity users
+can sign in. Create one confidential OpenID client:
 
-| Environment | Realm | Client | Redirect URI | Web origin |
-| --- | --- | --- | --- | --- |
-| Staging | `orbitask-staging` | `orbitask-web` | `https://orbitask-staging.unity-workspace.com/api/auth/callback/keycloak` | `https://orbitask-staging.unity-workspace.com` |
-| Production | `orbitask` | `orbitask-web` | `https://orbitask.unity-workspace.com/api/auth/callback/keycloak` | `https://orbitask.unity-workspace.com` |
+| Realm | Client | Redirect URI | Web origin |
+| --- | --- | --- | --- |
+| `unity-workspace` | `orbitask-web` | `https://orbitask.unity-workspace.com/api/auth/callback/keycloak` | `https://orbitask.unity-workspace.com` |
 
-Use the client secret for `AUTH_KEYCLOAK_SECRET`. The Keycloak Admin API uses a
-dedicated service account with `view-users`; store its username and password as
-`KEYCLOAK_ADMIN_USERNAME` / `KEYCLOAK_ADMIN_PASSWORD`.
+Use the client secret for `AUTH_KEYCLOAK_SECRET`. Set
+`AUTH_KEYCLOAK_ISSUER=https://auth.unity-workspace.com/realms/unity-workspace`.
+The Keycloak Admin API uses the master admin account for user search; store its
+username and password as `KEYCLOAK_ADMIN_USERNAME` /
+`KEYCLOAK_ADMIN_PASSWORD` and keep `KEYCLOAK_ADMIN_REALM=master`.
 
-If you reuse an existing realm, change `AUTH_KEYCLOAK_ISSUER` and
-`KEYCLOAK_ADMIN_REALM` in the GitOps values instead.
+A separate `orbitask` realm is optional if you want tenant isolation; it starts
+with no users and would need its own user provisioning.
 
 ## 3. MinIO
 
 The existing MinIO AIStor endpoint is `https://10.1.18.7:9000`. Its certificate
 is private and includes the IP SAN, so the web pod must trust its CA.
 
-1. Create private buckets `orbitask` and `orbitask-staging`.
-2. Create a scoped user per environment with read/write access only to its
+1. Create the private bucket `orbitask`.
+2. Create a scoped user `orbitask-app` with read/write access only to that
    bucket, and put the keys in Vault as `S3_ACCESS_KEY_ID` and
    `S3_SECRET_ACCESS_KEY`.
 3. Copy the MinIO CA/leaf certificate from the MinIO host and create the CA
-   secret in both namespaces:
+   secret:
 
    ```bash
    kubectl -n orbitask create secret generic orbitask-minio-ca \
-     --from-file=ca.crt=minio-ca.crt
-   kubectl -n orbitask-staging create secret generic orbitask-minio-ca \
      --from-file=ca.crt=minio-ca.crt
    ```
 
@@ -89,8 +88,8 @@ is private and includes the IP SAN, so the web pod must trust its CA.
 
 ## 4. Vault secrets
 
-Create the paths `secret/orbitask/prod` and `secret/orbitask/staging` (KV v1)
-with these keys:
+Create the production path `secret/orbitask/prod` (the `secret/` mount is
+KV v2; the bootstrap script handles the nested `data` object) with these keys:
 
 ```text
 AUTH_SECRET
@@ -151,15 +150,23 @@ values.
 
 ## 6. DNS and TLS
 
-Create these records in Cloudflare and point them at `10.1.18.200`:
+Point the Cloudflare-proxied `orbitask.unity-workspace.com` record at the
+cluster ingress. The zone already uses Cloudflare in front of Traefik at
+`10.1.18.200`, and the cluster has a wildcard `*.unity-workspace.com`
+certificate in `jitsi/unity-meet-prod-tls`.
 
-- `orbitask.unity-workspace.com`
-- `orbitask-staging.unity-workspace.com`
+Copy that certificate into the new namespace rather than issuing a new one:
 
-For cert-manager HTTP-01, keep the Cloudflare proxy **off** until the
-certificate is issued, or switch the ClusterIssuer to DNS-01. The ingress uses
-the `websecure` Traefik entrypoint and requests a certificate through
-`letsencrypt-prod`.
+```bash
+kubectl -n jitsi get secret unity-meet-prod-tls -o jsonpath='{.data.tls\.crt}' | base64 -d > /tmp/orbitask.crt
+kubectl -n jitsi get secret unity-meet-prod-tls -o jsonpath='{.data.tls\.key}' | base64 -d > /tmp/orbitask.key
+kubectl -n orbitask create secret tls orbitask-web-tls --cert=/tmp/orbitask.crt --key=/tmp/orbitask.key
+rm -f /tmp/orbitask.crt /tmp/orbitask.key
+```
+
+The ingress uses the `websecure` Traefik entrypoint and the
+`orbitask-web-tls` secret. It intentionally has no cert-manager annotation, so
+it does not interfere with the existing certificates.
 
 The realtime service is exposed on the same host under
 `/realtime/socket.io`. No separate realtime DNS record or certificate is
@@ -179,16 +186,18 @@ bootstrap/namespaces.yaml
 ```
 
 Argo CD v3.5.5 is reachable at `https://argocd.unity-workspace.com` and already
-manages `jitsi-meet-cluster`. Read-only deploy keys for both repositories are already registered in Argo CD
-and the `orbitask` AppProject exists. Create the namespaces on the workload
-cluster, then apply the Applications with the Argo CD CLI:
+manages `jitsi-meet-cluster`. Read-only deploy keys for both repositories are
+registered and the `orbitask` AppProject exists. The production rollout creates
+only the `orbitask` namespace and the production Application:
 
 ```bash
-kubectl apply -f bootstrap/namespaces.yaml
+kubectl apply -f bootstrap/namespaces.yaml   # or create only the orbitask namespace
 argocd proj create orbitask -f argocd/project.yaml --upsert
-argocd app create -f argocd/application-staging.yaml
 argocd app create -f argocd/application-prod.yaml
 ```
+
+The staging values and Application remain in the repository as an optional
+future environment, but are not applied for this deployment.
 
 Both applications use two SSH sources (Argo CD has read-only deploy keys for
 each repository):
@@ -196,9 +205,8 @@ each repository):
 1. `git@github.com:PorKeat/orbitask.git`, path `deploy/helm/orbitask`.
 2. `git@github.com:PorKeat/orbitask-gitops.git`, ref `values`.
 
-Argo CD renders the chart with the environment values file. The Applications
-target `https://10.1.18.10:6443` and namespaces `orbitask-staging` and
-`orbitask`.
+Argo CD renders the chart with the production values file. The Application
+targets `https://10.1.18.10:6443` and namespace `orbitask`.
 
 The migration Job is an Argo sync hook in wave `1`; the web, realtime, and
 worker Deployments are wave `2`; the Ingress is wave `3`.
@@ -228,23 +236,25 @@ Argo CD polls the GitOps repository and syncs the changed image tag. The
 production Application is automated, but the image tag only changes when a
 `v*` tag is pushed.
 
-## 9. First rollout
+## 9. Production rollout
 
-1. Build and push the first staging image (or push a commit to `main`).
-2. Confirm the staging values file has the new SHA tag.
-3. Watch the staging Application:
+1. Confirm the production values file points at `ghcr.io/porkeat/orbitask`
+   with a tested tag.
+2. Watch the Application:
 
    ```bash
-   argocd app get orbitask-staging
-   kubectl -n orbitask-staging get pods,svc,ingress,pvc
+   argocd app get orbitask-prod
+   kubectl -n orbitask get pods,svc,ingress,pvc
    ```
 
-4. Run the staging smoke test: Keycloak login, create a workspace, board, list,
-   and card; upload an image; open the board in two browsers; comment and verify
-   realtime refresh; trigger a mention and verify the email worker; export JSON
-   and CSV; search a place and save a map pin; load the PWA offline.
-5. Promote to production by pushing a `v*` tag.
-6. Verify DNS, TLS, login, uploads, realtime, and email in production.
+3. Run the production smoke test: Keycloak login, create a workspace, board,
+   list, and card; upload an image; open the board in two browsers; comment and
+   verify realtime refresh; export JSON and CSV; search a place and save a map
+   pin; load the PWA offline.
+4. Email starts on the log driver. Set `EMAIL_DRIVER=resend`, add
+   `RESEND_API_KEY`, and restart the worker after the sending domain has SPF,
+   DKIM, and DMARC configured.
+5. Verify DNS, TLS, login, uploads, realtime, and email.
 
 ## 10. Operations
 
