@@ -6,6 +6,7 @@ import { safeAction } from "@/lib/actions";
 import type { ActionResult } from "@/lib/action-state";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { notifyUser } from "@/lib/realtime";
 
 export async function markNotificationRead(
   notificationId: string,
@@ -13,10 +14,11 @@ export async function markNotificationRead(
   return safeAction(async () => {
     const id = z.string().min(1).parse(notificationId);
     const user = await requireUser();
-    await prisma.notification.updateMany({
+    const result = await prisma.notification.updateMany({
       where: { id, userId: user.id, readAt: null },
       data: { readAt: new Date() },
     });
+    if (result.count > 0) await notifyUser(user.id);
     return undefined;
   });
 }
@@ -26,10 +28,11 @@ export async function markAllNotificationsRead(): Promise<
 > {
   return safeAction(async () => {
     const user = await requireUser();
-    await prisma.notification.updateMany({
+    const result = await prisma.notification.updateMany({
       where: { userId: user.id, readAt: null },
       data: { readAt: new Date() },
     });
+    if (result.count > 0) await notifyUser(user.id);
     return undefined;
   });
 }

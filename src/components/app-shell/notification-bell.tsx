@@ -145,8 +145,10 @@ export function NotificationBell({
                       );
                       if (!result.ok) toast.error(result.error);
                       setOpen(false);
-                      router.push(notification.url);
-                      router.refresh();
+                      // A full navigation guarantees the server renders the
+                      // updated unread count; push + refresh can race and
+                      // leave the bell showing the old count.
+                      window.location.assign(notification.url);
                     });
                   }}
                   className={cn(
