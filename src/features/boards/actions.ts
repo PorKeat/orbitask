@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import type { Prisma } from "@prisma/client";
 import { generateKeyBetween } from "fractional-indexing";
@@ -15,7 +16,20 @@ import { methodologyProfile } from "@/lib/methodology";
 import { recordBoardView } from "@/lib/queries";
 import { notifyBoard, notifyWorkspace } from "@/lib/realtime";
 import { deleteObject, deletePrefix } from "@/lib/storage";
-import { normalizeWorkflow, type BoardWorkflow } from "@/lib/workflow";
+import {
+  TRELLO_IMPORT_LIMITS,
+  trelloDoneListId,
+  trelloListRole,
+  type TrelloImportCard,
+  type TrelloImportLabel,
+  type TrelloImportList,
+} from "@/lib/trello-import";
+import type { WorkspaceMemberOption } from "@/lib/types";
+import {
+  defaultWorkflow,
+  normalizeWorkflow,
+  type BoardWorkflow,
+} from "@/lib/workflow";
 
 const boardName = z
   .string()
@@ -158,6 +172,456 @@ export async function createBoard(input: {
     revalidatePath("/boards");
     revalidatePath(`/w/${data.workspaceId}`);
     return { boardId: board.id, workspaceId: board.workspaceId };
+  });
+}
+
+const trelloImportListSchema = z.object({
+  id: z.string().min(1).max(120),
+  title: z.string().trim().min(1).max(80),
+  position: z.number().finite(),
+  archived: z.boolean(),
+});
+
+const trelloImportLabelSchema = z.object({
+  id: z.string().min(1).max(120),
+  name: z.string().trim().min(1).max(40),
+  color: z.string().regex(/^#[0-9a-f]{6}$/i),
+});
+
+const trelloImportChecklistItemSchema = z.object({
+  content: z.string().trim().min(1).max(300),
+  done: z.boolean(),
+});
+
+const trelloImportChecklistSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  items: z
+    .array(trelloImportChecklistItemSchema)
+    .max(TRELLO_IMPORT_LIMITS.itemsPerChecklist),
+});
+
+const trelloImportCardSchema = z.object({
+  id: z.string().min(1).max(120),
+  title: z.string().trim().min(1).max(250),
+  description: z.string().max(10_000),
+  listId: z.string().min(1).max(120),
+  position: z.number().finite(),
+  archived: z.boolean(),
+  completed: z.boolean(),
+  completedAt: z.string().max(40).nullable(),
+  dueAt: z.string().max(40).nullable(),
+  startAt: z.string().max(40).nullable(),
+  labelIds: z.array(z.string().min(1).max(120)).max(50),
+  memberIds: z.array(z.string().min(1).max(120)).max(50),
+  checklists: z
+    .array(trelloImportChecklistSchema)
+    .max(TRELLO_IMPORT_LIMITS.checklistsPerCard),
+});
+
+const trelloImportSchema = z.object({
+  workspaceId: z.string().min(1),
+  name: boardName,
+  lists: z
+    .array(trelloImportListSchema)
+    .min(1, "The board needs at least one list.")
+    .max(TRELLO_IMPORT_LIMITS.lists),
+  labels: z
+    .array(trelloImportLabelSchema)
+    .max(TRELLO_IMPORT_LIMITS.labels),
+  cards: z.array(trelloImportCardSchema).max(TRELLO_IMPORT_LIMITS.cards),
+  memberMap: z.record(
+    z.string().min(1).max(120),
+    z.string().min(1).max(120).nullable(),
+  ),
+});
+
+function uniqueById<T extends { id: string }>(entries: T[]) {
+  const seen = new Set<string>();
+  return entries.filter((entry) => {
+    if (seen.has(entry.id)) return false;
+    seen.add(entry.id);
+    return true;
+  });
+}
+
+function orderedPositions<T extends { id: string; position: number }>(
+  entries: T[],
+) {
+  const positions = new Map<string, string>();
+  let previous: string | null = null;
+  for (const entry of [...entries].sort(
+    (a, b) => a.position - b.position,
+  )) {
+    previous = generateKeyBetween(previous, null);
+    positions.set(entry.id, previous);
+  }
+  return positions;
+}
+
+function importDate(value: string | null) {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+async function insertInChunks<T>(
+  rows: T[],
+  insert: (chunk: T[]) => Promise<unknown>,
+) {
+  const chunkSize = 400;
+  for (let index = 0; index < rows.length; index += chunkSize) {
+    await insert(rows.slice(index, index + chunkSize));
+  }
+}
+
+export async function getWorkspaceImportMembers(
+  workspaceId: string,
+): Promise<
+  ActionResult<{
+    currentUserId: string;
+    members: WorkspaceMemberOption[];
+  }>
+> {
+  return safeAction(async () => {
+    const data = z.string().min(1).parse(workspaceId);
+    const { user } = await requireWorkspaceAccess(data);
+    const members = await prisma.workspaceMember.findMany({
+      where: { workspaceId: data },
+      select: {
+        role: true,
+        user: {
+          select: { id: true, name: true, email: true, image: true },
+        },
+      },
+    });
+
+    return {
+      currentUserId: user.id,
+      members: members
+        .map((membership) => ({
+          id: membership.user.id,
+          name: membership.user.name,
+          email: membership.user.email,
+          image: membership.user.image,
+          role: membership.role,
+        }))
+        .sort((a, b) =>
+          (a.name ?? a.email ?? "").localeCompare(
+            b.name ?? b.email ?? "",
+            undefined,
+            { sensitivity: "base" },
+          ),
+        ),
+    };
+  });
+}
+
+export async function importTrelloBoard(input: {
+  workspaceId: string;
+  name: string;
+  lists: TrelloImportList[];
+  labels: TrelloImportLabel[];
+  cards: TrelloImportCard[];
+  memberMap: Record<string, string | null>;
+}): Promise<
+  ActionResult<{
+    boardId: string;
+    workspaceId: string;
+    lists: number;
+    cards: number;
+    archivedCards: number;
+    labels: number;
+    assignments: number;
+  }>
+> {
+  return safeAction(async () => {
+    const data = trelloImportSchema.parse(input);
+    const { user, workspace, membership } = await requireWorkspaceAccess(
+      data.workspaceId,
+      "MEMBER",
+    );
+    if (!workspace.membersCanCreateBoards && membership.role === "MEMBER") {
+      throw new Error("Only workspace admins can create boards.");
+    }
+
+    const workspaceMembers = await prisma.workspaceMember.findMany({
+      where: { workspaceId: data.workspaceId },
+      select: { userId: true },
+    });
+    const workspaceUserIds = new Set(
+      workspaceMembers.map((member) => member.userId),
+    );
+
+    const mappedUsers = new Map<string, string>();
+    for (const [trelloMemberId, userId] of Object.entries(data.memberMap)) {
+      if (!userId) continue;
+      if (!workspaceUserIds.has(userId)) {
+        throw new Error(
+          "Someone in the member mapping is no longer in this workspace. Refresh and try again.",
+        );
+      }
+      mappedUsers.set(trelloMemberId, userId);
+    }
+
+    const lists = uniqueById(data.lists).sort(
+      (a, b) => a.position - b.position,
+    );
+    const labels = uniqueById(data.labels);
+    const cards = uniqueById(data.cards);
+    const openLists = lists.filter((list) => !list.archived);
+    if (openLists.length === 0) {
+      throw new Error("This board has no open lists to import.");
+    }
+
+    const profile = methodologyProfile("KANBAN");
+    const now = new Date();
+    const doneTrelloListId = trelloDoneListId(lists);
+
+    const result = await prisma.$transaction(
+      async (tx) => {
+        const board = await tx.board.create({
+          data: {
+            workspaceId: data.workspaceId,
+            name: data.name,
+            coverPreset: "orbit",
+            methodology: "KANBAN",
+            definitionOfDone: profile.defaultDefinitionOfDone,
+            visibility: workspace.defaultBoardVisibility,
+            createdById: user.id,
+          },
+        });
+
+        const listIdByTrello = new Map<string, string>();
+        const listPositions = orderedPositions(lists);
+        const listRows: Prisma.ListCreateManyInput[] = lists.map((list) => {
+          const id = randomUUID();
+          const position = listPositions.get(list.id);
+          if (!position) throw new Error("Could not order the imported lists.");
+          listIdByTrello.set(list.id, id);
+          return {
+            id,
+            boardId: board.id,
+            title: list.title,
+            position,
+            archivedAt: list.archived ? now : null,
+          };
+        });
+        await insertInChunks(listRows, (chunk) =>
+          tx.list.createMany({ data: chunk }),
+        );
+
+        const workflowLists = openLists.map((list) => ({
+          id: listIdByTrello.get(list.id) as string,
+          title: list.title,
+          color: null,
+        }));
+        const workflow = defaultWorkflow(workflowLists);
+        const roleByLocalList = new Map(
+          openLists.map((list) => [
+            listIdByTrello.get(list.id) as string,
+            trelloListRole(list.title),
+          ]),
+        );
+        const doneLocalListId = doneTrelloListId
+          ? (listIdByTrello.get(doneTrelloListId) ?? null)
+          : null;
+        for (const node of workflow.nodes) {
+          if (node.kind !== "list" || !node.listId) continue;
+          const role = roleByLocalList.get(node.listId);
+          if (doneLocalListId) {
+            node.role =
+              node.listId === doneLocalListId
+                ? "done"
+                : role === "error"
+                  ? "error"
+                  : role === "issue"
+                    ? "issue"
+                    : "normal";
+          } else if (role === "error" || role === "issue") {
+            node.role = role;
+          }
+        }
+        const roleColors = {
+          done: "#22C55E",
+          issue: "#F59E0B",
+          error: "#EF4444",
+        } as const;
+        for (const node of workflow.nodes) {
+          if (node.role === "normal") continue;
+          node.color = roleColors[node.role];
+        }
+        await tx.board.update({
+          where: { id: board.id },
+          data: { workflow: workflow as unknown as Prisma.InputJsonValue },
+        });
+
+        const labelIdByTrello = new Map<string, string>();
+        const labelRows: Prisma.LabelCreateManyInput[] = labels.map(
+          (label) => {
+            const id = randomUUID();
+            labelIdByTrello.set(label.id, id);
+            return {
+              id,
+              boardId: board.id,
+              name: label.name,
+              color: label.color,
+            };
+          },
+        );
+        await insertInChunks(labelRows, (chunk) =>
+          tx.label.createMany({ data: chunk }),
+        );
+
+        const cardPositions = new Map<string, string>();
+        const cardsByList = new Map<string, TrelloImportCard[]>();
+        for (const card of cards) {
+          const listCards = cardsByList.get(card.listId) ?? [];
+          listCards.push(card);
+          cardsByList.set(card.listId, listCards);
+        }
+        for (const listCards of cardsByList.values()) {
+          let previous: string | null = null;
+          for (const card of [...listCards].sort(
+            (a, b) => a.position - b.position,
+          )) {
+            previous = generateKeyBetween(previous, null);
+            cardPositions.set(card.id, previous);
+          }
+        }
+
+        const cardIdByTrello = new Map<string, string>();
+        const cardRows: Prisma.CardCreateManyInput[] = [];
+        const listArchived = new Map(
+          lists.map((list) => [list.id, list.archived]),
+        );
+        for (const card of cards) {
+          const listId = listIdByTrello.get(card.listId);
+          if (!listId) continue;
+          const id = randomUUID();
+          const position = cardPositions.get(card.id);
+          if (!position) throw new Error("Could not order the imported cards.");
+          const completed = card.completed || card.listId === doneTrelloListId;
+          const completedAt = completed
+            ? (importDate(card.completedAt) ?? now)
+            : null;
+          cardIdByTrello.set(card.id, id);
+          cardRows.push({
+            id,
+            boardId: board.id,
+            listId,
+            title: card.title,
+            description: card.description,
+            position,
+            dueAt: importDate(card.dueAt),
+            startDate: importDate(card.startAt),
+            completed,
+            completedAt,
+            archivedAt:
+              card.archived || listArchived.get(card.listId) ? now : null,
+            createdById: user.id,
+          });
+        }
+        await insertInChunks(cardRows, (chunk) =>
+          tx.card.createMany({ data: chunk }),
+        );
+
+        const cardLabelRows: Prisma.CardLabelCreateManyInput[] = [];
+        const cardMemberRows: Prisma.CardMemberCreateManyInput[] = [];
+        let assignments = 0;
+        for (const card of cards) {
+          const cardId = cardIdByTrello.get(card.id);
+          if (!cardId) continue;
+
+          const seenLabels = new Set<string>();
+          for (const trelloLabelId of card.labelIds) {
+            const labelId = labelIdByTrello.get(trelloLabelId);
+            if (!labelId || seenLabels.has(labelId)) continue;
+            seenLabels.add(labelId);
+            cardLabelRows.push({ cardId, labelId });
+          }
+
+          const seenMembers = new Set<string>();
+          for (const trelloMemberId of card.memberIds) {
+            const userId = mappedUsers.get(trelloMemberId);
+            if (!userId || seenMembers.has(userId)) continue;
+            seenMembers.add(userId);
+            cardMemberRows.push({ cardId, userId });
+          }
+          if (seenMembers.size > 0) assignments += 1;
+        }
+        await insertInChunks(cardLabelRows, (chunk) =>
+          tx.cardLabel.createMany({ data: chunk }),
+        );
+        await insertInChunks(cardMemberRows, (chunk) =>
+          tx.cardMember.createMany({ data: chunk }),
+        );
+
+        const checklistRows: Prisma.ChecklistCreateManyInput[] = [];
+        const checklistItemRows: Prisma.ChecklistItemCreateManyInput[] = [];
+        for (const card of cards) {
+          const cardId = cardIdByTrello.get(card.id);
+          if (!cardId) continue;
+          let checklistPosition: string | null = null;
+          for (const checklist of card.checklists) {
+            checklistPosition = generateKeyBetween(checklistPosition, null);
+            const checklistId = randomUUID();
+            checklistRows.push({
+              id: checklistId,
+              cardId,
+              title: checklist.title,
+              position: checklistPosition,
+            });
+            let itemPosition: string | null = null;
+            for (const item of checklist.items) {
+              itemPosition = generateKeyBetween(itemPosition, null);
+              checklistItemRows.push({
+                id: randomUUID(),
+                checklistId,
+                content: item.content,
+                done: item.done,
+                position: itemPosition,
+              });
+            }
+          }
+        }
+        await insertInChunks(checklistRows, (chunk) =>
+          tx.checklist.createMany({ data: chunk }),
+        );
+        await insertInChunks(checklistItemRows, (chunk) =>
+          tx.checklistItem.createMany({ data: chunk }),
+        );
+
+        return {
+          boardId: board.id,
+          workspaceId: board.workspaceId,
+          lists: openLists.length,
+          cards: cardRows.length,
+          archivedCards: cardRows.filter((card) => card.archivedAt).length,
+          labels: labelRows.length,
+          assignments,
+        };
+      },
+      { maxWait: 10_000, timeout: 30_000 },
+    );
+
+    await recordAudit({
+      workspaceId: data.workspaceId,
+      boardId: result.boardId,
+      actorId: user.id,
+      action: "board.imported",
+      entityType: "board",
+      entityId: result.boardId,
+      summary: `Imported Trello board “${data.name}” (${result.lists} lists, ${result.cards} cards)`,
+    });
+    await Promise.all([
+      notifyBoard(result.boardId, user.id),
+      notifyWorkspace(data.workspaceId, user.id),
+    ]);
+    revalidatePath("/");
+    revalidatePath("/boards");
+    revalidatePath(`/b/${result.boardId}`);
+    revalidatePath(`/w/${data.workspaceId}`);
+    return result;
   });
 }
 

@@ -27,6 +27,7 @@ import {
   Star,
   Tag,
   Trash2,
+  Upload,
   Users,
   Workflow,
   X,
@@ -84,6 +85,7 @@ import {
 import { ArchivedListsDialog } from "@/features/boards/components/archived-lists-dialog";
 import { ArchivedCardsDialog } from "@/features/boards/components/archived-cards-dialog";
 import { BoardExportDialog } from "@/features/boards/components/board-export-dialog";
+import { TrelloImportDialog } from "@/features/boards/components/trello-import-dialog";
 import { BoardPreferencesDialog } from "@/features/boards/components/board-preferences-dialog";
 import { BoardVisibilityDialog } from "@/features/boards/components/board-visibility-dialog";
 import { visibilityMeta } from "@/features/boards/components/board-visibility-select";
@@ -153,6 +155,7 @@ type HeaderBoard = {
     name: string;
     color: string;
     membersCanInvite: boolean;
+    membersCanCreateBoards: boolean;
     members: BoardMember[];
   };
 };
@@ -211,6 +214,7 @@ export function BoardHeader({
   const [archivedListsOpen, setArchivedListsOpen] = useState(false);
   const [archivedCardsOpen, setArchivedCardsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -234,6 +238,8 @@ export function BoardHeader({
   const VisibilityIcon = visibility.icon;
   const profile = methodologyProfile(board.methodology);
   const canInvite = role !== "MEMBER" || board.workspace.membersCanInvite;
+  const canCreateBoard =
+    role !== "MEMBER" || board.workspace.membersCanCreateBoards;
   const onlineIds = useMemo(
     () => new Set(presence.map((member) => member.id)),
     [presence],
@@ -867,6 +873,12 @@ export function BoardHeader({
                 <Download className="size-4" />
                 Export board
               </DropdownMenuItem>
+              {canCreateBoard && (
+                <DropdownMenuItem onSelect={() => setImportOpen(true)}>
+                  <Upload className="size-4" />
+                  Import from Trello
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onSelect={() => setArchivedCardsOpen(true)}
@@ -974,6 +986,12 @@ export function BoardHeader({
         boardName={board.name}
         open={exportOpen}
         onOpenChange={setExportOpen}
+      />
+      <TrelloImportDialog
+        workspaceId={board.workspace.id}
+        workspaceName={board.workspace.name}
+        open={importOpen}
+        onOpenChange={setImportOpen}
       />
 
       <Dialog open={switchOpen} onOpenChange={setSwitchOpen}>

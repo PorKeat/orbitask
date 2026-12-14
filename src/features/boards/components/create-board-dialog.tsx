@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/select";
 import { createBoard } from "@/features/boards/actions";
 import { BoardVisibilitySelect } from "@/features/boards/components/board-visibility-select";
+import { TrelloImportPanel } from "@/features/boards/components/trello-import-dialog";
 import {
   BOARD_COVERS,
   coverStyle,
@@ -68,6 +69,7 @@ export function CreateBoardDialog({
   const [visibility, setVisibility] =
     useState<BoardVisibility>("WORKSPACE");
   const [touched, setTouched] = useState(false);
+  const [mode, setMode] = useState<"create" | "import">("create");
 
   const coverDropzone = useDropzone({
     accept: {
@@ -106,6 +108,7 @@ export function CreateBoardDialog({
     setCoverPreview(null);
     setVisibility(initial?.defaultBoardVisibility ?? "WORKSPACE");
     setTouched(false);
+    setMode("create");
   }, [open, defaultWorkspaceId, workspaces]);
 
   useEffect(() => {
@@ -226,9 +229,28 @@ export function CreateBoardDialog({
     });
   }
 
+  function closeDialog() {
+    setMode("create");
+    onOpenChange(false);
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0 sm:h-[min(92dvh,640px)] sm:max-w-[960px]">
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setMode("create");
+        onOpenChange(next);
+      }}
+    >
+      {mode === "import" ? (
+        <TrelloImportPanel
+          workspaceId={workspaceId}
+          workspaceName={selectedWorkspace?.name ?? "this workspace"}
+          onClose={closeDialog}
+          onBack={() => setMode("create")}
+        />
+      ) : (
+        <DialogContent className="h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0 sm:h-[min(92dvh,640px)] sm:max-w-[960px]">
         <div className="flex h-full min-h-0 flex-col">
           <DialogHeader className="shrink-0 gap-1 border-b border-border/70 px-5 py-4 pr-14">
             <DialogTitle>Create board</DialogTitle>
@@ -538,32 +560,45 @@ export function CreateBoardDialog({
             </div>
           </div>
 
-          <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-border/70 bg-muted/20 px-4 py-3 sm:px-5">
+          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/70 bg-muted/20 px-4 py-3 sm:px-5">
             <Button
               type="button"
               variant="ghost"
-              className="h-9"
-              onClick={() => onOpenChange(false)}
+              className="h-9 gap-1.5"
+              onClick={() => setMode("import")}
+              disabled={pending}
             >
-              Cancel
+              <Upload className="size-4" />
+              Import from Trello
             </Button>
-            <Button
-              type="button"
-              onClick={submit}
-              disabled={!canCreate}
-              className="h-9 min-w-28"
-              aria-label="Create board"
-            >
-              {pending ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Plus className="size-4" />
-              )}
-              Create
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-9"
+                onClick={closeDialog}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                onClick={submit}
+                disabled={!canCreate}
+                className="h-9 min-w-28"
+                aria-label="Create board"
+              >
+                {pending ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Plus className="size-4" />
+                )}
+                Create
+              </Button>
+            </div>
           </footer>
         </div>
-      </DialogContent>
+        </DialogContent>
+      )}
     </Dialog>
   );
 }

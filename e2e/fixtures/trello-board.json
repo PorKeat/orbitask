@@ -1,0 +1,51 @@
+{
+  "name": "Imported Trello Board",
+  "lists": [
+    { "id": "list-backlog", "name": "Backlog", "pos": 65535, "closed": false },
+    { "id": "list-done", "name": "Completed", "pos": 131071, "closed": false },
+    { "id": "list-qa", "name": "QA Report", "pos": 196607, "closed": false }
+  ],
+  "labels": [{ "id": "label-bug", "name": "Bug", "color": "red" }],
+  "members": [
+    { "id": "trello-alice", "fullName": "Alice Nguyen", "username": "alice" }
+  ],
+  "cards": [
+    {
+      "id": "card-one",
+      "name": "Imported card one",
+      "desc": "Imported from a Trello export.",
+      "idList": "list-backlog",
+      "pos": 16384,
+      "closed": false,
+      "idLabels": ["label-bug"],
+      "idMembers": ["trello-alice"],
+      "idChecklists": ["checklist-one"]
+    },
+    {
+      "id": "card-two",
+      "name": "Completed card",
+      "idList": "list-done",
+      "pos": 32768,
+      "closed": false,
+      "dueComplete": true
+    },
+    {
+      "id": "card-three",
+      "name": "Archived card",
+      "idList": "list-backlog",
+      "pos": 49152,
+      "closed": true
+    }
+  ],
+  "checklists": [
+    {
+      "id": "checklist-one",
+      "idCard": "card-one",
+      "name": "Launch steps",
+      "checkItems": [
+        { "name": "Write the docs", "state": "complete", "pos": 1 },
+        { "name": "Record the demo", "state": "incomplete", "pos": 2 }
+      ]
+    }
+  ]
+}

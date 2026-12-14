@@ -32,6 +32,7 @@ export const boardInclude = (userId: string) =>
         name: true,
         color: true,
         membersCanInvite: true,
+        membersCanCreateBoards: true,
         members: {
           select: {
             id: true,

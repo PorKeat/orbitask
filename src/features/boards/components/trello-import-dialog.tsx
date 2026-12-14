@@ -1,0 +1,668 @@
+"use client";
+
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  ArrowRight,
+  FileJson,
+  Info,
+  Loader2,
+  ListTree,
+  Sparkles,
+  Upload,
+  UserRound,
+  X,
+} from "lucide-react";
+import { useDropzone } from "react-dropzone";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { UserAvatar } from "@/components/user-avatar";
+import {
+  getWorkspaceImportMembers,
+  importTrelloBoard,
+} from "@/features/boards/actions";
+import { formatBytes, initials } from "@/lib/format";
+import {
+  parseTrelloBoard,
+  type TrelloImportData,
+  type TrelloImportMember,
+} from "@/lib/trello-import";
+import type { WorkspaceMemberOption } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+const MAX_FILE_BYTES = 20 * 1024 * 1024;
+const UNASSIGNED = "__unassigned";
+
+function memberLabel(member: WorkspaceMemberOption) {
+  return member.name?.trim() || member.email || "Workspace member";
+}
+
+function normalizedName(value: string | null | undefined) {
+  return (value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+export function TrelloImportDialog({
+  open,
+  onOpenChange,
+  workspaceId,
+  workspaceName,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  workspaceId: string;
+  workspaceName: string;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <TrelloImportPanel
+        workspaceId={workspaceId}
+        workspaceName={workspaceName}
+        onClose={() => onOpenChange(false)}
+      />
+    </Dialog>
+  );
+}
+
+/**
+ * The import surface. It renders its own DialogContent so the create-board
+ * dialog can swap it in as a mode without stacking a second modal.
+ */
+export function TrelloImportPanel({
+  workspaceId,
+  workspaceName,
+  onClose,
+  onBack,
+}: {
+  workspaceId: string;
+  workspaceName: string;
+  onClose: () => void;
+  onBack?: () => void;
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [reading, setReading] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [fileSize, setFileSize] = useState(0);
+  const [data, setData] = useState<TrelloImportData | null>(null);
+  const [boardName, setBoardName] = useState("");
+  const [mapping, setMapping] = useState<Record<string, string>>({});
+  const [members, setMembers] = useState<WorkspaceMemberOption[] | null>(null);
+  const [membersError, setMembersError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    getWorkspaceImportMembers(workspaceId)
+      .then((result) => {
+        if (!active) return;
+        if (!result.ok) {
+          setMembers([]);
+          setMembersError(result.error);
+          return;
+        }
+        setMembers(result.data.members);
+      })
+      .catch(() => {
+        if (!active) return;
+        setMembers([]);
+        setMembersError(
+          "Could not load workspace members. You can still import unassigned.",
+        );
+      });
+    return () => {
+      active = false;
+    };
+  }, [workspaceId]);
+
+  const dropzone = useDropzone({
+    accept: {
+      "application/json": [".json"],
+      "text/plain": [".json"],
+    },
+    maxFiles: 1,
+    maxSize: MAX_FILE_BYTES,
+    disabled: pending || reading,
+    noClick: true,
+    noKeyboard: true,
+    onDrop: (files) => {
+      const file = files[0];
+      if (file) void readFile(file);
+    },
+    onDropRejected: (rejections) => {
+      const tooLarge = rejections.some((rejection) =>
+        rejection.errors.some((error) => error.code === "file-too-large"),
+      );
+      setFileError(
+        tooLarge
+          ? "That export is larger than 20 MB."
+          : "Use a Trello JSON export (.json).",
+      );
+    },
+  });
+
+  async function readFile(file: File) {
+    setFileError(null);
+    if (file.size > MAX_FILE_BYTES) {
+      setFileError("That export is larger than 20 MB.");
+      return;
+    }
+    setReading(true);
+    try {
+      const text = await file.text();
+      let raw: unknown;
+      try {
+        raw = JSON.parse(text);
+      } catch {
+        throw new Error("That file isn’t valid JSON.");
+      }
+      const parsed = parseTrelloBoard(raw);
+      setData(parsed);
+      setBoardName(parsed.name);
+      setFileName(file.name);
+      setFileSize(file.size);
+      setMapping({});
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Could not read that Trello export.";
+      setFileError(message);
+      toast.error(message);
+    } finally {
+      setReading(false);
+    }
+  }
+
+  function clearFile() {
+    setData(null);
+    setBoardName("");
+    setFileName(null);
+    setFileSize(0);
+    setMapping({});
+    setFileError(null);
+  }
+
+  function assign(member: TrelloImportMember, userId: string) {
+    setMapping((current) => {
+      const next = { ...current };
+      if (!userId || userId === UNASSIGNED) delete next[member.id];
+      else next[member.id] = userId;
+      return next;
+    });
+  }
+
+  function matchNames() {
+    if (!data || !members || members.length === 0) return;
+    const byName = new Map<string, string>();
+    const byEmailPrefix = new Map<string, string>();
+    for (const member of members) {
+      const name = normalizedName(member.name);
+      if (name && !byName.has(name)) byName.set(name, member.id);
+      const prefix = member.email?.split("@")[0]?.trim().toLowerCase();
+      if (prefix && !byEmailPrefix.has(prefix)) {
+        byEmailPrefix.set(prefix, member.id);
+      }
+    }
+
+    const next = { ...mapping };
+    let matched = 0;
+    for (const trelloMember of data.members) {
+      if (next[trelloMember.id]) continue;
+      const match =
+        byName.get(normalizedName(trelloMember.name)) ??
+        (trelloMember.username
+          ? byEmailPrefix.get(trelloMember.username.toLowerCase())
+          : undefined);
+      if (match) {
+        next[trelloMember.id] = match;
+        matched += 1;
+      }
+    }
+    setMapping(next);
+    if (matched === 0) {
+      toast.info("No exact name or username matches found.");
+    } else {
+      toast.success(
+        `Matched ${matched} ${matched === 1 ? "member" : "members"} by name.`,
+      );
+    }
+  }
+
+  const mappedMembers = data
+    ? data.members.filter((member) => mapping[member.id]).length
+    : 0;
+  const mappedCards = data
+    ? data.cards.filter((card) =>
+        card.memberIds.some((memberId) => mapping[memberId]),
+      ).length
+    : 0;
+  const canImport = Boolean(
+    data &&
+      boardName.trim() &&
+      !reading &&
+      !pending &&
+      members !== null,
+  );
+
+  function submit() {
+    if (!data || !canImport) return;
+    const name = boardName.trim();
+    startTransition(async () => {
+      const result = await importTrelloBoard({
+        workspaceId,
+        name,
+        lists: data.lists,
+        labels: data.labels,
+        cards: data.cards,
+        memberMap: Object.fromEntries(
+          data.members.map((member) => [member.id, mapping[member.id] ?? null]),
+        ),
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(
+        `Imported “${name}” with ${result.data.lists} ${result.data.lists === 1 ? "list" : "lists"} and ${result.data.cards} ${result.data.cards === 1 ? "card" : "cards"}.`,
+      );
+      onClose();
+      router.push(`/b/${result.data.boardId}`);
+      router.refresh();
+    });
+  }
+
+  return (
+    <DialogContent className="h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0 sm:h-[min(92dvh,720px)] sm:max-w-[900px]">
+      <div className="flex h-full min-h-0 flex-col">
+        <DialogHeader className="shrink-0 gap-1 border-b border-border/70 px-5 py-4 pr-14">
+          <DialogTitle>Import from Trello</DialogTitle>
+          <DialogDescription className="text-xs">
+            Bring a Trello board into {workspaceName}. Trello accounts are never
+            created — map each person to someone already in this workspace.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="space-y-5 p-4 sm:p-5">
+            {fileError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-xs leading-relaxed text-destructive"
+              >
+                {fileError}
+              </div>
+            )}
+
+            <div
+              {...dropzone.getRootProps({
+                tabIndex: -1,
+                "aria-hidden": data ? true : undefined,
+              })}
+              className={cn(
+                "relative rounded-xl border border-dashed border-border/80 bg-muted/20 transition-colors",
+                dropzone.isDragActive &&
+                  "border-foreground/40 bg-muted/40 ring-2 ring-ring/30",
+                data && "hidden",
+              )}
+            >
+              <input {...dropzone.getInputProps()} />
+              <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
+                <span className="grid size-12 place-items-center rounded-xl border border-border/70 bg-background shadow-sm">
+                  {reading ? (
+                    <Loader2 className="size-5 animate-spin text-muted-foreground" />
+                  ) : (
+                    <Upload className="size-5 text-muted-foreground" />
+                  )}
+                </span>
+                <p className="mt-4 text-sm font-medium">
+                  Drop your Trello export here
+                </p>
+                <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
+                  In Trello, open Menu → Print, export and share → Export as
+                  JSON. The file stays in your browser until you import.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="mt-4 h-9 gap-1.5"
+                  onClick={() => dropzone.open()}
+                  disabled={reading || pending}
+                >
+                  {reading ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <FileJson className="size-4" />
+                  )}
+                  Choose JSON file
+                </Button>
+              </div>
+            </div>
+
+            {data && (
+              <>
+                <div className="flex items-start gap-3 rounded-xl border border-border/70 bg-muted/20 p-3">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-border/60 bg-background">
+                    <FileJson className="size-5 text-muted-foreground" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">
+                      {fileName ?? "Trello export"}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      {formatBytes(fileSize)} · Trello board export
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 shrink-0"
+                    onClick={() => dropzone.open()}
+                    disabled={reading || pending}
+                  >
+                    Replace
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="shrink-0 text-muted-foreground"
+                    onClick={clearFile}
+                    disabled={pending}
+                    aria-label="Remove selected file"
+                  >
+                    <X className="size-4" />
+                  </Button>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_230px]">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="trello-import-name">Board title</Label>
+                    <Input
+                      id="trello-import-name"
+                      value={boardName}
+                      onChange={(event) => setBoardName(event.target.value)}
+                      maxLength={80}
+                      className="h-10"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Workspace</Label>
+                    <div className="flex h-10 items-center gap-2 rounded-md border border-input bg-muted/30 px-3">
+                      <ListTree
+                        aria-hidden
+                        className="size-4 shrink-0 text-muted-foreground"
+                      />
+                      <span className="truncate text-sm">{workspaceName}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <p className="text-xs text-muted-foreground">
+                    {data.counts.lists}{" "}
+                    {data.counts.lists === 1 ? "list" : "lists"} ·{" "}
+                    {data.counts.cards}{" "}
+                    {data.counts.cards === 1 ? "card" : "cards"} ·{" "}
+                    {data.counts.labels}{" "}
+                    {data.counts.labels === 1 ? "label" : "labels"} ·{" "}
+                    {data.counts.members}{" "}
+                    {data.counts.members === 1
+                      ? "Trello member"
+                      : "Trello members"}
+                    {data.counts.checklists > 0
+                      ? ` · ${data.counts.checklists} ${data.counts.checklists === 1 ? "checklist" : "checklists"}`
+                      : ""}
+                  </p>
+                  {(data.counts.archivedLists > 0 ||
+                    data.counts.archivedCards > 0) && (
+                    <p className="text-[11px] text-muted-foreground">
+                      {data.counts.archivedLists > 0
+                        ? `${data.counts.archivedLists} archived ${data.counts.archivedLists === 1 ? "list" : "lists"}`
+                        : ""}
+                      {data.counts.archivedLists > 0 &&
+                      data.counts.archivedCards > 0
+                        ? " and "
+                        : ""}
+                      {data.counts.archivedCards > 0
+                        ? `${data.counts.archivedCards} archived ${data.counts.archivedCards === 1 ? "card" : "cards"}`
+                        : ""}{" "}
+                      come along in the archive.
+                    </p>
+                  )}
+                  {data.counts.skippedCards > 0 && (
+                    <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                      {data.counts.skippedCards}{" "}
+                      {data.counts.skippedCards === 1 ? "card was" : "cards were"}{" "}
+                      skipped because the list is missing from the export.
+                    </p>
+                  )}
+                </div>
+
+                <section className="space-y-2.5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-semibold">Member mapping</h3>
+                      <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                        Cards keep their assignees only where you choose a
+                        person. Everyone else stays unassigned.
+                      </p>
+                    </div>
+                    {data.members.length > 0 && (
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          className="gap-1"
+                          onClick={matchNames}
+                          disabled={!members || members.length === 0 || pending}
+                        >
+                          <Sparkles className="size-3" />
+                          Match names
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          onClick={() => setMapping({})}
+                          disabled={pending || mappedMembers === 0}
+                        >
+                          Clear
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+
+                  {membersError && (
+                    <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[11px] leading-relaxed text-amber-700 dark:text-amber-300">
+                      {membersError}
+                    </p>
+                  )}
+
+                  {data.members.length === 0 ? (
+                    <p className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5 text-xs text-muted-foreground">
+                      No Trello members are on this board, so every card will
+                      start unassigned.
+                    </p>
+                  ) : members === null ? (
+                    <div className="space-y-2 rounded-xl border border-border/60 bg-muted/10 p-3">
+                      {[0, 1, 2].map((row) => (
+                        <div
+                          key={row}
+                          className="flex animate-pulse items-center gap-3"
+                        >
+                          <span className="size-8 rounded-full bg-muted" />
+                          <span className="h-3 w-36 rounded bg-muted" />
+                          <span className="ml-auto h-8 w-44 rounded-md bg-muted" />
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="overflow-hidden rounded-xl border border-border/70">
+                      <div className="hidden items-center gap-2 border-b border-border/60 bg-muted/30 px-3 py-1.5 text-[10px] font-medium text-muted-foreground sm:grid sm:grid-cols-[minmax(0,1fr)_1.5rem_15rem]">
+                        <span>From Trello</span>
+                        <span />
+                        <span>Orbitask member</span>
+                      </div>
+                      <div className="divide-y divide-border/60">
+                        {data.members.map((member) => {
+                          const assigned = mapping[member.id] ?? UNASSIGNED;
+                          return (
+                            <div
+                              key={member.id}
+                              className="grid items-center gap-2 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_1.5rem_15rem]"
+                            >
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <span
+                                  aria-hidden
+                                  className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground"
+                                >
+                                  {initials(member.name)}
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm font-medium">
+                                    {member.name}
+                                  </p>
+                                  <p className="truncate text-[11px] text-muted-foreground">
+                                    {member.username
+                                      ? `@${member.username}`
+                                      : "Trello member"}
+                                    {member.cardCount > 0
+                                      ? ` · ${member.cardCount} ${member.cardCount === 1 ? "card" : "cards"}`
+                                      : " · no assigned cards"}
+                                  </p>
+                                </div>
+                              </div>
+                              <ArrowRight
+                                aria-hidden
+                                className="hidden size-3.5 text-muted-foreground/60 sm:block"
+                              />
+                              <Select
+                                value={assigned}
+                                onValueChange={(value) =>
+                                  assign(member, value)
+                                }
+                              >
+                                <SelectTrigger
+                                  aria-label={`Assign ${member.name} to an Orbitask member`}
+                                  className="w-full"
+                                >
+                                  <SelectValue placeholder="Unassigned" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value={UNASSIGNED}>
+                                    <span className="flex items-center gap-2">
+                                      <UserRound
+                                        aria-hidden
+                                        className="size-3.5 text-muted-foreground"
+                                      />
+                                      Unassigned
+                                    </span>
+                                  </SelectItem>
+                                  {members.map((option) => (
+                                    <SelectItem key={option.id} value={option.id}>
+                                      <span className="flex min-w-0 items-center gap-2">
+                                        <UserAvatar
+                                          name={memberLabel(option)}
+                                          image={option.image}
+                                          size="xs"
+                                        />
+                                        <span className="truncate">
+                                          {memberLabel(option)}
+                                        </span>
+                                      </span>
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {data.members.length > 0 && (
+                    <p className="text-[11px] text-muted-foreground">
+                      {mappedMembers} of {data.members.length} mapped ·{" "}
+                      {mappedCards === 0
+                        ? "cards stay unassigned"
+                        : `${mappedCards} ${mappedCards === 1 ? "card keeps its" : "cards keep their"} assignee`}
+                    </p>
+                  )}
+                </section>
+
+                <p className="flex items-start gap-2 text-[11px] leading-relaxed text-muted-foreground">
+                  <Info className="mt-0.5 size-3.5 shrink-0" />
+                  Lists, cards, labels, checklists, due dates, and workflow
+                  steps are imported. Trello comments, attachments, and custom
+                  fields stay in Trello.
+                </p>
+              </>
+            )}
+          </div>
+        </div>
+
+        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/70 bg-muted/20 px-4 py-3 sm:px-5">
+          <div>
+            {onBack && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-9 gap-1.5"
+                onClick={onBack}
+                disabled={pending}
+              >
+                <ArrowLeft className="size-4" />
+                Back to new board
+              </Button>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-9"
+              onClick={onClose}
+              disabled={pending}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              className="h-9 min-w-32 gap-1.5"
+              onClick={submit}
+              disabled={!canImport}
+            >
+              {pending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Upload className="size-4" />
+              )}
+              Import board
+            </Button>
+          </div>
+        </footer>
+      </div>
+    </DialogContent>
+  );
+}

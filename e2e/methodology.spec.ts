@@ -64,7 +64,7 @@ test("methodology profiles drive columns, views, WIP, and gates", async ({
   );
 
   // Kanban: flow columns, WIP limits, no Backlog view.
-  const kanbanId = await createBoard(
+  await createBoard(
     page,
     workspaceId,
     "Kanban Board",

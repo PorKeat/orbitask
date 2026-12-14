@@ -5,6 +5,14 @@ export type CurrentUser = {
   image: string | null;
 };
 
+export type WorkspaceMemberOption = {
+  id: string;
+  name: string | null;
+  email: string | null;
+  image: string | null;
+  role: "OWNER" | "ADMIN" | "MEMBER";
+};
+
 export type WorkspaceOption = {
   id: string;
   name: string;
