@@ -3,6 +3,7 @@
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   useTransition,
 } from "react";
@@ -147,6 +148,64 @@ import { enqueueOfflineMutation } from "@/lib/offline-queue";
 import { PRIORITY_OPTIONS, priorityMeta } from "@/lib/priorities";
 import { cn } from "@/lib/utils";
 
+type PendingUpload = {
+  id: string;
+  url: string;
+  name: string;
+};
+
+const MAX_IMAGE_EDGE = 1800;
+const LARGE_IMAGE_BYTES = 900_000;
+
+async function optimizeImage(file: File): Promise<File> {
+  if (
+    !file.type.startsWith("image/") ||
+    file.type === "image/gif" ||
+    file.size <= 300_000
+  ) {
+    return file;
+  }
+
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(
+      1,
+      MAX_IMAGE_EDGE / Math.max(bitmap.width, bitmap.height),
+    );
+
+    if (scale === 1 && file.size <= LARGE_IMAGE_BYTES) {
+      bitmap.close();
+      return file;
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) {
+      bitmap.close();
+      return file;
+    }
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = "high";
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+
+    const blob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, "image/webp", 0.85);
+    });
+    if (!blob || blob.size >= file.size) return file;
+
+    const baseName = file.name.replace(/\.[^.]+$/, "") || "image";
+    return new File([blob], `${baseName}.webp`, {
+      type: "image/webp",
+      lastModified: file.lastModified,
+    });
+  } catch {
+    return file;
+  }
+}
+
 function numericCoordinate(value: string) {
   if (!value.trim()) return null;
   const number = Number(value);
@@ -202,6 +261,16 @@ export function CardDialog({
     null,
   );
   const [uploading, setUploading] = useState(false);
+  const [pendingUploads, setPendingUploads] = useState<PendingUpload[]>([]);
+  const pendingUrls = useRef(new Map<string, string>());
+
+  useEffect(() => {
+    const urls = pendingUrls.current;
+    return () => {
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
+    };
+  }, []);
   const [lightboxIndex, setLightboxIndex] = useState(-1);
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
@@ -316,26 +385,70 @@ export function CardDialog({
     });
   }
 
+  function clearPending(ids: string[]) {
+    for (const id of ids) {
+      const url = pendingUrls.current.get(id);
+      if (url) {
+        URL.revokeObjectURL(url);
+        pendingUrls.current.delete(id);
+      }
+    }
+    setPendingUploads((current) =>
+      current.filter((item) => !ids.includes(item.id)),
+    );
+  }
+
   async function uploadFiles(files: File[]) {
     if (files.length === 0) return;
+
+    const accepted = files.filter((file) => {
+      if (file.size > 15 * 1024 * 1024) {
+        toast.error(`${file.name} is larger than 15 MB.`);
+        return false;
+      }
+      return true;
+    });
+    if (accepted.length === 0) return;
+
+    const pending = accepted
+      .filter((file) => file.type.startsWith("image/"))
+      .map((file) => {
+        const id = crypto.randomUUID();
+        const url = URL.createObjectURL(file);
+        pendingUrls.current.set(id, url);
+        return { id, url, name: file.name };
+      });
+    if (pending.length > 0) {
+      setPendingUploads((current) => [...current, ...pending]);
+    }
+
     setUploading(true);
     try {
-      for (const file of files) {
-        if (file.size > 15 * 1024 * 1024) {
-          toast.error(`${file.name} is larger than 15 MB.`);
-          continue;
-        }
+      for (const file of accepted) {
+        const prepared = await optimizeImage(file);
         const form = new FormData();
-        form.append("file", file);
+        form.append("file", prepared, prepared.name);
         form.append("boardId", boardId);
         form.append("cardId", card.id);
-        const response = await fetch("/api/upload", { method: "POST", body: form });
+        const response = await fetch("/api/upload", {
+          method: "POST",
+          body: form,
+        });
         const data = (await response.json()) as { error?: string };
         if (!response.ok) throw new Error(data.error ?? "Upload failed");
       }
-      toast.success(files.length === 1 ? "Attachment added." : "Attachments added.");
+      toast.success(
+        accepted.length === 1 ? "Attachment added." : "Attachments added.",
+      );
       router.refresh();
+      if (pending.length > 0) {
+        window.setTimeout(
+          () => clearPending(pending.map((item) => item.id)),
+          800,
+        );
+      }
     } catch (error) {
+      clearPending(pending.map((item) => item.id));
       toast.error(error instanceof Error ? error.message : "Upload failed.");
     } finally {
       setUploading(false);
@@ -351,7 +464,13 @@ export function CardDialog({
   });
 
   function handlePaste(event: React.ClipboardEvent) {
-    const files = Array.from(event.clipboardData?.files ?? []).filter(
+    const clipboard = event.clipboardData;
+    const directFiles = Array.from(clipboard?.files ?? []);
+    const itemFiles = Array.from(clipboard?.items ?? [])
+      .filter((item) => item.kind === "file")
+      .map((item) => item.getAsFile())
+      .filter((file): file is File => file !== null);
+    const files = (directFiles.length > 0 ? directFiles : itemFiles).filter(
       (file) =>
         file.type.startsWith("image/") || file.type === "application/pdf",
     );
@@ -1442,6 +1561,58 @@ export function CardDialog({
                     rows={4}
                     className="min-h-24 resize-y border-border/70 bg-muted/20 text-sm leading-relaxed"
                   />
+
+                  {pendingUploads.length > 0 ||
+                  imageAttachments.length > 0 ? (
+                    <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
+                      {pendingUploads.map((pending) => (
+                        <div
+                          key={pending.id}
+                          className="relative h-20 overflow-hidden rounded-lg border border-border/70 bg-muted/20"
+                        >
+                          <Image
+                            src={pending.url}
+                            alt=""
+                            fill
+                            sizes="180px"
+                            unoptimized
+                            className="object-cover opacity-70"
+                          />
+                          <span className="absolute inset-0 grid place-items-center bg-background/35">
+                            <Loader2 className="size-4 animate-spin text-foreground" />
+                          </span>
+                        </div>
+                      ))}
+                      {imageAttachments.map((attachment, index) => (
+                        <button
+                          key={attachment.id}
+                          type="button"
+                          onClick={() => setLightboxIndex(index)}
+                          aria-label={`Preview ${attachment.fileName}`}
+                          className="group relative h-20 overflow-hidden rounded-lg border border-border/70 bg-muted/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        >
+                          <Image
+                            src={`/api/files/${attachment.id}?thumb=1`}
+                            alt=""
+                            fill
+                            sizes="180px"
+                            unoptimized
+                            className="object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+                          />
+                          {attachment.isCover && (
+                            <span className="absolute top-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                              Cover
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <ImagePlus className="size-3.5" />
+                      Paste an image here to attach and preview it.
+                    </p>
+                  )}
                 </section>
 
                 {methodology === "AGILE" && (

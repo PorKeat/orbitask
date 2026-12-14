@@ -828,6 +828,11 @@ function SortableCard({
     disabled: selecting,
   });
   const cover = card.attachments.find((attachment) => attachment.isCover);
+  const previewImage =
+    cover ??
+    card.attachments.find((attachment) =>
+      attachment.mimeType.startsWith("image/"),
+    );
   const checklists = card.checklists;
   const checklistTotal = checklists.reduce(
     (total, checklist) => total + checklist.items.length,
@@ -883,10 +888,10 @@ function SortableCard({
             <Check className="size-3.5" />
           </span>
         )}
-        {cover && (
+        {previewImage && (
           <span className="relative block h-24 w-full bg-black/20">
             <Image
-              src={`/api/files/${cover.id}?thumb=1`}
+              src={`/api/files/${previewImage.id}?thumb=1`}
               alt=""
               fill
               sizes="286px"
