@@ -39,6 +39,51 @@ export type TrelloImportChecklist = {
   items: TrelloImportChecklistItem[];
 };
 
+export type TrelloImportAttachment = {
+  id: string;
+  name: string;
+  mimeType: string | null;
+  url: string;
+  previewUrl: string | null;
+};
+
+export type TrelloApiAuth = { key: string; token: string };
+
+/**
+ * Convert a Trello attachment/preview URL into the API download URL and add
+ * read credentials. Non-Trello URLs are rejected so credentials can never be
+ * sent to an arbitrary host.
+ */
+export function trelloApiDownloadUrl(
+  rawUrl: string,
+  auth?: TrelloApiAuth,
+) {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (
+    parsed.protocol !== "https:" ||
+    !["trello.com", "www.trello.com", "api.trello.com"].includes(
+      parsed.hostname,
+    ) ||
+    !parsed.pathname.startsWith("/1/")
+  ) {
+    return null;
+  }
+  const url = new URL(`https://api.trello.com${parsed.pathname}`);
+  for (const [key, value] of parsed.searchParams) {
+    url.searchParams.set(key, value);
+  }
+  if (auth) {
+    url.searchParams.set("key", auth.key);
+    url.searchParams.set("token", auth.token);
+  }
+  return url;
+}
+
 export type TrelloImportCard = {
   id: string;
   title: string;
@@ -53,6 +98,7 @@ export type TrelloImportCard = {
   labelIds: string[];
   memberIds: string[];
   checklists: TrelloImportChecklist[];
+  attachments: TrelloImportAttachment[];
 };
 
 export type TrelloImportMember = {
@@ -329,6 +375,7 @@ export function parseTrelloBoard(raw: unknown): TrelloImportData {
 
     const checklists = parseCardChecklists(rawChecklists, id);
     checklistCount += checklists.length;
+    const attachments = parseCardAttachments(card.attachments, index);
 
     const memberIds = asStringArray(card.idMembers);
     for (const memberId of memberIds) {
@@ -358,6 +405,7 @@ export function parseTrelloBoard(raw: unknown): TrelloImportData {
       ),
       memberIds,
       checklists,
+      attachments,
     });
   });
 
@@ -471,6 +519,62 @@ function parseMembers(
   return [...members.values()].sort(
     (a, b) => b.cardCount - a.cardCount || a.name.localeCompare(b.name),
   );
+}
+
+const IMAGE_EXTENSION = /\.(png|jpe?g|webp|gif)(?:[?#]|$)/i;
+
+function parseCardAttachments(
+  rawAttachments: unknown,
+  cardIndex: number,
+): TrelloImportAttachment[] {
+  if (!Array.isArray(rawAttachments)) return [];
+  const attachments: TrelloImportAttachment[] = [];
+
+  for (const [index, entry] of rawAttachments.entries()) {
+    const attachment = asRecord(entry);
+    if (!attachment) continue;
+    const url = asString(attachment.url);
+    if (!/^https?:\/\//i.test(url)) continue;
+    const name = oneLine(attachment.name || attachment.fileName, "image", 200);
+    const mimeType = asString(attachment.mimeType).trim() || null;
+    const rawPreviews = Array.isArray(attachment.previews)
+      ? attachment.previews
+      : [];
+    const previews = rawPreviews
+      .map(asRecord)
+      .filter((preview): preview is Record<string, unknown> => Boolean(preview))
+      .map((preview) => ({
+        url: asString(preview.url),
+        width: asNumber(preview.width, 0),
+        height: asNumber(preview.height, 0),
+      }))
+      .filter((preview) => /^https?:\/\//i.test(preview.url));
+    const isImage =
+      mimeType?.startsWith("image/") ||
+      IMAGE_EXTENSION.test(name) ||
+      IMAGE_EXTENSION.test(url) ||
+      previews.length > 0;
+    if (!isImage) continue;
+
+    const bestPreview =
+      previews
+        .filter((preview) => Math.max(preview.width, preview.height) >= 500)
+        .sort(
+          (a, b) =>
+            Math.max(a.width, a.height) - Math.max(b.width, b.height),
+        )[0] ?? previews[0];
+
+    attachments.push({
+      id: asString(attachment.id) || `attachment-${cardIndex}-${index}`,
+      name,
+      mimeType,
+      url,
+      previewUrl: bestPreview?.url ?? null,
+    });
+    if (attachments.length >= 10) break;
+  }
+
+  return attachments;
 }
 
 function parseCardChecklists(rawChecklists: unknown[], cardId: string) {

@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
+  ChevronDown,
   FileJson,
+  ImageIcon,
   Info,
   Loader2,
   ListTree,
@@ -115,6 +117,9 @@ export function TrelloImportPanel({
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [members, setMembers] = useState<WorkspaceMemberOption[] | null>(null);
   const [membersError, setMembersError] = useState<string | null>(null);
+  const [imagesOpen, setImagesOpen] = useState(false);
+  const [trelloKey, setTrelloKey] = useState("");
+  const [trelloToken, setTrelloToken] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -187,6 +192,7 @@ export function TrelloImportPanel({
       setFileName(file.name);
       setFileSize(file.size);
       setMapping({});
+      setImagesOpen(parsed.counts.attachments > 0);
     } catch (error) {
       const message =
         error instanceof Error
@@ -206,6 +212,7 @@ export function TrelloImportPanel({
     setFileSize(0);
     setMapping({});
     setFileError(null);
+    setImagesOpen(false);
   }
 
   function assign(member: TrelloImportMember, userId: string) {
@@ -300,10 +307,19 @@ export function TrelloImportPanel({
       !pending &&
       members !== null,
   );
+  const trelloAuthorizeUrl = trelloKey.trim()
+    ? `https://trello.com/1/authorize?expiration=1day&name=${encodeURIComponent("Orbitask import")}&scope=read&response_type=token&key=${encodeURIComponent(trelloKey.trim())}`
+    : null;
 
   function submit() {
     if (!data || !canImport) return;
     const name = boardName.trim();
+    const key = trelloKey.trim();
+    const token = trelloToken.trim();
+    if ((key && !token) || (!key && token)) {
+      toast.error("Enter both a Trello API key and token, or leave both blank.");
+      return;
+    }
     startTransition(async () => {
       const result = await importTrelloBoard({
         workspaceId,
@@ -314,6 +330,7 @@ export function TrelloImportPanel({
         memberMap: Object.fromEntries(
           data.members.map((member) => [member.id, mapping[member.id] ?? null]),
         ),
+        trelloAuth: key && token ? { key, token } : undefined,
       });
       if (!result.ok) {
         toast.error(result.error);
@@ -323,9 +340,23 @@ export function TrelloImportPanel({
         result.data.addedMembers > 0
           ? ` Added ${result.data.addedMembers} ${result.data.addedMembers === 1 ? "person" : "people"} to the workspace.`
           : "";
+      const images =
+        result.data.imagesImported > 0
+          ? ` Copied ${result.data.imagesImported} ${result.data.imagesImported === 1 ? "image" : "images"}.`
+          : "";
       toast.success(
-        `Imported “${name}” with ${result.data.lists} ${result.data.lists === 1 ? "list" : "lists"} and ${result.data.cards} ${result.data.cards === 1 ? "card" : "cards"}.${added}`,
+        `Imported “${name}” with ${result.data.lists} ${result.data.lists === 1 ? "list" : "lists"} and ${result.data.cards} ${result.data.cards === 1 ? "card" : "cards"}.${added}${images}`,
       );
+      if (result.data.imagesNeedAuth) {
+        toast.warning(
+          "Card images were not copied. Re-import with a Trello API key and token to bring them over.",
+          { duration: 8000 },
+        );
+      } else if (result.data.imagesSkipped > 0) {
+        toast.warning(
+          `${result.data.imagesSkipped} ${result.data.imagesSkipped === 1 ? "image was" : "images were"} skipped.`,
+        );
+      }
       onClose();
       router.push(`/b/${result.data.boardId}`);
       router.refresh();
@@ -662,11 +693,95 @@ export function TrelloImportPanel({
                   )}
                 </section>
 
+                <section className="rounded-xl border border-border/70 bg-muted/10">
+                  <button
+                    type="button"
+                    className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left"
+                    onClick={() => setImagesOpen((current) => !current)}
+                    aria-expanded={imagesOpen}
+                  >
+                    <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-border/60 bg-background">
+                      <ImageIcon className="size-4 text-muted-foreground" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium">
+                        Copy card images
+                      </span>
+                      <span className="block text-[11px] text-muted-foreground">
+                        {data.counts.attachments > 0
+                          ? `${data.counts.attachments} ${data.counts.attachments === 1 ? "image attachment needs" : "image attachments need"} a Trello key`
+                          : "Optional · Trello API key and token"}
+                      </span>
+                    </span>
+                    <ChevronDown
+                      className={cn(
+                        "size-4 shrink-0 text-muted-foreground transition-transform duration-150",
+                        imagesOpen && "rotate-180",
+                      )}
+                    />
+                  </button>
+                  {imagesOpen && (
+                    <div className="space-y-3 border-t border-border/60 px-3 py-3">
+                      <p className="text-[11px] leading-relaxed text-muted-foreground">
+                        Trello protects image files. Paste a read-only Trello
+                        API key and token to copy card images. They are used
+                        once for this import and are never stored.
+                      </p>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <Input
+                          value={trelloKey}
+                          onChange={(event) =>
+                            setTrelloKey(event.target.value)
+                          }
+                          placeholder="Trello API key"
+                          aria-label="Trello API key"
+                          autoComplete="off"
+                          spellCheck={false}
+                          className="h-9 font-mono text-xs"
+                        />
+                        <Input
+                          value={trelloToken}
+                          onChange={(event) =>
+                            setTrelloToken(event.target.value)
+                          }
+                          type="password"
+                          placeholder="Trello token"
+                          aria-label="Trello token"
+                          autoComplete="off"
+                          spellCheck={false}
+                          className="h-9 font-mono text-xs"
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+                        <a
+                          href="https://trello.com/app-key"
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="font-medium text-brand underline decoration-brand/40 underline-offset-2 hover:decoration-brand"
+                        >
+                          Get a Trello API key
+                        </a>
+                        {trelloAuthorizeUrl && (
+                          <a
+                            href={trelloAuthorizeUrl}
+                            target="_blank"
+                            rel="noreferrer noopener"
+                            className="font-medium text-brand underline decoration-brand/40 underline-offset-2 hover:decoration-brand"
+                          >
+                            Authorize and copy token
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </section>
+
                 <p className="flex items-start gap-2 text-[11px] leading-relaxed text-muted-foreground">
                   <Info className="mt-0.5 size-3.5 shrink-0" />
                   Lists, cards, labels, checklists, due dates, and workflow
-                  steps are imported. Trello comments, attachments, and custom
-                  fields stay in Trello.
+                  steps are imported. Comments and custom fields stay in
+                  Trello; card images can be copied above with a Trello API
+                  key.
                 </p>
               </>
             )}

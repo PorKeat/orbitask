@@ -29,6 +29,9 @@ test("imports a Trello board and maps its members", async ({ page }) => {
     await expect(page.locator("#trello-import-name")).toHaveValue(
       "Imported Trello Board",
     );
+    await expect(
+      page.getByRole("button", { name: /Copy card images/ }),
+    ).toBeVisible();
 
     await page
       .getByRole("combobox", {

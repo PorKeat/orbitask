@@ -19,7 +19,23 @@
       "closed": false,
       "idLabels": ["label-bug"],
       "idMembers": ["trello-alice"],
-      "idChecklists": ["checklist-one"]
+      "idChecklists": ["checklist-one"],
+      "attachments": [
+        {
+          "id": "attachment-one",
+          "name": "passkey.png",
+          "mimeType": "image/png",
+          "url": "https://trello.com/1/cards/card-one/attachments/attachment-one/download/passkey.png",
+          "previews": [
+            {
+              "url": "https://trello.com/1/cards/card-one/attachments/attachment-one/previews/preview-one/download/passkey.webp",
+              "width": 600,
+              "height": 400,
+              "bytes": 1200
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "card-two",

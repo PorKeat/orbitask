@@ -17,6 +17,10 @@ import { recordBoardView } from "@/lib/queries";
 import { notifyBoard, notifyWorkspace } from "@/lib/realtime";
 import { deleteObject, deletePrefix } from "@/lib/storage";
 import {
+  importTrelloImages,
+  type TrelloAttachmentPlanItem,
+} from "@/lib/trello-attachments";
+import {
   TRELLO_IMPORT_LIMITS,
   trelloDoneListId,
   trelloListRole,
@@ -200,6 +204,19 @@ const trelloImportChecklistSchema = z.object({
     .max(TRELLO_IMPORT_LIMITS.itemsPerChecklist),
 });
 
+const trelloImportAttachmentSchema = z.object({
+  id: z.string().min(1).max(120),
+  name: z.string().trim().min(1).max(200),
+  mimeType: z.string().max(100).nullable(),
+  url: z.string().url().max(2048),
+  previewUrl: z.string().url().max(2048).nullable(),
+});
+
+const trelloAuthSchema = z.object({
+  key: z.string().trim().min(1).max(200),
+  token: z.string().trim().min(1).max(500),
+});
+
 const trelloImportCardSchema = z.object({
   id: z.string().min(1).max(120),
   title: z.string().trim().min(1).max(250),
@@ -216,6 +233,7 @@ const trelloImportCardSchema = z.object({
   checklists: z
     .array(trelloImportChecklistSchema)
     .max(TRELLO_IMPORT_LIMITS.checklistsPerCard),
+  attachments: z.array(trelloImportAttachmentSchema).max(10),
 });
 
 const trelloImportSchema = z.object({
@@ -233,6 +251,7 @@ const trelloImportSchema = z.object({
     z.string().min(1).max(120),
     z.string().min(1).max(120).nullable(),
   ),
+  trelloAuth: trelloAuthSchema.optional(),
 });
 
 function uniqueById<T extends { id: string }>(entries: T[]) {
@@ -348,6 +367,7 @@ export async function importTrelloBoard(input: {
   labels: TrelloImportLabel[];
   cards: TrelloImportCard[];
   memberMap: Record<string, string | null>;
+  trelloAuth?: { key: string; token: string };
 }): Promise<
   ActionResult<{
     boardId: string;
@@ -358,6 +378,9 @@ export async function importTrelloBoard(input: {
     labels: number;
     assignments: number;
     addedMembers: number;
+    imagesImported: number;
+    imagesSkipped: number;
+    imagesNeedAuth: boolean;
   }>
 > {
   return safeAction(async () => {
@@ -424,7 +447,7 @@ export async function importTrelloBoard(input: {
     const now = new Date();
     const doneTrelloListId = trelloDoneListId(lists);
 
-    const result = await prisma.$transaction(
+    const imported = await prisma.$transaction(
       async (tx) => {
         const board = await tx.board.create({
           data: {
@@ -583,6 +606,18 @@ export async function importTrelloBoard(input: {
           tx.card.createMany({ data: chunk }),
         );
 
+        const imagePlan: TrelloAttachmentPlanItem[] = [];
+        const coverCards = new Set<string>();
+        for (const card of cards) {
+          const cardId = cardIdByTrello.get(card.id);
+          if (!cardId) continue;
+          for (const attachment of card.attachments) {
+            const isCover = !coverCards.has(card.id);
+            if (isCover) coverCards.add(card.id);
+            imagePlan.push({ cardId, attachment, isCover });
+          }
+        }
+
         const cardLabelRows: Prisma.CardLabelCreateManyInput[] = [];
         const cardMemberRows: Prisma.CardMemberCreateManyInput[] = [];
         let assignments = 0;
@@ -658,10 +693,25 @@ export async function importTrelloBoard(input: {
           labels: labelRows.length,
           assignments,
           addedMembers: missingMembershipIds.length,
+          imagePlan,
         };
       },
       { maxWait: 10_000, timeout: 30_000 },
     );
+    const { imagePlan, ...result } = imported;
+
+    const images = await importTrelloImages({
+      boardId: result.boardId,
+      actorId: user.id,
+      items: imagePlan,
+      auth: data.trelloAuth,
+    });
+    const importedResult = {
+      ...result,
+      imagesImported: images.imported,
+      imagesSkipped: images.skipped,
+      imagesNeedAuth: images.needsAuth,
+    };
 
     await recordAudit({
       workspaceId: data.workspaceId,
@@ -670,7 +720,7 @@ export async function importTrelloBoard(input: {
       action: "board.imported",
       entityType: "board",
       entityId: result.boardId,
-      summary: `Imported Trello board “${data.name}” (${result.lists} lists, ${result.cards} cards)${result.addedMembers > 0 ? `, added ${result.addedMembers} people` : ""}`,
+      summary: `Imported Trello board “${data.name}” (${importedResult.lists} lists, ${importedResult.cards} cards${importedResult.imagesImported > 0 ? `, ${importedResult.imagesImported} images` : ""})${importedResult.addedMembers > 0 ? `, added ${importedResult.addedMembers} people` : ""}`,
     });
     await Promise.all([
       notifyBoard(result.boardId, user.id),
@@ -681,7 +731,7 @@ export async function importTrelloBoard(input: {
     revalidatePath(`/b/${result.boardId}`);
     revalidatePath(`/w/${data.workspaceId}`);
     revalidatePath(`/w/${data.workspaceId}/members`);
-    return result;
+    return importedResult;
   });
 }
 

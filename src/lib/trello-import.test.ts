@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   parseTrelloBoard,
+  trelloApiDownloadUrl,
   trelloDoneListId,
   trelloLabelColor,
   trelloListRole,
@@ -35,7 +36,28 @@ const board = {
       idLabels: ["label-green", "label-missing"],
       idMembers: ["trello-a"],
       idChecklists: ["checklist-1"],
-      attachments: [{ name: "spec.pdf" }],
+      attachments: [
+        {
+          id: "attachment-1",
+          name: "passkey.png",
+          mimeType: "image/png",
+          url: "https://trello.com/1/cards/card-1/attachments/attachment-1/download/passkey.png",
+          previews: [
+            {
+              url: "https://trello.com/previews/passkey-150.webp",
+              width: 150,
+              height: 150,
+              bytes: 100,
+            },
+            {
+              url: "https://trello.com/previews/passkey-600.webp",
+              width: 600,
+              height: 400,
+              bytes: 1_000,
+            },
+          ],
+        },
+      ],
     },
     {
       id: "card-2",
@@ -132,6 +154,15 @@ describe("trello import parser", () => {
       { content: "Record demo", done: false },
       { content: "Write docs", done: true },
     ]);
+    expect(first?.attachments).toEqual([
+      {
+        id: "attachment-1",
+        name: "passkey.png",
+        mimeType: "image/png",
+        url: "https://trello.com/1/cards/card-1/attachments/attachment-1/download/passkey.png",
+        previewUrl: "https://trello.com/previews/passkey-600.webp",
+      },
+    ]);
     expect(second).toMatchObject({
       completed: true,
       completedAt: "2026-12-11T03:41:58.873Z",
@@ -166,6 +197,25 @@ describe("trello import parser", () => {
         { id: "c", title: "QA Report", archived: false },
       ]),
     ).toBe("b");
+  });
+
+  it("builds authenticated Trello API download URLs only", () => {
+    const url = trelloApiDownloadUrl(
+      "https://trello.com/1/cards/card-1/attachments/att-1/download/passkey.png",
+      { key: "key-123", token: "token-456" },
+    );
+    expect(url?.origin).toBe("https://api.trello.com");
+    expect(url?.pathname).toBe(
+      "/1/cards/card-1/attachments/att-1/download/passkey.png",
+    );
+    expect(url?.searchParams.get("key")).toBe("key-123");
+    expect(url?.searchParams.get("token")).toBe("token-456");
+    expect(
+      trelloApiDownloadUrl("https://example.com/1/cards/x/attachments/y"),
+    ).toBeNull();
+    expect(
+      trelloApiDownloadUrl("http://trello.com/1/cards/x/attachments/y"),
+    ).toBeNull();
   });
 
   it("rejects files that are not Trello board exports", () => {
