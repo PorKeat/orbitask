@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { useDropzone } from "react-dropzone";
 import Lightbox from "yet-another-react-lightbox";
 import {
+  AlertOctagon,
   Archive,
   CalendarDays,
   Check,
@@ -134,7 +135,10 @@ import {
 } from "@/features/cards/actions";
 import { CardWorkflowActions } from "@/features/cards/components/card-workflow-actions";
 import { UserAvatar } from "@/components/user-avatar";
-import type { BoardWorkflow } from "@/lib/workflow";
+import {
+  cardWorkflowNode,
+  type BoardWorkflow,
+} from "@/lib/workflow";
 import { readableOn } from "@/lib/covers";
 import { format, formatDistanceToNow } from "date-fns";
 import { addComment, deleteComment } from "@/features/comments/actions";
@@ -663,6 +667,7 @@ export function CardDialog({
       total + checklist.items.filter((item) => item.done).length,
     0,
   );
+  const workflowNode = cardWorkflowNode(workflow, card);
   const propertyChip =
     "inline-flex h-7 items-center gap-1.5 rounded-md border border-border/80 bg-background px-2 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
@@ -738,6 +743,27 @@ export function CardDialog({
                   <span className="truncate font-medium text-foreground/80">
                     {listName}
                   </span>
+                  {workflowNode &&
+                    (workflowNode.role === "issue" ||
+                      workflowNode.role === "error") && (
+                      <span
+                        className={cn(
+                          "ml-0.5 inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium",
+                          workflowNode.role === "issue"
+                            ? "border-amber-500/30 text-amber-600 dark:text-amber-400"
+                            : "border-destructive/30 text-destructive",
+                        )}
+                      >
+                        {workflowNode.role === "issue" ? (
+                          <CircleAlert className="size-3" />
+                        ) : (
+                          <AlertOctagon className="size-3" />
+                        )}
+                        <span className="max-w-24 truncate">
+                          {workflowNode.label}
+                        </span>
+                      </span>
+                    )}
                 </p>
 
                 <div className="flex shrink-0 items-center gap-1">

@@ -32,7 +32,7 @@ Orbitask is an operate-first workspace for small teams: boards that stay fast as
 
 ## Highlights
 
-- **Boards that fit the work** — Kanban, Scrum, Scrumban, Agile/XP, Waterfall, and Hybrid presets with WIP caps, sprints, story points, dependencies, milestones, and configurable workflow transitions.
+- **Boards that fit the work** — Kanban, Scrum, Scrumban, Agile/XP, Waterfall, and Hybrid presets with WIP caps, sprints, story points, dependencies, milestones, and configurable workflow steps — including done, issue, and error states.
 - **Every view, one source of truth** — Board, Backlog, Table, Calendar, Timeline, Dashboard, and Map. Views are linkable, so a board can open exactly where the team needs it.
 - **A calm daily queue** — Home surfaces what needs you first, My work groups every assigned card by due date, and notifications keep mentions and handoffs in one place.
 - **Realtime without refreshes** — live board presence, card moves, comments, and workspace activity. An idle Home or My work page refreshes itself when something changes.

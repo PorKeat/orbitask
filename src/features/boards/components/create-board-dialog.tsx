@@ -528,6 +528,11 @@ export function CreateBoardDialog({
                       ? "WIP limits on"
                       : "WIP limits off"}
                   </p>
+                  <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
+                    <Workflow className="mt-0.5 size-3.5 shrink-0" />
+                    After creating, open Board flow to add Done, Issue, Error,
+                    or custom steps and connect the path.
+                  </p>
                 </div>
               </div>
             </div>

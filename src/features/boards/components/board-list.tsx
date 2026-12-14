@@ -11,6 +11,8 @@ import {
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
+  AlertCircle,
+  AlertOctagon,
   ArrowDownUp,
   ArrowLeft,
   ArrowRight,
@@ -935,6 +937,15 @@ function SortableCard({
                 style={{ backgroundColor: workflowNode.color }}
               />
               <span className="truncate">{workflowNode.label}</span>
+              {workflowNode.role === "done" && (
+                <CheckCircle2 className="size-3 shrink-0 text-emerald-500" />
+              )}
+              {workflowNode.role === "issue" && (
+                <AlertCircle className="size-3 shrink-0 text-amber-500" />
+              )}
+              {workflowNode.role === "error" && (
+                <AlertOctagon className="size-3 shrink-0 text-destructive" />
+              )}
             </span>
           )}
 

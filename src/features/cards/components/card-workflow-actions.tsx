@@ -3,6 +3,8 @@
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
+  AlertCircle,
+  AlertOctagon,
   ArrowRight,
   CheckCircle2,
   ChevronDown,
@@ -60,8 +62,8 @@ export function CardWorkflowActions({
 
   if (!current) return null;
 
-  const markDone = current.isDone && !card.completed;
-  const reopen = current.isDone && card.completed && incoming.length > 0;
+  const markDone = current.role === "done" && !card.completed;
+  const reopen = current.role === "done" && card.completed && incoming.length > 0;
   const directTransition = transitions.length === 1 ? transitions[0] : null;
 
   return (
@@ -159,8 +161,14 @@ export function CardWorkflowActions({
                 <span className="min-w-0 flex-1 truncate">
                   {edge.label ?? target.label}
                 </span>
-                {target.isDone && (
+                {target.role === "done" && (
                   <CheckCircle2 className="ml-auto size-3.5 text-emerald-500" />
+                )}
+                {target.role === "issue" && (
+                  <AlertCircle className="ml-auto size-3.5 text-amber-500" />
+                )}
+                {target.role === "error" && (
+                  <AlertOctagon className="ml-auto size-3.5 text-destructive" />
                 )}
               </DropdownMenuItem>
             ))}

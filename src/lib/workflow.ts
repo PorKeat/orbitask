@@ -2,13 +2,15 @@ import { LABEL_COLORS } from "@/lib/covers";
 
 export type WorkflowNodeKind = "list" | "status";
 
+export type WorkflowNodeRole = "normal" | "done" | "issue" | "error";
+
 export type WorkflowNode = {
   id: string;
   label: string;
   kind: WorkflowNodeKind;
   listId: string | null;
   color: string;
-  isDone: boolean;
+  role: WorkflowNodeRole;
   position: { x: number; y: number };
 };
 
@@ -39,13 +41,13 @@ export function listWorkflowNodeId(listId: string) {
 }
 
 export function defaultWorkflow(lists: WorkflowList[]): BoardWorkflow {
-  const nodes = lists.map((list, index) => ({
+  const nodes: WorkflowNode[] = lists.map((list, index) => ({
     id: listWorkflowNodeId(list.id),
     label: list.title,
     kind: "list" as const,
     listId: list.id,
     color: normalizeColor(list.color) ?? DEFAULT_COLOR,
-    isDone: index === lists.length - 1,
+    role: index === lists.length - 1 ? "done" : "normal",
     position: { x: index * NODE_GAP, y: 40 },
   }));
 
@@ -161,7 +163,7 @@ export function normalizeWorkflow(
       kind: "list",
       listId: list.id,
       color: normalizeColor(list.color) ?? DEFAULT_COLOR,
-      isDone: false,
+      role: "normal",
       position: { x: maxX, y: 40 },
     });
   }
@@ -179,14 +181,17 @@ export function normalizeWorkflow(
   }
 
   // Keep exactly one done node. Prefer the persisted one, then fall back to the
-  // final list so a board always has a meaningful completion target.
-  const doneNode = nodes.find((node) => node.isDone);
+  // final list so a board always has a meaningful completion target. Issue and
+  // error roles are independent and can appear on any number of steps.
+  const doneNode = nodes.find((node) => node.role === "done");
   if (doneNode) {
-    for (const node of nodes) node.isDone = node.id === doneNode.id;
+    for (const node of nodes) {
+      if (node !== doneNode && node.role === "done") node.role = "normal";
+    }
   } else {
     const listNodes = nodes.filter((node) => node.kind === "list");
-    const last = listNodes[listNodes.length - 1];
-    if (last) last.isDone = true;
+    const last = listNodes[listNodes.length - 1] ?? nodes[nodes.length - 1];
+    if (last) last.role = "done";
   }
 
   return { version: 1, nodes, edges };
@@ -222,7 +227,7 @@ function parseWorkflow(raw: unknown): BoardWorkflow | null {
       kind,
       listId: typeof node.listId === "string" ? node.listId : null,
       color: normalizeColor(node.color) ?? DEFAULT_COLOR,
-      isDone: node.isDone === true,
+      role: normalizeRole(node.role, node.isDone),
       position: { x: pos.x, y: pos.y },
     });
   }
@@ -253,4 +258,16 @@ function normalizeColor(value: unknown): string | null {
   return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value)
     ? value
     : null;
+}
+
+function normalizeRole(value: unknown, isDone: unknown): WorkflowNodeRole {
+  if (
+    value === "normal" ||
+    value === "done" ||
+    value === "issue" ||
+    value === "error"
+  ) {
+    return value;
+  }
+  return isDone === true ? "done" : "normal";
 }

@@ -69,7 +69,8 @@ const workflowNodeSchema = z.object({
   kind: z.enum(["list", "status"]),
   listId: z.string().min(1).nullable().optional(),
   color: z.string().regex(/^#[0-9a-f]{6}$/i),
-  isDone: z.boolean(),
+  role: z.enum(["normal", "done", "issue", "error"]).optional(),
+  isDone: z.boolean().optional(),
   position: z.object({
     x: z.number().finite(),
     y: z.number().finite(),

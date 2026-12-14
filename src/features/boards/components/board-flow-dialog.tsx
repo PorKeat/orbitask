@@ -20,8 +20,11 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import {
+  AlertCircle,
+  AlertOctagon,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
   CircleDot,
   Columns3,
   Maximize2,
@@ -46,6 +49,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -55,7 +66,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { saveBoardWorkflow } from "@/features/boards/actions";
 import { LABEL_COLORS } from "@/lib/covers";
 import { cn } from "@/lib/utils";
@@ -65,6 +75,7 @@ import {
   type WorkflowList,
   type WorkflowNode,
   type WorkflowNodeKind,
+  type WorkflowNodeRole,
 } from "@/lib/workflow";
 
 type FlowNodeData = {
@@ -72,26 +83,66 @@ type FlowNodeData = {
   kind: WorkflowNodeKind;
   listId: string | null;
   color: string;
-  isDone: boolean;
+  role: WorkflowNodeRole;
 };
 
 type FlowNode = Node<FlowNodeData, "workflow">;
 
-const NODE_WIDTH = 210;
+const ROLE_META = {
+  normal: {
+    label: "Standard",
+    description: "A regular hand-off step.",
+    icon: CircleDot,
+    tone: "text-muted-foreground",
+    border: "border-border/80",
+  },
+  done: {
+    label: "Done",
+    description: "Completes the card. Only one step can be done.",
+    icon: CheckCircle2,
+    tone: "text-emerald-500",
+    border: "border-emerald-500/40",
+  },
+  issue: {
+    label: "Issue",
+    description: "Flags a problem without completing.",
+    icon: AlertCircle,
+    tone: "text-amber-500",
+    border: "border-amber-500/40",
+  },
+  error: {
+    label: "Error",
+    description: "Flags a blocked or failed step.",
+    icon: AlertOctagon,
+    tone: "text-destructive",
+    border: "border-destructive/40",
+  },
+} as const;
+
+const ROLE_COLORS: Record<WorkflowNodeRole, string> = {
+  normal: "#3B82F6",
+  done: "#22C55E",
+  issue: "#F59E0B",
+  error: "#EF4444",
+};
+
 const COLUMN_GAP = 236;
 const ROW_GAP = 104;
 
 const nodeTypes = { workflow: WorkflowFlowNode };
 
 function WorkflowFlowNode({ data, selected }: NodeProps<FlowNode>) {
+  const role = ROLE_META[data.role];
+  const RoleIcon = role.icon;
+
   return (
     <div
       className={cn(
         "group relative w-[210px] rounded-xl border bg-card px-3.5 py-3 text-card-foreground shadow-sm transition-[border-color,box-shadow] duration-150",
+        role.border,
         selected
-          ? "border-ring/60 shadow-md ring-2 ring-ring/25"
-          : "border-border/80 hover:border-foreground/20 hover:shadow-md",
-        data.isDone && "border-emerald-500/40",
+          ? "shadow-md ring-2 ring-ring/25"
+          : "hover:border-foreground/20 hover:shadow-md",
       )}
     >
       <Handle
@@ -108,8 +159,8 @@ function WorkflowFlowNode({ data, selected }: NodeProps<FlowNode>) {
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
           {data.label}
         </span>
-        {data.isDone && (
-          <CheckCircle2 className="size-3.5 shrink-0 text-emerald-500" />
+        {data.role !== "normal" && (
+          <RoleIcon className={cn("size-3.5 shrink-0", role.tone)} />
         )}
       </div>
       <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
@@ -119,6 +170,11 @@ function WorkflowFlowNode({ data, selected }: NodeProps<FlowNode>) {
           <CircleDot className="size-3" />
         )}
         {data.kind === "list" ? "Board column" : "Custom status"}
+        {data.role !== "normal" && (
+          <span className={cn("ml-auto font-medium", role.tone)}>
+            {role.label}
+          </span>
+        )}
       </div>
       <Handle
         type="source"
@@ -165,7 +221,7 @@ function toFlowNodes(workflow: BoardWorkflow): FlowNode[] {
       kind: node.kind,
       listId: node.listId,
       color: node.color,
-      isDone: node.isDone,
+      role: node.role,
     },
     deletable: node.kind === "status",
   }));
@@ -187,7 +243,7 @@ function serialize(nodes: FlowNode[], edges: Edge[]): BoardWorkflow {
         kind: node.data.kind,
         listId: node.data.listId,
         color: node.data.color,
-        isDone: node.data.isDone,
+        role: node.data.role,
         position: node.position,
       }),
     ),
@@ -289,7 +345,6 @@ export function BoardFlowDialog({
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const flowRef = useRef<ReactFlowInstance<FlowNode, Edge> | null>(null);
-  const canvasRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -315,6 +370,29 @@ export function BoardFlowDialog({
       window.clearTimeout(timer);
     };
   }, [open, workflow, setNodes, setEdges]);
+
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(() => {
+      const wide = window.matchMedia("(min-width: 1024px)").matches;
+      flowRef.current?.fitView({
+        padding: selectedNodeId
+          ? wide
+            ? {
+                top: "16px",
+                right: "352px",
+                bottom: "16px",
+                left: "16px",
+              }
+            : { top: "16px", right: "16px", bottom: "16px", left: "16px" }
+          : "8%",
+        maxZoom: 1.1,
+        minZoom: 0.4,
+        duration: 260,
+      });
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [open, selectedNodeId]);
 
   const selectedNode = useMemo(
     () => nodes.find((node) => node.id === selectedNodeId) ?? null,
@@ -382,64 +460,37 @@ export function BoardFlowDialog({
     );
   }
 
-  function setDone(node: FlowNode) {
-    setNodes((current) =>
-      current.map((entry) => ({
-        ...entry,
-        data: {
-          ...entry.data,
-          isDone: entry.id === node.id ? !node.data.isDone : false,
-        },
-      })),
-    );
-  }
-
-  function focusNode(id: string, attempt = 0) {
-    const instance = flowRef.current;
-    const node = instance?.getNode(id);
-    if ((!instance || !node) && attempt < 8) {
-      window.setTimeout(() => focusNode(id, attempt + 1), 60);
+  function setRole(node: FlowNode, role: WorkflowNodeRole) {
+    const doneCount = nodes.filter(
+      (entry) => entry.data.role === "done",
+    ).length;
+    if (
+      node.data.role === "done" &&
+      role !== "done" &&
+      doneCount <= 1
+    ) {
+      toast.error("Mark another step as Done first.");
       return;
     }
-    if (!instance || !node) return;
 
-    const box = canvasRef.current;
-    const width = box?.clientWidth ?? 0;
-    const height = box?.clientHeight ?? 0;
-    const viewport = instance.getViewport();
-    const nodeWidth = node.measured?.width ?? NODE_WIDTH;
-    const nodeHeight = node.measured?.height ?? 68;
-    const inspectorWidth = window.matchMedia("(min-width: 1024px)").matches
-      ? 344
-      : 0;
-    const visibleWidth = Math.max(width - inspectorWidth, 240);
-    const screenX = node.position.x * viewport.zoom + viewport.x;
-    const screenY = node.position.y * viewport.zoom + viewport.y;
-    const visible =
-      screenX >= 12 &&
-      screenY >= 12 &&
-      screenX + nodeWidth * viewport.zoom <= visibleWidth - 12 &&
-      screenY + nodeHeight * viewport.zoom <= height - 12;
-
-    if (visible && width > 0) return;
-
-    const zoom = Math.max(viewport.zoom, 0.8);
-    const offset = inspectorWidth / 2 / zoom;
-    instance.setCenter(
-      node.position.x + nodeWidth / 2 + offset,
-      node.position.y + nodeHeight / 2,
-      { zoom, duration: 260 },
+    setNodes((current) =>
+      current.map((entry) => {
+        if (entry.id === node.id) {
+          return { ...entry, data: { ...entry.data, role } };
+        }
+        if (role === "done" && entry.data.role === "done") {
+          return { ...entry, data: { ...entry.data, role: "normal" } };
+        }
+        return entry;
+      }),
     );
   }
 
-  function selectNode(id: string, focus = false) {
+  function selectNode(id: string) {
     setSelectedNodeId(id);
-    if (focus) {
-      window.setTimeout(() => focusNode(id), 30);
-    }
   }
 
-  function addStatus() {
+  function addStatus(role: WorkflowNodeRole = "normal") {
     const maxX = nodes.reduce(
       (maximum, node) => Math.max(maximum, node.position.x),
       0,
@@ -467,16 +518,29 @@ export function BoardFlowDialog({
       type: "workflow",
       position,
       data: {
-        label: "New status",
+        label: role === "normal" ? "New status" : ROLE_META[role].label,
         kind: "status",
         listId: null,
-        color: LABEL_COLORS[0].value,
-        isDone: false,
+        color: ROLE_COLORS[role],
+        role,
       },
       deletable: true,
     };
-    setNodes((current) => [...current, node]);
-    selectNode(id, true);
+    setNodes((current) => {
+      const base =
+        role === "done"
+          ? current.map((entry) =>
+              entry.data.role === "done"
+                ? {
+                    ...entry,
+                    data: { ...entry.data, role: "normal" as const },
+                  }
+                : entry,
+            )
+          : current;
+      return [...base, node];
+    });
+    selectNode(id);
   }
 
   function deleteSelected() {
@@ -573,8 +637,8 @@ export function BoardFlowDialog({
               </DialogTitle>
               <DialogDescription className="mt-1 max-w-2xl">
                 Build the hand-off path for this board. Drag steps to arrange
-                them, connect a step to its next status, and mark one step as
-                done.
+                them, connect a step to its next status, and mark steps as
+                done, issue, or error.
               </DialogDescription>
             </div>
             <div className="hidden shrink-0 items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 px-2.5 py-1 text-[11px] font-medium text-muted-foreground sm:flex">
@@ -592,7 +656,7 @@ export function BoardFlowDialog({
                 "radial-gradient(60% 55% at 50% 0%, color-mix(in srgb, var(--brand) 7%, transparent), transparent 70%)",
             }}
           />
-          <div ref={canvasRef} className="absolute inset-0">
+          <div className="absolute inset-0">
             <ReactFlow<FlowNode, Edge>
               className="workflow-canvas"
               nodes={nodes}
@@ -609,7 +673,7 @@ export function BoardFlowDialog({
               onInit={(instance) => {
                 flowRef.current = instance;
               }}
-              onNodeClick={(_, node) => selectNode(node.id, true)}
+              onNodeClick={(_, node) => selectNode(node.id)}
               onPaneClick={() => setSelectedNodeId(null)}
               isValidConnection={(connection) =>
                 Boolean(
@@ -655,15 +719,40 @@ export function BoardFlowDialog({
 
           <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap items-start justify-between gap-2">
             <div className="pointer-events-auto flex items-center gap-0.5 rounded-xl border border-border/70 bg-card/85 p-1 shadow-sm backdrop-blur-md">
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-7 gap-1.5 px-2 text-xs"
-                onClick={addStatus}
-              >
-                <Plus className="size-3.5" />
-                Add step
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 gap-1.5 px-2 text-xs"
+                  >
+                    <Plus className="size-3.5" />
+                    Add step
+                    <ChevronDown className="size-3 opacity-60" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-56">
+                  <DropdownMenuLabel>Add a step</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {(["normal", "issue", "error", "done"] as const).map(
+                    (role) => {
+                      const meta = ROLE_META[role];
+                      const Icon = meta.icon;
+                      return (
+                        <DropdownMenuItem
+                          key={role}
+                          onSelect={() => addStatus(role)}
+                        >
+                          <Icon className={cn("size-4", meta.tone)} />
+                          {role === "normal"
+                            ? "Standard step"
+                            : `${meta.label} step`}
+                        </DropdownMenuItem>
+                      );
+                    },
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
               <span className="h-4 w-px bg-border" />
               <Button
                 size="sm"
@@ -791,18 +880,41 @@ export function BoardFlowDialog({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-background/40 px-3 py-2.5">
-                  <div>
-                    <p className="text-sm font-medium">Done step</p>
-                    <p className="text-xs text-muted-foreground">
-                      Reaching this step completes the card.
-                    </p>
+                <div className="space-y-2">
+                  <Label>Step type</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(["normal", "done", "issue", "error"] as const).map(
+                      (role) => {
+                        const meta = ROLE_META[role];
+                        const Icon = meta.icon;
+                        const selected = selectedNode.data.role === role;
+                        return (
+                          <button
+                            key={role}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => setRole(selectedNode, role)}
+                            className={cn(
+                              "flex flex-col items-start gap-1 rounded-xl border px-3 py-2.5 text-left transition-colors",
+                              selected
+                                ? "border-foreground/30 bg-foreground/[0.06]"
+                                : "border-border/70 bg-background/40 hover:bg-muted/40",
+                            )}
+                          >
+                            <span className="flex items-center gap-1.5 text-xs font-semibold">
+                              <Icon
+                                className={cn("size-3.5", meta.tone)}
+                              />
+                              {meta.label}
+                            </span>
+                            <span className="text-[10px] leading-relaxed text-muted-foreground">
+                              {meta.description}
+                            </span>
+                          </button>
+                        );
+                      },
+                    )}
                   </div>
-                  <Switch
-                    checked={selectedNode.data.isDone}
-                    onCheckedChange={() => setDone(selectedNode)}
-                    aria-label="Mark this step as done"
-                  />
                 </div>
 
                 <div className="space-y-2">
@@ -818,7 +930,7 @@ export function BoardFlowDialog({
                         <button
                           key={edge.id}
                           type="button"
-                          onClick={() => selectNode(source.id, true)}
+                          onClick={() => selectNode(source.id)}
                           className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border/70 bg-background/60 px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
                         >
                           <span
@@ -854,7 +966,7 @@ export function BoardFlowDialog({
                     >
                       <button
                         type="button"
-                        onClick={() => selectNode(target.id, true)}
+                        onClick={() => selectNode(target.id)}
                         className="flex min-w-0 flex-1 items-center gap-1.5 py-0.5 text-left text-[11px] text-muted-foreground transition-colors hover:text-foreground"
                       >
                         <span
@@ -931,11 +1043,13 @@ export function BoardFlowDialog({
             <div className="flex items-center gap-1.5">
               {orderedNodes.map((node) => {
                 const selected = node.id === selectedNodeId;
+                const meta = ROLE_META[node.data.role];
+                const RoleIcon = meta.icon;
                 return (
                   <button
                     key={node.id}
                     type="button"
-                    onClick={() => selectNode(node.id, true)}
+                    onClick={() => selectNode(node.id)}
                     aria-pressed={selected}
                     className={cn(
                       "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition-colors",
@@ -951,15 +1065,17 @@ export function BoardFlowDialog({
                     <span className="max-w-[140px] truncate">
                       {node.data.label}
                     </span>
-                    {node.data.isDone && (
-                      <CheckCircle2 className="size-3 shrink-0 text-emerald-500" />
+                    {node.data.role !== "normal" && (
+                      <RoleIcon
+                        className={cn("size-3 shrink-0", meta.tone)}
+                      />
                     )}
                   </button>
                 );
               })}
               <button
                 type="button"
-                onClick={addStatus}
+                onClick={() => addStatus("normal")}
                 className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-dashed border-border px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
               >
                 <Plus className="size-3" />

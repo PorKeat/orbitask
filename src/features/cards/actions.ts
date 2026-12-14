@@ -507,7 +507,7 @@ export async function transitionCardWorkflow(input: {
       // Reopen follows the incoming edge from the done step, matching the
       // action shown on a completed card. The graph itself can stay one-way.
       const isReopen =
-        current.isDone &&
+        current.role === "done" &&
         card.completed &&
         workflow.edges.some(
           (edge) =>
@@ -518,7 +518,7 @@ export async function transitionCardWorkflow(input: {
           `“${target.label}” is not a next step from “${current.label}”.`,
         );
       }
-    } else if (!target.isDone) {
+    } else if (target.role !== "done") {
       throw new Error("Choose the next workflow step.");
     }
 
@@ -533,8 +533,8 @@ export async function transitionCardWorkflow(input: {
       });
     }
 
-    const completing = target.isDone && !card.completed;
-    const reopening = !target.isDone && card.completed;
+    const completing = target.role === "done" && !card.completed;
+    const reopening = target.role !== "done" && card.completed;
     let nextDueAt: Date | undefined;
     if (completing && card.recurrence !== "NONE") {
       const base = card.dueAt ?? new Date();
@@ -566,7 +566,7 @@ export async function transitionCardWorkflow(input: {
         completed:
           completing && card.recurrence !== "NONE"
             ? false
-            : target.isDone
+            : target.role === "done"
               ? true
               : reopening
                 ? false
@@ -574,7 +574,7 @@ export async function transitionCardWorkflow(input: {
         completedAt:
           completing && card.recurrence !== "NONE"
             ? null
-            : target.isDone
+            : target.role === "done"
               ? (card.completedAt ?? new Date())
               : reopening
                 ? null
@@ -589,7 +589,7 @@ export async function transitionCardWorkflow(input: {
       action: "card.workflow_transition",
       entityType: "card",
       entityId: card.id,
-      summary: target.isDone
+      summary: target.role === "done"
         ? `Marked “${card.title}” done`
         : `Moved “${card.title}” to ${target.label}`,
     });

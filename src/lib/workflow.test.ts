@@ -22,7 +22,7 @@ describe("board workflow", () => {
       "Done",
     ]);
     expect(workflow.edges).toHaveLength(2);
-    expect(workflow.nodes.at(-1)?.isDone).toBe(true);
+    expect(workflow.nodes.at(-1)?.role).toBe("done");
   });
 
   it("adds missing columns and removes orphan list nodes", () => {
@@ -59,7 +59,57 @@ describe("board workflow", () => {
       true,
     );
     expect(workflow.nodes.filter((node) => node.kind === "list")).toHaveLength(3);
-    expect(workflow.nodes.filter((node) => node.isDone)).toHaveLength(1);
+    expect(workflow.nodes.filter((node) => node.role === "done")).toHaveLength(1);
+  });
+
+  it("preserves issue and error roles while keeping one done step", () => {
+    const workflow = normalizeWorkflow(
+      {
+        version: 1,
+        nodes: [
+          {
+            id: "list:done",
+            label: "Done",
+            kind: "list",
+            listId: "done",
+            color: "#22C55E",
+            isDone: true,
+            position: { x: 480, y: 0 },
+          },
+          {
+            id: "status:issue",
+            label: "Issue",
+            kind: "status",
+            listId: null,
+            color: "#F59E0B",
+            role: "issue",
+            position: { x: 200, y: 120 },
+          },
+          {
+            id: "status:error",
+            label: "Error",
+            kind: "status",
+            listId: null,
+            color: "#EF4444",
+            role: "error",
+            position: { x: 200, y: 220 },
+          },
+        ],
+        edges: [],
+      },
+      lists,
+    );
+
+    expect(workflow.nodes.find((node) => node.id === "status:issue")?.role).toBe(
+      "issue",
+    );
+    expect(workflow.nodes.find((node) => node.id === "status:error")?.role).toBe(
+      "error",
+    );
+    expect(workflow.nodes.find((node) => node.id === "list:done")?.role).toBe(
+      "done",
+    );
+    expect(workflow.nodes.filter((node) => node.role === "done")).toHaveLength(1);
   });
 
   it("uses the saved virtual status before the list fallback", () => {
