@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -33,6 +33,10 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import {
+  navIndicatorTransition,
+  useActiveNavIndicator,
+} from "@/components/ui/use-active-nav-indicator";
 import { CreateWorkspaceDialog } from "@/features/workspaces/components/create-workspace-dialog";
 import type { SidebarWorkspace } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -75,6 +79,8 @@ const SETTINGS_SECTIONS = [
 
 function SettingsSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
+  const navRef = useRef<HTMLElement | null>(null);
+  const { rect, ready } = useActiveNavIndicator(navRef, pathname);
 
   return (
     <div className="liquid-chrome flex h-full min-h-0 flex-col text-sidebar-foreground">
@@ -93,7 +99,26 @@ function SettingsSidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       </div>
 
-      <nav aria-label="Settings" className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-3">
+      <nav
+        ref={navRef}
+        aria-label="Settings"
+        className="relative min-h-0 flex-1 space-y-0.5 overflow-y-auto p-3"
+      >
+        {rect && (
+          <span
+            aria-hidden
+            className={cn(
+              "pointer-events-none absolute left-0 top-0 rounded-lg bg-sidebar-accent",
+              ready && navIndicatorTransition,
+            )}
+            style={{
+              width: rect.width,
+              height: rect.height,
+              opacity: ready ? 1 : 0,
+              transform: `translate3d(${rect.x}px, ${rect.y}px, 0)`,
+            }}
+          />
+        )}
         {SETTINGS_SECTIONS.map((section) => {
           const Icon = section.icon;
           const active =
@@ -105,10 +130,11 @@ function SettingsSidebar({ onNavigate }: { onNavigate?: () => void }) {
               href={section.href}
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
+              data-nav-active={active ? "true" : undefined}
               className={cn(
-                "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors",
+                "relative z-10 flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors",
                 active
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                  ? "text-sidebar-accent-foreground"
                   : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
               )}
             >
@@ -139,6 +165,11 @@ export function SidebarContent({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
+  const navRef = useRef<HTMLElement | null>(null);
+  const { rect: navRect, ready: navReady } = useActiveNavIndicator(
+    navRef,
+    pathname,
+  );
   const navFocus =
     "focus-visible:ring-2 focus-visible:ring-sidebar-ring/60 focus-visible:outline-none";
   const { sidebarCollapsedDefault } = usePreferences();
@@ -179,7 +210,26 @@ export function SidebarContent({
 
   return (
     <div className="liquid-chrome flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-sidebar-foreground">
-      <div className="min-w-0 shrink-0 space-y-1 p-3">
+      <nav
+        ref={navRef}
+        aria-label="Primary"
+        className="relative min-w-0 shrink-0 space-y-1 p-3"
+      >
+        {navRect && (
+          <span
+            aria-hidden
+            className={cn(
+              "pointer-events-none absolute left-0 top-0 rounded-lg bg-sidebar-accent",
+              navReady && navIndicatorTransition,
+            )}
+            style={{
+              width: navRect.width,
+              height: navRect.height,
+              opacity: navReady ? 1 : 0,
+              transform: `translate3d(${navRect.x}px, ${navRect.y}px, 0)`,
+            }}
+          />
+        )}
         {navigation.map((item) => {
           const active =
             item.href === "/"
@@ -191,11 +241,12 @@ export function SidebarContent({
               href={item.href}
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
+              data-nav-active={active ? "true" : undefined}
               className={cn(
-                "group flex h-9 min-w-0 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors duration-150",
+                "group relative z-10 flex h-9 min-w-0 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors duration-150",
                 navFocus,
                 active
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                  ? "text-sidebar-accent-foreground"
                   : "text-sidebar-foreground/85 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
               )}
             >
@@ -221,7 +272,7 @@ export function SidebarContent({
             </Link>
           );
         })}
-      </div>
+      </nav>
 
       {visibleRecentBoards.length > 0 && (
         <nav aria-label="Recent boards" className="min-w-0 shrink-0">

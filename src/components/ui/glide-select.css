@@ -60,7 +60,7 @@
 
 .glide-select.w-full .glide-select__trigger {
   width: 100%;
-  justify-content: space-between;
+  justify-content: flex-start;
 }
 
 .glide-select__trigger:disabled {
@@ -105,6 +105,7 @@
 }
 
 .glide-select__label {
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
