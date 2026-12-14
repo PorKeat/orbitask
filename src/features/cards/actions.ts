@@ -1076,7 +1076,7 @@ export async function bulkUpdateCards(input: {
         listId: true,
         boardId: true,
         position: true,
-        board: { select: { workspaceId: true } },
+        board: { select: { workspaceId: true, workflow: true } },
       },
     });
     if (cards.length !== data.cardIds.length) {
@@ -1102,6 +1102,13 @@ export async function bulkUpdateCards(input: {
         cardIds: data.cardIds,
         targetListId: data.listId,
       });
+      const lists = await prisma.list.findMany({
+        where: { boardId, archivedAt: null },
+        orderBy: { position: "asc" },
+        select: { id: true, title: true, color: true },
+      });
+      const workflow = normalizeWorkflow(cards[0].board.workflow, lists);
+      const workflowNode = workflowNodeForList(workflow, data.listId);
       const last = await prisma.card.findFirst({
         where: { listId: data.listId },
         orderBy: { position: "desc" },
@@ -1112,7 +1119,11 @@ export async function bulkUpdateCards(input: {
         position = generateKeyBetween(position, null);
         await prisma.card.update({
           where: { id: card.id },
-          data: { listId: data.listId, position },
+          data: {
+            listId: data.listId,
+            position,
+            workflowNodeId: workflowNode?.id ?? null,
+          },
         });
       }
     }
@@ -1286,6 +1297,13 @@ export async function moveCardToEnd(input: {
       cardId: card.id,
       targetListId: data.listId,
     });
+    const lists = await prisma.list.findMany({
+      where: { boardId: card.boardId, archivedAt: null },
+      orderBy: { position: "asc" },
+      select: { id: true, title: true, color: true },
+    });
+    const workflow = normalizeWorkflow(card.board.workflow, lists);
+    const workflowNode = workflowNodeForList(workflow, data.listId);
     const last = await prisma.card.findFirst({
       where: { listId: data.listId },
       orderBy: { position: "desc" },
@@ -1296,6 +1314,7 @@ export async function moveCardToEnd(input: {
       data: {
         listId: data.listId,
         position: generateKeyBetween(last?.position ?? null, null),
+        workflowNodeId: workflowNode?.id ?? null,
       },
     });
     await notifyBoard(card.boardId, user.id);
