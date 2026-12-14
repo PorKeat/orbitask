@@ -103,7 +103,7 @@ export function TableView({
             setAscending(true);
           }
         }}
-        className="inline-flex items-center gap-1 text-left text-xs font-medium text-muted-foreground"
+        className="inline-flex w-full items-center gap-1 text-left text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
       >
         {label}
         {active &&
@@ -135,18 +135,33 @@ export function TableView({
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto">
-        <table className="w-full min-w-[980px] border-collapse text-sm">
+        <table className="w-full min-w-[1080px] table-fixed border-collapse text-sm">
+          <colgroup>
+            <col className="w-8" />
+            <col className="w-[32%]" />
+            <col className="w-[15%]" />
+            <col className="w-[9%]" />
+            <col className="w-[12%]" />
+            <col className="w-[12%]" />
+            <col className="w-[7%]" />
+            <col className="w-[13%]" />
+            <col className="w-[12%]" />
+          </colgroup>
           <thead className="sticky top-0 z-10 bg-muted">
             <tr className="border-b border-border/70">
-              <th className="w-8 px-3 py-2" />
-              <th className="px-3 py-2">{header("title", "Card")}</th>
-              <th className="w-40 px-3 py-2">{header("list", "List")}</th>
-              <th className="w-28 px-3 py-2">Assignees</th>
-              <th className="w-32 px-3 py-2">{header("priority", "Priority")}</th>
-              <th className="w-36 px-3 py-2">{header("due", "Due")}</th>
-              <th className="w-24 px-3 py-2">{header("points", "Points")}</th>
-              <th className="w-36 px-3 py-2">Sprint</th>
-              <th className="w-40 px-3 py-2">Labels</th>
+              <th className="px-3 py-2" />
+              <th className="px-3 py-2 text-left">{header("title", "Card")}</th>
+              <th className="px-3 py-2 text-left">{header("list", "List")}</th>
+              <th className="px-3 py-2 text-left">Assignees</th>
+              <th className="px-3 py-2 text-left">
+                {header("priority", "Priority")}
+              </th>
+              <th className="px-3 py-2 text-left">{header("due", "Due")}</th>
+              <th className="px-3 py-2 text-left">
+                {header("points", "Points")}
+              </th>
+              <th className="px-3 py-2 text-left">Sprint</th>
+              <th className="px-3 py-2 text-left">Labels</th>
             </tr>
           </thead>
           <tbody>
@@ -235,23 +250,26 @@ function TableRow({
           title={priority.label}
         />
       </td>
-      <td className="max-w-[360px] px-3 py-2">
-        <button
-          type="button"
-          onClick={onOpen}
-          className="truncate text-left font-medium hover:underline"
-        >
-          {card.title}
-        </button>
-        {card.parent && (
-          <span className="ml-2 rounded border border-border/70 px-1 py-0.5 text-[10px] text-muted-foreground">
-            {card.parent.title}
-          </span>
-        )}
+      <td className="min-w-0 px-3 py-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpen}
+            className="min-w-0 flex-1 truncate text-left font-medium hover:underline"
+            title={card.title}
+          >
+            {card.title}
+          </button>
+          {card.parent && (
+            <span className="shrink-0 rounded border border-border/70 px-1 py-0.5 text-[10px] text-muted-foreground">
+              {card.parent.title}
+            </span>
+          )}
+        </div>
       </td>
       <td className="px-3 py-2" onClick={(event) => event.stopPropagation()}>
         <Select value={card.listId} onValueChange={onMoveToList}>
-          <SelectTrigger size="sm" className="h-7 w-full text-xs">
+          <SelectTrigger size="sm" className="h-8 w-full rounded-lg border-border/70 bg-background/70 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -282,7 +300,7 @@ function TableRow({
       </td>
       <td className="px-3 py-2">
         <Select value={card.priority} onValueChange={(value) => onPriority(value as BoardCard["priority"])}>
-          <SelectTrigger size="sm" className="h-7 w-full text-xs">
+          <SelectTrigger size="sm" className="h-8 w-full rounded-lg border-border/70 bg-background/70 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -317,7 +335,7 @@ function TableRow({
           onKeyDown={(event) => {
             if (event.key === "Enter") event.currentTarget.blur();
           }}
-          className="h-7 w-16 text-xs tabular-nums"
+          className="h-8 w-full max-w-16 rounded-lg border-border/70 bg-background/70 text-xs tabular-nums"
           aria-label={`Story points for ${card.title}`}
           disabled={pending}
         />
@@ -327,7 +345,7 @@ function TableRow({
           value={card.sprintId ?? "__none"}
           onValueChange={(value) => onSprint(value === "__none" ? null : value)}
         >
-          <SelectTrigger size="sm" className="h-7 w-full text-xs">
+          <SelectTrigger size="sm" className="h-8 w-full rounded-lg border-border/70 bg-background/70 text-xs">
             <SelectValue placeholder="Backlog" />
           </SelectTrigger>
           <SelectContent>

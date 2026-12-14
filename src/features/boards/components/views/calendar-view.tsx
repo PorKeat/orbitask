@@ -27,7 +27,7 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
-import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -115,12 +115,12 @@ function CalendarDay({
       ref={setNodeRef}
       data-calendar-day={dayKey(date)}
       className={cn(
-        "min-h-[118px] border-r border-b border-border/60 p-1.5",
+        "flex min-h-0 flex-col overflow-hidden border-r border-b border-border/60 p-1.5",
         !isSameMonth(date, currentMonth) && "bg-muted/20",
         isOver && "bg-brand/10 ring-2 ring-brand/40 ring-inset",
       )}
     >
-      <div className="mb-1 flex items-center justify-between">
+      <div className="mb-1 flex shrink-0 items-center justify-between">
         <span
           className={cn(
             "grid size-5 place-items-center rounded-full text-[11px] font-medium",
@@ -136,7 +136,7 @@ function CalendarDay({
           </span>
         )}
       </div>
-      <div className="space-y-1">
+      <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
         {cards.slice(0, 4).map((card) => (
           <CalendarCard
             key={card.id}
@@ -164,6 +164,7 @@ export function CalendarView({
   const router = useRouter();
   const [month, setMonth] = useState(() => startOfMonth(new Date()));
   const [activeCard, setActiveCard] = useState<BoardCard | null>(null);
+  const [undatedOpen, setUndatedOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const cards = useMemo(() => lists.flatMap((list) => list.cards), [lists]);
 
@@ -254,8 +255,8 @@ export function CalendarView({
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto">
-        <div className="min-w-[760px]">
-          <div className="grid grid-cols-7 border-b border-border/70 bg-muted/40">
+        <div className="flex h-full min-h-[560px] min-w-[760px] flex-col">
+          <div className="grid shrink-0 grid-cols-7 border-b border-border/70 bg-muted/40">
             {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
               <div
                 key={day}
@@ -272,7 +273,7 @@ export function CalendarView({
             onDragEnd={onDragEnd}
             onDragCancel={() => setActiveCard(null)}
           >
-            <div className="grid grid-cols-7">
+            <div className="grid min-h-0 flex-1 auto-rows-fr grid-cols-7">
               {days.map((date) => (
                 <CalendarDay
                   key={dayKey(date)}
@@ -295,22 +296,43 @@ export function CalendarView({
       </div>
 
       {undated.length > 0 && (
-        <div className="border-t border-border/70 bg-muted/20 px-3 py-2">
-          <p className="mb-1.5 text-xs font-medium text-muted-foreground">
-            No due date
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {undated.map((card) => (
-              <button
-                key={card.id}
-                type="button"
-                onClick={() => onOpenCard(card.id)}
-                className="rounded-full border border-border/70 bg-background px-2 py-1 text-[11px] hover:border-foreground/25"
-              >
-                {card.title}
-              </button>
-            ))}
-          </div>
+        <div className="shrink-0 border-t border-border/70 bg-muted/20">
+          <button
+            type="button"
+            aria-expanded={undatedOpen}
+            onClick={() => setUndatedOpen((value) => !value)}
+            className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <span className="flex items-center gap-2">
+              No due date
+              <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] tabular-nums">
+                {undated.length}
+              </span>
+            </span>
+            <ChevronDown
+              className={cn(
+                "size-3.5 transition-transform duration-150",
+                undatedOpen && "rotate-180",
+              )}
+            />
+          </button>
+          {undatedOpen && (
+            <div className="max-h-28 overflow-y-auto px-3 pb-2">
+              <div className="flex flex-wrap gap-1.5">
+                {undated.map((card) => (
+                  <button
+                    key={card.id}
+                    type="button"
+                    onClick={() => onOpenCard(card.id)}
+                    className="max-w-[320px] truncate rounded-full border border-border/70 bg-background px-2 py-1 text-[11px] hover:border-foreground/25"
+                    title={card.title}
+                  >
+                    {card.title}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

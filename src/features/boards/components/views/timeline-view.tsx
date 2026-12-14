@@ -11,6 +11,7 @@ import {
   startOfWeek,
 } from "date-fns";
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Diamond,
@@ -49,6 +50,7 @@ export function TimelineView({
   onOpenCard: (cardId: string) => void;
 }) {
   const [anchor, setAnchor] = useState(() => startOfWeek(new Date(), { weekStartsOn: 1 }));
+  const [unscheduledOpen, setUnscheduledOpen] = useState(false);
   const cards = useMemo(() => lists.flatMap((list) => list.cards), [lists]);
 
   const rangeStart = useMemo(
@@ -106,9 +108,11 @@ export function TimelineView({
         <span className="ml-1 text-xs text-muted-foreground">
           {format(rangeStart, "MMM d")} – {format(rangeEnd, "MMM d, yyyy")}
         </span>
-        <span className="ml-auto text-[11px] text-muted-foreground">
-          {scheduled.length} scheduled · {unscheduled.length} unscheduled
-        </span>
+        {scheduled.length > 0 && (
+          <span className="ml-auto text-[11px] text-muted-foreground">
+            {scheduled.length} scheduled
+          </span>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto">
@@ -213,28 +217,49 @@ export function TimelineView({
             No cards have start or due dates yet.
           </p>
         )}
-
-        {unscheduled.length > 0 && (
-          <div className="border-t border-border/70 bg-muted/20 px-3 py-3">
-            <p className="mb-2 text-xs font-medium text-muted-foreground">
-              Unscheduled
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {unscheduled.map((card) => (
-                <button
-                  key={card.id}
-                  type="button"
-                  onClick={() => onOpenCard(card.id)}
-                  className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background px-2 py-1 text-[11px] hover:border-foreground/25"
-                >
-                  <Link2 className="size-2.5 text-muted-foreground" />
-                  {card.title}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
+
+      {unscheduled.length > 0 && (
+        <div className="shrink-0 border-t border-border/70 bg-muted/20">
+          <button
+            type="button"
+            aria-expanded={unscheduledOpen}
+            onClick={() => setUnscheduledOpen((value) => !value)}
+            className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <span className="flex items-center gap-2">
+              Unscheduled
+              <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] tabular-nums">
+                {unscheduled.length}
+              </span>
+            </span>
+            <ChevronDown
+              className={cn(
+                "size-3.5 transition-transform duration-150",
+                unscheduledOpen && "rotate-180",
+              )}
+            />
+          </button>
+          {unscheduledOpen && (
+            <div className="max-h-28 overflow-y-auto px-3 pb-2">
+              <div className="flex flex-wrap gap-1.5">
+                {unscheduled.map((card) => (
+                  <button
+                    key={card.id}
+                    type="button"
+                    onClick={() => onOpenCard(card.id)}
+                    className="inline-flex max-w-[320px] items-center gap-1 truncate rounded-full border border-border/70 bg-background px-2 py-1 text-[11px] hover:border-foreground/25"
+                    title={card.title}
+                  >
+                    <Link2 className="size-2.5 shrink-0 text-muted-foreground" />
+                    <span className="truncate">{card.title}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

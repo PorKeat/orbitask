@@ -538,7 +538,12 @@ export function DashboardView({
         </div>
         )}
 
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div
+          className={cn(
+            "grid gap-4",
+            profile.features.milestones && "lg:grid-cols-2",
+          )}
+        >
           <section className="rounded-xl border border-border/70 bg-card p-4">
             <div className="flex items-center gap-2">
               <Users className="size-4 text-muted-foreground" />
