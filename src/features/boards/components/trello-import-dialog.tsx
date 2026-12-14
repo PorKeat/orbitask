@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/select";
 import { UserAvatar } from "@/components/user-avatar";
 import {
+  getWorkspaceImportKeycloakMembers,
   getWorkspaceImportMembers,
   importTrelloBoard,
 } from "@/features/boards/actions";
@@ -140,8 +141,13 @@ export function TrelloImportPanel({
 
   useEffect(() => {
     let active = true;
-    getWorkspaceImportMembers(workspaceId)
-      .then((result) => {
+
+    async function loadMembers() {
+      const keycloakPromise = getWorkspaceImportKeycloakMembers(
+        workspaceId,
+      ).catch(() => null);
+      try {
+        const result = await getWorkspaceImportMembers(workspaceId);
         if (!active) return;
         if (!result.ok) {
           setMembers([]);
@@ -149,14 +155,46 @@ export function TrelloImportPanel({
           return;
         }
         setMembers(result.data.members);
-      })
-      .catch(() => {
+        setMembersError(null);
+
+        try {
+          const keycloak = await keycloakPromise;
+          if (!active || !keycloak || !keycloak.ok) return;
+          setMembers((current) => {
+            const existing = new Set((current ?? []).map((entry) => entry.id));
+            const emails = new Set(
+              (current ?? [])
+                .map((entry) => entry.email?.trim().toLowerCase())
+                .filter((email): email is string => Boolean(email)),
+            );
+            const extra = keycloak.data.filter(
+              (entry) =>
+                !existing.has(entry.id) &&
+                !(entry.email && emails.has(entry.email.toLowerCase())),
+            );
+            if (extra.length === 0) return current;
+            return [...(current ?? []), ...extra].sort((a, b) => {
+              if (a.isMember !== b.isMember) return a.isMember ? -1 : 1;
+              return (a.name ?? a.email ?? "").localeCompare(
+                b.name ?? b.email ?? "",
+                undefined,
+                { sensitivity: "base" },
+              );
+            });
+          });
+        } catch {
+          // The live Keycloak directory is optional; local members stay usable.
+        }
+      } catch {
         if (!active) return;
         setMembers([]);
         setMembersError(
-          "Could not load workspace members. You can still import unassigned.",
+          "Could not load workspace members. Refresh the page and try again.",
         );
-      });
+      }
+    }
+
+    void loadMembers();
     return () => {
       active = false;
     };
@@ -595,9 +633,20 @@ export function TrelloImportPanel({
                   </div>
 
                   {membersError && (
-                    <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[11px] leading-relaxed text-amber-700 dark:text-amber-300">
-                      {membersError}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2">
+                      <p className="min-w-0 flex-1 text-[11px] leading-relaxed text-amber-700 dark:text-amber-300">
+                        {membersError}
+                      </p>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        className="shrink-0 text-amber-700 hover:bg-amber-500/10 hover:text-amber-800 dark:text-amber-300 dark:hover:text-amber-200"
+                        onClick={() => window.location.reload()}
+                      >
+                        Reload
+                      </Button>
+                    </div>
                   )}
 
                   {data.members.length === 0 ? (

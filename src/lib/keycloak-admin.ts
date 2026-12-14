@@ -69,6 +69,7 @@ async function getAdminToken() {
         password,
       }),
       cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
     },
   );
 
@@ -97,6 +98,7 @@ async function adminRequest(path: string) {
     {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
     },
   );
 

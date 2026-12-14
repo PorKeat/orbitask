@@ -320,50 +320,23 @@ export async function getWorkspaceImportMembers(
     const { user, workspace, membership } = await requireWorkspaceAccess(data);
     const canAddPeople =
       membership.role !== "MEMBER" || workspace.membersCanInvite;
-    const [memberships, directory, keycloakUsers] = await Promise.all([
-      prisma.workspaceMember.findMany({
-        where: { workspaceId: data },
-        select: {
-          role: true,
-          user: {
-            select: { id: true, name: true, email: true, image: true },
-          },
+    const memberships = await prisma.workspaceMember.findMany({
+      where: { workspaceId: data },
+      select: {
+        role: true,
+        user: {
+          select: { id: true, name: true, email: true, image: true },
         },
-      }),
-      canAddPeople
-        ? prisma.user.findMany({
-            orderBy: { name: "asc" },
-            take: 500,
-            select: { id: true, name: true, email: true, image: true },
-          })
-        : Promise.resolve([]),
-      canAddPeople
-        ? searchKeycloakUsers("", 500).catch((error) => {
-            console.error(
-              "Could not load the Keycloak directory for import mapping",
-              error,
-            );
-            return [];
-          })
-        : Promise.resolve([]),
-    ]);
-
+      },
+    });
     const memberIds = new Set(memberships.map((entry) => entry.user.id));
-    const directoryEmails = new Set(
-      [...memberships.map((entry) => entry.user), ...directory]
-        .map((entry) => entry.email?.trim().toLowerCase())
-        .filter((email): email is string => Boolean(email)),
-    );
-    const keycloakCandidates: WorkspaceMemberOption[] = keycloakUsers
-      .filter((entry) => !directoryEmails.has(entry.email.toLowerCase()))
-      .map((entry) => ({
-        id: `kc:${entry.id}`,
-        name: entry.name,
-        email: entry.email,
-        image: null,
-        role: null,
-        isMember: false,
-      }));
+    const directory = canAddPeople
+      ? await prisma.user.findMany({
+          orderBy: { name: "asc" },
+          take: 500,
+          select: { id: true, name: true, email: true, image: true },
+        })
+      : [];
 
     const members: WorkspaceMemberOption[] = [
       ...memberships.map((entry) => ({
@@ -384,7 +357,6 @@ export async function getWorkspaceImportMembers(
           role: null,
           isMember: false,
         })),
-      ...keycloakCandidates,
     ].sort((a, b) => {
       if (a.isMember !== b.isMember) return a.isMember ? -1 : 1;
       return (a.name ?? a.email ?? "").localeCompare(
@@ -395,6 +367,48 @@ export async function getWorkspaceImportMembers(
     });
 
     return { currentUserId: user.id, canAddPeople, members };
+  });
+}
+
+/**
+ * Live Keycloak directory candidates for the import mapping. This is a
+ * separate action so a slow or unavailable Keycloak never blocks the local
+ * workspace member list.
+ */
+export async function getWorkspaceImportKeycloakMembers(
+  workspaceId: string,
+): Promise<ActionResult<WorkspaceMemberOption[]>> {
+  return safeAction(async () => {
+    const data = z.string().min(1).parse(workspaceId);
+    const { workspace, membership } = await requireWorkspaceAccess(data);
+    const canAddPeople =
+      membership.role !== "MEMBER" || workspace.membersCanInvite;
+    if (!canAddPeople) return [];
+
+    const keycloakUsers = await searchKeycloakUsers("", 500);
+    const [members, localUsers] = await Promise.all([
+      prisma.workspaceMember.findMany({
+        where: { workspaceId: data },
+        select: { user: { select: { email: true } } },
+      }),
+      prisma.user.findMany({ select: { email: true } }),
+    ]);
+    const knownEmails = new Set(
+      [...members.map((entry) => entry.user), ...localUsers]
+        .map((entry) => entry.email?.trim().toLowerCase())
+        .filter((email): email is string => Boolean(email)),
+    );
+
+    return keycloakUsers
+      .filter((entry) => !knownEmails.has(entry.email.toLowerCase()))
+      .map((entry) => ({
+        id: `kc:${entry.id}`,
+        name: entry.name,
+        email: entry.email,
+        image: null,
+        role: null,
+        isMember: false,
+      }));
   });
 }
 
