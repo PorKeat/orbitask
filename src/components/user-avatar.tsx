@@ -82,8 +82,10 @@ export function WorkspaceAvatar({
     <span
       data-slot="workspace-avatar"
       className={cn(
-        "relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg text-xs font-bold shadow-inner ring-1",
-        image ? "bg-white ring-black/5" : "ring-white/15",
+        "relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg text-xs font-bold ring-1",
+        image
+          ? "bg-white shadow-none ring-black/5"
+          : "shadow-inner ring-white/15",
         className,
       )}
       style={

@@ -37,6 +37,7 @@ import { toast } from "sonner";
 import { AvatarGroup } from "@/components/ui/avatar";
 import { UserAvatar } from "@/components/user-avatar";
 import { BoardFlowDialog } from "@/features/boards/components/board-flow-dialog";
+import { BoardShareDialog } from "@/features/boards/components/board-share-dialog";
 import type { BoardWorkflow } from "@/lib/workflow";
 import { BoardCover } from "@/features/boards/components/board-card";
 import { Button } from "@/components/ui/button";
@@ -196,6 +197,7 @@ export function BoardHeader({
   const router = useRouter();
   const [starPending, startStarTransition] = useTransition();
   const [starred, setStarred] = useState(board.stars.length > 0);
+  const [shareOpen, setShareOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [nameDraft, setNameDraft] = useState(board.name);
@@ -753,9 +755,9 @@ export function BoardHeader({
           {canInvite && (
             <Button
               variant="outline"
-              onClick={() => setInviteOpen(true)}
+              onClick={() => setShareOpen(true)}
               className="h-8 gap-1.5"
-              aria-label="Share workspace"
+              aria-label="Share board"
             >
               <Share2 className="size-4" />
               <span className="hidden sm:inline">Share</span>
@@ -900,6 +902,20 @@ export function BoardHeader({
         </div>
       </div>
 
+      <BoardShareDialog
+        boardId={board.id}
+        boardName={board.name}
+        workspaceId={board.workspace.id}
+        workspaceName={board.workspace.name}
+        visibility={board.visibility}
+        canManage={canManage}
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        onInviteToWorkspace={() => {
+          setShareOpen(false);
+          window.setTimeout(() => setInviteOpen(true), 250);
+        }}
+      />
       <InviteDialog
         workspaceId={board.workspace.id}
         workspaceName={board.workspace.name}

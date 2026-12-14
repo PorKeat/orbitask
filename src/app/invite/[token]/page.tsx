@@ -7,14 +7,11 @@ import {
   Link2,
   Mail,
   ShieldCheck,
-  Sparkles,
-  UserRound,
   XCircle,
 } from "lucide-react";
 
 import { AuthShell } from "@/components/auth-shell";
 import { WorkspaceAvatar } from "@/components/user-avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { JoinWorkspaceButton } from "@/features/workspaces/components/join-workspace-button";
 import { getCurrentUser } from "@/lib/auth";
@@ -140,14 +137,12 @@ export default async function InvitePage({ params }: InvitePageProps) {
                   name={invite.workspace.name}
                   color={invite.workspace.color}
                   image={logo}
-                  className="h-16 w-16 rounded-2xl text-lg shadow-lg ring-1 ring-black/5"
+                  className="h-20 w-20 rounded-3xl text-xl shadow-lg ring-1 ring-black/5"
                 />
-                <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background/70 px-2.5 py-1 text-[10px] font-semibold text-muted-foreground backdrop-blur">
-                    <Sparkles className="size-3 text-brand" />
-                    Workspace invitation
-                  </span>
-                </div>
+                <span className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background/70 px-3 py-1 text-[11px] font-semibold capitalize text-muted-foreground backdrop-blur">
+                  <ShieldCheck className="size-3.5 text-brand" />
+                  {invite.role.toLowerCase()}
+                </span>
                 <h1 className="mt-3 text-[27px] leading-tight font-semibold tracking-tight">
                   {invite.workspace.name}
                 </h1>
@@ -161,17 +156,6 @@ export default async function InvitePage({ params }: InvitePageProps) {
 
           <div className="overflow-hidden rounded-2xl border border-border/70 bg-background/55">
             <div className="flex items-center justify-between gap-3 px-4 py-3">
-              <span className="flex items-center gap-2.5 text-sm text-muted-foreground">
-                <span className="grid size-7 place-items-center rounded-lg bg-muted/70">
-                  <UserRound className="size-3.5" />
-                </span>
-                Role
-              </span>
-              <Badge variant="secondary" className="capitalize">
-                {invite.role.toLowerCase()}
-              </Badge>
-            </div>
-            <div className="flex items-center justify-between gap-3 border-t border-border/60 px-4 py-3">
               <span className="flex items-center gap-2.5 text-sm text-muted-foreground">
                 <span className="grid size-7 place-items-center rounded-lg bg-muted/70">
                   <Link2 className="size-3.5" />

@@ -118,22 +118,6 @@ export default async function Image({
             >
               Orbitask
             </div>
-            <div
-              style={{
-                marginLeft: "auto",
-                display: "flex",
-                alignItems: "center",
-                borderRadius: 999,
-                border: "1px solid #E1E4EE",
-                background: "#F8F9FC",
-                padding: "9px 18px",
-                color: "#6B7080",
-                fontSize: 17,
-                fontWeight: 600,
-              }}
-            >
-              {valid ? "Workspace invitation" : "Invite unavailable"}
-            </div>
           </div>
 
           <div
