@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   AlertOctagon,
+  AlignLeft,
   ArrowDownUp,
   ArrowLeft,
   ArrowRight,
@@ -962,6 +963,7 @@ function SortableCard({
 
   const hasMeta =
     Boolean(due) ||
+    Boolean(card.description) ||
     card.priority !== "NONE" ||
     card.storyPoints !== null ||
     checklistTotal > 0 ||
@@ -1005,7 +1007,7 @@ function SortableCard({
           </span>
         )}
         {previewImage && (
-          <span className="relative block h-24 w-full bg-black/20">
+          <span className="relative block h-32 w-full bg-black/20">
             <Image
               src={`/api/files/${previewImage.id}?thumb=1`}
               alt=""
@@ -1018,28 +1020,13 @@ function SortableCard({
         )}
 
         <span className="block p-3.5" data-card-body>
-          <span className="flex items-start gap-2">
-            <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-medium text-foreground">
-              {card.title}
-            </span>
-            {card.completed && (
-              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
-            )}
-          </span>
-
-          {card.description && (
-            <span className="mt-1.5 line-clamp-2 block text-xs leading-relaxed text-muted-foreground">
-              {card.description}
-            </span>
-          )}
-
           {card.labels.length > 0 && (
-            <span className="mt-2 flex flex-wrap items-center gap-1">
+            <span className="mb-2 flex flex-wrap items-center gap-1">
               {card.labels.slice(0, 5).map(({ label }) => (
                 <span
                   key={label.id}
                   title={label.name}
-                  className="h-1.5 w-7 rounded-full"
+                  className="h-1.5 w-8 rounded-full"
                   style={{ backgroundColor: label.color }}
                 />
               ))}
@@ -1050,6 +1037,15 @@ function SortableCard({
               )}
             </span>
           )}
+
+          <span className="flex items-start gap-2">
+            <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-medium text-foreground">
+              {card.title}
+            </span>
+            {card.completed && (
+              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+            )}
+          </span>
 
           {workflowNode?.kind === "status" && (
             <span className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-md border border-border/70 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
@@ -1072,6 +1068,12 @@ function SortableCard({
 
           {hasMeta && (
             <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+              {card.description && (
+                <span className="inline-flex items-center" title="Has description">
+                  <AlignLeft className="size-3.5" />
+                  <span className="sr-only">Has description</span>
+                </span>
+              )}
               {card.priority !== "NONE" && (
                 <span className="inline-flex items-center gap-1">
                   <span

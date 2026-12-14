@@ -24,6 +24,7 @@ import {
 import { generateKeyBetween } from "fractional-indexing";
 import { gsap } from "gsap";
 import {
+  AlignLeft,
   ArrowRightLeft,
   CalendarDays,
   CheckCircle2,
@@ -1000,6 +1001,7 @@ function CardDragPreview({
   const overdue = due ? isOverdue(due) && !card.completed : false;
   const hasMeta =
     Boolean(due) ||
+    Boolean(card.description) ||
     card.priority !== "NONE" ||
     card.storyPoints !== null ||
     checklistTotal > 0 ||
@@ -1015,28 +1017,13 @@ function CardDragPreview({
       )}
     >
       <div className="p-3.5">
-        <div className="flex items-start gap-2">
-          <p className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-medium text-foreground">
-            {card.title}
-          </p>
-          {card.completed && (
-            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
-          )}
-        </div>
-
-        {card.description && (
-          <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-            {card.description}
-          </p>
-        )}
-
         {card.labels.length > 0 && (
-          <div className="mt-2 flex flex-wrap items-center gap-1">
+          <div className="mb-2 flex flex-wrap items-center gap-1">
             {card.labels.slice(0, 5).map(({ label }) => (
               <span
                 key={label.id}
                 title={label.name}
-                className="h-1.5 w-7 rounded-full"
+                className="h-1.5 w-8 rounded-full"
                 style={{ backgroundColor: label.color }}
               />
             ))}
@@ -1048,8 +1035,23 @@ function CardDragPreview({
           </div>
         )}
 
+        <div className="flex items-start gap-2">
+          <p className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-medium text-foreground">
+            {card.title}
+          </p>
+          {card.completed && (
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+          )}
+        </div>
+
         {hasMeta && (
           <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+            {card.description && (
+              <span className="inline-flex items-center" title="Has description">
+                <AlignLeft className="size-3.5" />
+                <span className="sr-only">Has description</span>
+              </span>
+            )}
             {card.priority !== "NONE" && (
               <span className="inline-flex items-center gap-1">
                 <span
