@@ -54,6 +54,10 @@ export default async function WorkspaceBoardsPage({
             board={board}
             starred={board.stars.length > 0}
             workspaceColor={workspace.color}
+            workspaceId={workspace.id}
+            canManage={
+              membership.role === "OWNER" || membership.role === "ADMIN"
+            }
           />
         ))}
         {canCreateBoard && (

@@ -112,6 +112,8 @@ export function WorkspaceSection({
             starred={board.stars.length > 0}
             workspaceColor={workspace.color}
             compact
+            workspaceId={workspace.id}
+            canManage={role === "OWNER" || role === "ADMIN"}
           />
         ))}
         {canCreateBoard && (
