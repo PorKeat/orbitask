@@ -12,7 +12,7 @@
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
     "db:studio": "prisma studio",
-    "brand:assets": "node scripts/generate-brand-assets.mjs",
+    "brand:assets": "node scripts/generate-brand-assets.mjs && tsx scripts/generate-og.tsx",
     "realtime": "tsx services/realtime/index.ts",
     "realtime:dev": "tsx watch services/realtime/index.ts",
     "worker": "tsx services/worker/index.ts",

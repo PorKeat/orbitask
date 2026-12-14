@@ -28,7 +28,7 @@ export const metadata: Metadata = {
         url: "/brand/orbitask-og.png",
         width: 1200,
         height: 630,
-        alt: "Orbitask",
+        alt: "Orbitask — Team boards that move with you",
       },
     ],
   },

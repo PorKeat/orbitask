@@ -20,7 +20,7 @@ A ringed planet with a white orbital swoosh and a four-point sparkle. The mark r
 | `public/brand/orbitask-mark-square.png` | 1024 px square transparent mark |
 | `public/brand/orbitask-app-icon-512.png` | Dark rounded app icon |
 | `src/app/apple-icon.png` | iOS home-screen icon |
-| `public/brand/orbitask-og.png` | 1200 × 630 social preview |
+| `public/brand/orbitask-og.png` | 1200 × 630 social preview, generated from `scripts/generate-og.tsx` |
 | `src/app/icon.svg` | Browser favicon (square mark) |
 
 Use the mark beside the wordmark in the UI. Use the square version for favicons, app icons, and square containers.
@@ -44,8 +44,18 @@ Use the mark beside the wordmark in the UI. Use the square version for favicons,
 | Deep violet | `#7C3AED` |
 | Magenta | `#D946EF` |
 | App icon background | `#0A0B0E` |
-| Dark canvas | `#0A0B0E` |
-| Light canvas | `#F6F7F9` |
+| Dark canvas | `#090D16` |
+| Light canvas | `#F5F7FB` |
+
+## OpenGraph
+
+- 1200 × 630, dark canvas, new horizontal logo lockup, tagline, and a compact
+  three-column board preview.
+- Text is set in Plus Jakarta Sans (500/700). The font subsets live in
+  `scripts/fonts/` under the SIL Open Font License.
+- The renderer reads the supplied `orbitask-logo-dark.png`; do not recolor the
+  wordmark or replace it with live text.
+- Regenerate with `pnpm brand:assets`.
 
 ## App icon
 

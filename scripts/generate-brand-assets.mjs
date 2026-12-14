@@ -35,20 +35,6 @@ async function main() {
     .png()
     .toFile("src/app/apple-icon.png");
 
-  const ogBase = await sharp("public/brand/orbitask-og-base.svg")
-    .resize(1200, 630)
-    .png()
-    .toBuffer();
-  const ogMark = await sharp("public/brand/orbitask-mark.png")
-    .resize({ width: 380 })
-    .png()
-    .toBuffer();
-
-  await sharp(ogBase)
-    .composite([{ input: ogMark, left: 80, top: 132 }])
-    .png()
-    .toFile("public/brand/orbitask-og.png");
-
   console.log("Generated Orbitask brand assets.");
 }
 
