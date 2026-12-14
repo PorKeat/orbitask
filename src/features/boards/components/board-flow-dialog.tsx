@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Background,
@@ -17,6 +17,7 @@ import {
   type Edge,
   type Node,
   type NodeProps,
+  type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import {
@@ -176,12 +177,23 @@ export function BoardFlowDialog({
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const flowRef = useRef<ReactFlowInstance<FlowNode, Edge> | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setNodes(toFlowNodes(workflow));
     setEdges(toFlowEdges(workflow));
     setSelectedNodeId(null);
+    const frame = requestAnimationFrame(() => {
+      flowRef.current?.fitView({ padding: 0.24, duration: 200 });
+    });
+    const timer = window.setTimeout(() => {
+      flowRef.current?.fitView({ padding: 0.24, duration: 200 });
+    }, 180);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
   }, [open, workflow, setNodes, setEdges]);
 
   const selectedNode = useMemo(
@@ -320,6 +332,9 @@ export function BoardFlowDialog({
               onNodesChange={onNodesChange}
               onEdgesChange={onEdgesChange}
               onConnect={onConnect}
+              onInit={(instance) => {
+                flowRef.current = instance;
+              }}
               onNodeClick={(_, node) => setSelectedNodeId(node.id)}
               onPaneClick={() => setSelectedNodeId(null)}
               fitView

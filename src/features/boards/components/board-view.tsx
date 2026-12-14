@@ -170,6 +170,8 @@ export function BoardView({
   const [selectedCardId, setSelectedCardId] = useState<string | null>(
     initialCardId,
   );
+  const [selectedCardSnapshot, setSelectedCardSnapshot] =
+    useState<BoardCard | null>(null);
   const [activeList, setActiveList] = useState<BoardList | null>(null);
   const [activeCard, setActiveCard] = useState<BoardCard | null>(null);
   const [addingList, setAddingList] = useState(false);
@@ -239,10 +241,28 @@ export function BoardView({
   const selectedCard = selectedCardId
     ? allCards.find((card) => card.id === selectedCardId) ?? null
     : null;
+  const displayedCard = selectedCard ?? selectedCardSnapshot;
 
   useEffect(() => {
-    if (selectedCardId && !selectedCard) setSelectedCardId(null);
-  }, [selectedCardId, selectedCard]);
+    if (selectedCard) setSelectedCardSnapshot(selectedCard);
+  }, [selectedCard]);
+
+  useEffect(() => {
+    if (!selectedCardId || selectedCard) return;
+    // A server refresh can briefly remove the card from the list while the
+    // board re-renders. Keep the dialog open across workflow transitions and
+    // only close it when the card is truly gone.
+    const timer = window.setTimeout(() => {
+      setSelectedCardId((current) => {
+        if (current && !allCards.some((card) => card.id === current)) {
+          setSelectedCardSnapshot(null);
+          return null;
+        }
+        return current;
+      });
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [allCards, selectedCard, selectedCardId]);
 
   const filtered = useMemo(
     () =>
@@ -941,15 +961,18 @@ export function BoardView({
         </>
       )}
 
-      {selectedCard && (
+      {selectedCardId && displayedCard && (
         <CardDialog
-          open={Boolean(selectedCard)}
+          open
           onOpenChange={(open) => {
-            if (!open) setSelectedCardId(null);
+            if (!open) {
+              setSelectedCardId(null);
+              setSelectedCardSnapshot(null);
+            }
           }}
-          card={selectedCard}
+          card={displayedCard}
           listName={
-            lists.find((list) => list.id === selectedCard.listId)?.title ??
+            lists.find((list) => list.id === displayedCard.listId)?.title ??
             "List"
           }
           boardId={board.id}
