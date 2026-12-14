@@ -189,7 +189,7 @@ export function BoardFlowDialog({
     });
     const timer = window.setTimeout(() => {
       flowRef.current?.fitView({ padding: 0.24, duration: 200 });
-    }, 180);
+    }, 320);
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(timer);
