@@ -117,7 +117,7 @@ export function TableView({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-transparent">
+    <div className="flex min-h-0 flex-1 flex-col bg-card">
       <div className="flex flex-wrap items-center gap-2 border-b border-border/70 px-3 py-2.5 sm:px-4">
         <div className="relative w-full max-w-xs">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
