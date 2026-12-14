@@ -80,6 +80,7 @@ export default function GlideSelect({
   rememberPosition = true,
   disabled = false,
   ariaLabel,
+  ariaLabelledBy,
   className = "",
   id,
   leading,
@@ -105,6 +106,7 @@ export default function GlideSelect({
   rememberPosition?: boolean;
   disabled?: boolean;
   ariaLabel?: string;
+  ariaLabelledBy?: string;
   className?: string;
   id?: string;
   leading?: ReactNode;
@@ -393,6 +395,7 @@ export default function GlideSelect({
         aria-controls={`${listId}-list`}
         aria-activedescendant={active !== null ? `${listId}-${active}` : undefined}
         aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
         disabled={disabled}
         className="glide-select__trigger"
         onPointerDown={(event) => {

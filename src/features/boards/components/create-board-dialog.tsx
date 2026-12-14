@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { BoardVisibility } from "@prisma/client";
-import { Check, Hand, Loader2, Plus, Upload } from "lucide-react";
+import { Check, Hand, Loader2, Plus, Upload, Workflow } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import { toast } from "sonner";
 
@@ -25,10 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { createBoard } from "@/features/boards/actions";
-import {
-  BoardVisibilitySelect,
-  visibilityMeta,
-} from "@/features/boards/components/board-visibility-select";
+import { BoardVisibilitySelect } from "@/features/boards/components/board-visibility-select";
 import {
   BOARD_COVERS,
   coverStyle,
@@ -165,10 +162,6 @@ export function CreateBoardDialog({
   const canCreate = Boolean(name.trim() && workspaceId && !pending);
   const previewLists = profile.lists.slice(0, 4);
   const extraLists = profile.lists.length - previewLists.length;
-  const visibilityHint = visibilityMeta(visibility).description.replace(
-    "{workspace}",
-    selectedWorkspace?.name || "this",
-  );
   const featureChips = [
     `${profile.lists.length} lists`,
     profile.features.sprints ? "Sprints" : null,
@@ -457,6 +450,15 @@ export function CreateBoardDialog({
                       size="lg"
                       className="w-full"
                     >
+                      <span
+                        aria-hidden
+                        className="size-2.5 shrink-0 rounded-sm"
+                        style={{
+                          backgroundColor:
+                            selectedWorkspace?.color ??
+                            "var(--muted-foreground)",
+                        }}
+                      />
                       <SelectValue placeholder="Choose a workspace" />
                     </SelectTrigger>
                     <SelectContent>
@@ -480,11 +482,8 @@ export function CreateBoardDialog({
                     onChange={setVisibility}
                     workspaceName={selectedWorkspace?.name ?? "this"}
                     labelId="board-visibility-label"
-                    className="h-11"
+                    size="lg"
                   />
-                  <p className="text-[11px] leading-relaxed text-muted-foreground">
-                    {visibilityHint}
-                  </p>
                 </div>
 
                 <div className="space-y-1.5">
@@ -495,6 +494,10 @@ export function CreateBoardDialog({
                       size="lg"
                       className="w-full"
                     >
+                      <Workflow
+                        aria-hidden
+                        className="size-4 shrink-0 text-muted-foreground"
+                      />
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

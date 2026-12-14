@@ -1,15 +1,15 @@
 "use client";
 
 import type { BoardVisibility } from "@prisma/client";
-import { ChevronDown, Globe2, Lock, Users } from "lucide-react";
+import { Globe2, Lock, Users } from "lucide-react";
 
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
 export const BOARD_VISIBILITY_OPTIONS = [
@@ -54,6 +54,7 @@ export function BoardVisibilitySelect({
   workspaceName,
   disabled = false,
   labelId,
+  size = "md",
   className,
 }: {
   value: BoardVisibility;
@@ -61,62 +62,46 @@ export function BoardVisibilitySelect({
   workspaceName: string;
   disabled?: boolean;
   labelId?: string;
+  size?: "sm" | "md" | "lg";
   className?: string;
 }) {
   const selected = visibilityMeta(value);
   const SelectedIcon = selected.icon;
+  const description = selected.description.replace(
+    "{workspace}",
+    workspaceName || "this",
+  );
 
   return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild disabled={disabled}>
-        <button
-          type="button"
+    <div className={cn("space-y-1.5", className)}>
+      <Select
+        value={value}
+        onValueChange={(next) => onChange(next as BoardVisibility)}
+        disabled={disabled}
+      >
+        <SelectTrigger
+          size={size === "md" ? "default" : size}
+          className="w-full"
           aria-labelledby={labelId}
           aria-label={labelId ? undefined : "Board visibility"}
-          className={cn(
-            "flex h-10 w-full items-center gap-2 rounded-lg border border-input bg-transparent px-3 text-left text-sm transition-colors outline-none",
-            "focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-            "disabled:cursor-not-allowed disabled:opacity-50",
-            className,
-          )}
         >
-          <SelectedIcon className="size-4 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate">{selected.label}</span>
-          <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        sideOffset={6}
-        className="w-[min(360px,calc(100vw-2rem))] p-1.5"
-      >
-        <DropdownMenuRadioGroup
-          value={value}
-          onValueChange={(next) => onChange(next as BoardVisibility)}
-        >
-          {BOARD_VISIBILITY_OPTIONS.map((option) => {
-            const Icon = option.icon;
-            return (
-              <DropdownMenuRadioItem
-                key={option.value}
-                value={option.value}
-                className="items-start gap-3 rounded-lg py-2.5 pr-9 pl-3 text-sm data-[state=checked]:bg-brand/10 data-[state=checked]:text-brand"
-              >
-                <Icon className="mt-0.5 size-4.5 shrink-0" />
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="font-medium">{option.label}</span>
-                  <span className="text-xs leading-relaxed text-muted-foreground">
-                    {option.description.replace(
-                      "{workspace}",
-                      workspaceName || "this",
-                    )}
-                  </span>
-                </span>
-              </DropdownMenuRadioItem>
-            );
-          })}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          <SelectedIcon
+            aria-hidden
+            className="size-4 shrink-0 text-muted-foreground"
+          />
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {BOARD_VISIBILITY_OPTIONS.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <p className="text-[11px] leading-relaxed text-muted-foreground">
+        {description}
+      </p>
+    </div>
   );
 }

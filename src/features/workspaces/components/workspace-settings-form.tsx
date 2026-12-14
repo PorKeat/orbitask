@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Loader2, Save } from "lucide-react";
+import { AlertTriangle, Loader2, Save, Workflow } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -227,6 +227,10 @@ export function WorkspaceSettingsForm({
                 id="workspace-default-methodology"
                 className="w-full"
               >
+                <Workflow
+                  aria-hidden
+                  className="size-4 shrink-0 text-muted-foreground"
+                />
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -246,6 +250,9 @@ export function WorkspaceSettingsForm({
                 </SelectItem>
               </SelectContent>
             </Select>
+            <p className="text-[11px] leading-relaxed text-muted-foreground">
+              Sets the starting columns and views for new boards.
+            </p>
           </div>
         </div>
 

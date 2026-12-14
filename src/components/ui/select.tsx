@@ -25,6 +25,7 @@ type SelectTriggerElementProps = {
   size?: "sm" | "default" | "lg";
   id?: string;
   "aria-label"?: string;
+  "aria-labelledby"?: string;
   children?: React.ReactNode;
 };
 
@@ -34,6 +35,7 @@ type ParsedSelect = {
   triggerClassName?: string;
   triggerId?: string;
   ariaLabel?: string;
+  ariaLabelledBy?: string;
   size?: "sm" | "md" | "lg";
   leading?: React.ReactNode;
   variant?: "default" | "ghost";
@@ -72,6 +74,8 @@ function parseSelect(children: React.ReactNode, parsed: ParsedSelect) {
       parsed.triggerClassName = trigger.className;
       parsed.triggerId = trigger.id;
       parsed.ariaLabel = trigger["aria-label"] ?? parsed.ariaLabel;
+      parsed.ariaLabelledBy =
+        trigger["aria-labelledby"] ?? parsed.ariaLabelledBy;
       parsed.size =
         trigger.size === "sm"
           ? "sm"
@@ -130,9 +134,12 @@ function Select({
       placeholder={parsed.placeholder ?? ""}
       disabled={disabled}
       ariaLabel={parsed.ariaLabel}
+      ariaLabelledBy={parsed.ariaLabelledBy}
       id={parsed.triggerId}
       size={size}
       menuWidth={240}
+      radius={12}
+      surfaceColor="var(--surface-control)"
       className={widthClasses}
       leading={parsed.leading}
       variant={parsed.variant}
