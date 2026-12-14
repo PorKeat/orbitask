@@ -164,9 +164,12 @@ kubectl -n orbitask create secret tls orbitask-web-tls --cert=/tmp/orbitask.crt 
 rm -f /tmp/orbitask.crt /tmp/orbitask.key
 ```
 
-The ingress uses the `websecure` Traefik entrypoint and the
-`orbitask-web-tls` secret. It intentionally has no cert-manager annotation, so
-it does not interfere with the existing certificates.
+The production ingress currently uses both the `web` and `websecure` Traefik
+entrypoints because Cloudflare is configured to reach the origin over HTTP on
+`10.1.18.200:80`. It uses the `orbitask-web-tls` secret for direct HTTPS. It
+intentionally has no cert-manager annotation, so it does not interfere with
+the existing certificates. If Cloudflare is later switched to an HTTPS origin
+with a trusted certificate, remove `web` from the entrypoints annotation.
 
 The realtime service is exposed on the same host under
 `/realtime/socket.io`. No separate realtime DNS record or certificate is
