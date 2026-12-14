@@ -120,10 +120,7 @@ test("settings control appearance and workspace defaults", async ({ page }) => {
 
   await page.reload();
   await expect(
-    page
-      .getByRole("main")
-      .locator('[data-slot="workspace-avatar"] img')
-      .first(),
+    page.getByRole("button", { name: "Replace logo" }),
   ).toBeVisible();
   await expect(page.locator("#workspace-description")).toHaveValue(
     "A workspace configured by the settings test.",
@@ -141,11 +138,11 @@ test("settings control appearance and workspace defaults", async ({ page }) => {
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(page.getByText("Workspace logo removed.")).toBeVisible();
   await expect(
-    page.getByRole("main").locator('[data-slot="workspace-avatar"] img'),
-  ).toHaveCount(0, { timeout: 10_000 });
-  await expect(
     page.getByRole("button", { name: "Upload logo" }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Replace logo" }),
+  ).toHaveCount(0, { timeout: 10_000 });
 
   await page.goto(`/w/${workspaceId}`);
   await page.getByRole("button", { name: /Create new board/i }).click();
