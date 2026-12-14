@@ -72,7 +72,7 @@ export async function addComment(input: {
       },
     });
     if (!card) throw new Error("Card not found.");
-    const { user } = await requireBoardAccess(card.boardId);
+    const { user } = await requireBoardAccess(card.boardId, "COMMENT");
 
     if (data.clientId) {
       const existing = await prisma.comment.findUnique({
@@ -217,7 +217,7 @@ export async function updateComment(input: {
       .object({ commentId: z.string().min(1), body: bodySchema })
       .parse(input);
     const comment = await loadComment(data.commentId);
-    const { user } = await requireBoardAccess(comment.card.boardId);
+    const { user } = await requireBoardAccess(comment.card.boardId, "COMMENT");
 
     if (comment.authorId !== user.id) {
       throw new Error("You can only edit your own comments.");
@@ -242,7 +242,7 @@ export async function deleteComment(
   return safeAction(async () => {
     const data = z.string().min(1).parse(commentId);
     const comment = await loadComment(data);
-    const { user, board } = await requireBoardAccess(comment.card.boardId);
+    const { user, board } = await requireBoardAccess(comment.card.boardId, "COMMENT");
 
     if (comment.authorId !== user.id) {
       const membership = await prisma.workspaceMember.findUnique({

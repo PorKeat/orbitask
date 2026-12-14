@@ -5,7 +5,13 @@ import { redirect } from "next/navigation";
 import type { Role } from "@prisma/client";
 
 import { auth } from "@/auth";
-import { canManageBoard, canViewBoard } from "@/lib/board-visibility";
+import {
+  boardRoleAccessLevel,
+  hasBoardAccess,
+  maxBoardAccessLevel,
+  type BoardAccessLevel,
+} from "@/lib/board-roles";
+import { canViewBoard } from "@/lib/board-visibility";
 import { prisma } from "@/lib/db";
 import { hasMinimumRole } from "@/lib/permissions";
 
@@ -44,6 +50,7 @@ export async function getBoardAccess(userId: string, boardId: string) {
     where: { id: boardId },
     select: {
       id: true,
+      name: true,
       workspaceId: true,
       coverImagePath: true,
       visibility: true,
@@ -51,31 +58,48 @@ export async function getBoardAccess(userId: string, boardId: string) {
     },
   });
   if (!board) return null;
-  const membership = await prisma.workspaceMember.findUnique({
-    where: {
-      workspaceId_userId: {
-        workspaceId: board.workspaceId,
-        userId,
+
+  const [membership, boardMember] = await Promise.all([
+    prisma.workspaceMember.findUnique({
+      where: {
+        workspaceId_userId: {
+          workspaceId: board.workspaceId,
+          userId,
+        },
       },
-    },
-  });
-  if (!membership) return null;
-  if (
-    !canViewBoard({
+    }),
+    prisma.boardMember.findUnique({
+      where: { boardId_userId: { boardId, userId } },
+      select: { role: true },
+    }),
+  ]);
+
+  const workspaceLevel: BoardAccessLevel | null =
+    membership &&
+    canViewBoard({
       userId,
       role: membership.role,
       visibility: board.visibility,
       createdById: board.createdById,
     })
-  ) {
-    return null;
-  }
-  return { board, membership };
+      ? membership.role === "ADMIN" || membership.role === "OWNER"
+        ? "MANAGE"
+        : "EDIT"
+      : null;
+  const boardLevel = boardMember
+    ? boardRoleAccessLevel(boardMember.role)
+    : null;
+  const accessLevel = maxBoardAccessLevel(workspaceLevel, boardLevel);
+  if (!accessLevel) return null;
+
+  return { board, membership, boardMember, accessLevel };
 }
+
+export type BoardAccessRequirement = Role | BoardAccessLevel;
 
 export async function requireBoardAccess(
   boardId: string,
-  minimum: Role = "MEMBER",
+  minimum: BoardAccessRequirement = "EDIT",
 ) {
   const user = await requireUser();
   const board = await prisma.board.findUnique({
@@ -85,37 +109,51 @@ export async function requireBoardAccess(
 
   if (!board) throw new Error("Board not found.");
 
-  const membership = await prisma.workspaceMember.findUnique({
-    where: {
-      workspaceId_userId: {
-        workspaceId: board.workspaceId,
-        userId: user.id,
+  const [membership, boardMember] = await Promise.all([
+    prisma.workspaceMember.findUnique({
+      where: {
+        workspaceId_userId: {
+          workspaceId: board.workspaceId,
+          userId: user.id,
+        },
       },
-    },
-  });
+    }),
+    prisma.boardMember.findUnique({
+      where: { boardId_userId: { boardId, userId: user.id } },
+      select: { role: true },
+    }),
+  ]);
 
-  if (!membership) {
+  const workspaceLevel: BoardAccessLevel | null =
+    membership &&
+    canViewBoard({
+      userId: user.id,
+      role: membership.role,
+      visibility: board.visibility,
+      createdById: board.createdById,
+    })
+      ? membership.role === "ADMIN" || membership.role === "OWNER"
+        ? "MANAGE"
+        : "EDIT"
+      : null;
+  const boardLevel = boardMember
+    ? boardRoleAccessLevel(boardMember.role)
+    : null;
+  const accessLevel = maxBoardAccessLevel(workspaceLevel, boardLevel);
+
+  if (!accessLevel) {
     throw new Error("You do not have access to this board.");
   }
 
-  const visibility = {
-    userId: user.id,
-    role: membership.role,
-    visibility: board.visibility,
-    createdById: board.createdById,
-  };
-
-  if (!canViewBoard(visibility)) {
+  if (minimum === "ADMIN" || minimum === "OWNER") {
+    if (!membership || !hasMinimumRole(membership.role, minimum)) {
+      throw new Error("You do not have access to this board.");
+    }
+  } else if (
+    !hasBoardAccess(accessLevel, minimum === "MEMBER" ? "EDIT" : minimum)
+  ) {
     throw new Error("You do not have access to this board.");
   }
 
-  if (minimum === "ADMIN" && !canManageBoard(visibility)) {
-    throw new Error("You do not have access to this board.");
-  }
-
-  if (minimum === "OWNER" && membership.role !== "OWNER") {
-    throw new Error("You do not have access to this board.");
-  }
-
-  return { user, board, membership };
+  return { user, board, membership, boardMember, accessLevel };
 }

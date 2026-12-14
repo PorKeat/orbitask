@@ -1051,7 +1051,7 @@ export async function recordBoardViewAction(
   boardId: string,
 ): Promise<ActionResult<undefined>> {
   return safeAction(async () => {
-    const { user, board } = await requireBoardAccess(boardId);
+    const { user, board } = await requireBoardAccess(boardId, "VIEW");
     await recordBoardView(board.id, user.id);
     return undefined;
   });
@@ -1061,7 +1061,7 @@ export async function toggleBoardStar(
   boardId: string,
 ): Promise<ActionResult<{ starred: boolean }>> {
   return safeAction(async () => {
-    const { user, board } = await requireBoardAccess(boardId);
+    const { user, board } = await requireBoardAccess(boardId, "VIEW");
     const existing = await prisma.boardStar.findUnique({
       where: { userId_boardId: { userId: user.id, boardId: board.id } },
     });

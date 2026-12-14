@@ -5,22 +5,33 @@ import type { BoardVisibility, Prisma, Role } from "@prisma/client";
 /**
  * Boards a user may discover in lists, search, and activity.
  *
- * Workspace and public boards are visible to every workspace member. Private
- * boards are visible only to their creator and workspace admins/owners.
+ * Workspace members can discover workspace/public boards and private boards
+ * they created or administer. Board-only collaborators only discover boards
+ * they were explicitly added to.
  */
 export function boardVisibilityWhere(userId: string): Prisma.BoardWhereInput {
   return {
     OR: [
-      { visibility: { in: ["WORKSPACE", "PUBLIC"] } },
-      { visibility: "PRIVATE", createdById: userId },
       {
-        visibility: "PRIVATE",
         workspace: {
           members: {
-            some: { userId, role: { in: ["ADMIN", "OWNER"] } },
+            some: { userId, role: { in: ["OWNER", "ADMIN", "MEMBER"] } },
           },
         },
+        OR: [
+          { visibility: { in: ["WORKSPACE", "PUBLIC"] } },
+          { visibility: "PRIVATE", createdById: userId },
+          {
+            visibility: "PRIVATE",
+            workspace: {
+              members: {
+                some: { userId, role: { in: ["ADMIN", "OWNER"] } },
+              },
+            },
+          },
+        ],
       },
+      { members: { some: { userId } } },
     ],
   };
 }

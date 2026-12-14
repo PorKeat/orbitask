@@ -53,7 +53,9 @@ export default async function BoardPage({
     <BoardView
       board={board}
       currentUser={{ id: user.id, name: user.name, image: user.image }}
-      role={access.membership.role}
+      role={access.membership?.role ?? "MEMBER"}
+      accessLevel={access.accessLevel}
+      isBoardGuest={!access.membership}
       initialCardId={card ?? null}
       workspaceBoards={workspaceBoardsForSwitcher}
       view={boardView}

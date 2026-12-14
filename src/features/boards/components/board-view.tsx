@@ -98,6 +98,10 @@ import { recordBoardViewAction } from "@/features/boards/actions";
 import { createList, moveList } from "@/features/lists/actions";
 import type { BoardData } from "@/lib/queries";
 import { coverStyle } from "@/lib/covers";
+import {
+  hasBoardAccess,
+  type BoardAccessLevel,
+} from "@/lib/board-roles";
 import { formatDueDate, isOverdue } from "@/lib/format";
 import { sortCardsForList } from "@/lib/list-sort";
 import { enqueueOfflineMutation } from "@/lib/offline-queue";
@@ -139,6 +143,8 @@ export function BoardView({
   board,
   currentUser,
   role,
+  accessLevel,
+  isBoardGuest = false,
   initialCardId,
   workspaceBoards,
   view,
@@ -150,6 +156,8 @@ export function BoardView({
   board: BoardData;
   currentUser: PresenceUser;
   role: Role;
+  accessLevel: BoardAccessLevel;
+  isBoardGuest?: boolean;
   initialCardId: string | null;
   workspaceBoards: WorkspaceBoard[];
   view: BoardViewMode;
@@ -159,10 +167,9 @@ export function BoardView({
   activity?: BoardActivity[];
 }) {
   const router = useRouter();
-  const canManageBoard =
-    role === "OWNER" ||
-    role === "ADMIN" ||
-    (board.visibility === "PRIVATE" && board.createdById === currentUser.id);
+  const canEdit = hasBoardAccess(accessLevel, "EDIT");
+  const canComment = hasBoardAccess(accessLevel, "COMMENT");
+  const canManageBoard = accessLevel === "MANAGE";
   const [lists, setLists] = useState<BoardList[]>(board.lists);
   const [filters, setFilters] = useState<BoardFilters>(() =>
     emptyFilters({ showCompleted: showCompletedByDefault }),
@@ -578,6 +585,13 @@ export function BoardView({
           board={board}
           workflow={workflow}
           role={role}
+          canEdit={canEdit}
+          canManage={canManageBoard}
+          canInvite={
+            !isBoardGuest &&
+            (role !== "MEMBER" || board.workspace.membersCanInvite)
+          }
+          isGuest={isBoardGuest}
           currentUser={currentUser}
           presence={presence}
           cards={allCards}
@@ -590,7 +604,7 @@ export function BoardView({
           onOpenCard={setSelectedCardId}
           selecting={selecting}
           onToggleSelecting={toggleSelecting}
-          showSelection={view === "board"}
+          showSelection={view === "board" && canEdit}
           archivedLists={archivedLists}
           archivedCards={archivedCards}
         />
@@ -607,7 +621,7 @@ export function BoardView({
           boardId={board.id}
           lists={lists}
           sprints={board.sprints}
-          canManage={role !== "MEMBER"}
+          canManage={canManageBoard}
           onOpenCard={setSelectedCardId}
         />
       )}
@@ -674,6 +688,7 @@ export function BoardView({
                 boardId={board.id}
                 userId={currentUser.id}
                 workflow={workflow}
+                canEdit={canEdit}
                 onMove={moveListTo}
                 onOpenCard={setSelectedCardId}
                 selecting={selecting}
@@ -683,8 +698,9 @@ export function BoardView({
             ))}
           </SortableContext>
 
-          <div className="w-[270px] shrink-0">
-            {addingList ? (
+          {canEdit && (
+            <div className="w-[270px] shrink-0">
+              {addingList ? (
               <div className="kanban-list rounded-xl p-2">
                 <input
                   value={listTitle}
@@ -737,6 +753,7 @@ export function BoardView({
               </button>
             )}
           </div>
+          )}
         </div>
 
         <DragOverlay
@@ -929,6 +946,8 @@ export function BoardView({
           methodology={board.methodology}
           definitionOfDone={board.definitionOfDone}
           workflow={workflow}
+          canEdit={canEdit}
+          canComment={canComment}
         />
       )}
     </div>

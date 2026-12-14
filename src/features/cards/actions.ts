@@ -86,7 +86,7 @@ export async function getCardDetails(
     });
     if (!card) throw new Error("Card not found.");
     if (card.archivedAt) throw new Error("This card is archived.");
-    await requireBoardAccess(card.boardId);
+    await requireBoardAccess(card.boardId, "VIEW");
 
     const { comments, activity, dependencies } = await getCardDetailData(data);
     return {
@@ -879,7 +879,7 @@ export async function toggleCardWatch(
 ): Promise<ActionResult<{ watching: boolean }>> {
   return safeAction(async () => {
     const card = await loadCard(cardId);
-    const { user } = await requireBoardAccess(card.boardId);
+    const { user } = await requireBoardAccess(card.boardId, "VIEW");
     const existing = await prisma.cardWatcher.findUnique({
       where: { cardId_userId: { cardId: card.id, userId: user.id } },
     });

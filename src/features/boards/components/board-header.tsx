@@ -165,6 +165,10 @@ export function BoardHeader({
   board,
   workflow,
   role,
+  canEdit = true,
+  canManage: canManageProp,
+  canInvite: canInviteProp,
+  isGuest = false,
   currentUser,
   presence,
   cards,
@@ -181,6 +185,10 @@ export function BoardHeader({
   board: HeaderBoard;
   workflow: BoardWorkflow;
   role: Role;
+  canEdit?: boolean;
+  canManage?: boolean;
+  canInvite?: boolean;
+  isGuest?: boolean;
   currentUser: PresenceUser;
   presence: PresenceUser[];
   cards: BoardCard[];
@@ -232,16 +240,19 @@ export function BoardHeader({
     return () => cancelAnimationFrame(frame);
   }, [renaming]);
 
-  const canManage =
-    role === "OWNER" ||
-    role === "ADMIN" ||
-    (board.visibility === "PRIVATE" && board.createdById === currentUser.id);
+  const canManageBoard =
+    canManageProp ??
+    (role === "OWNER" ||
+      role === "ADMIN" ||
+      (board.visibility === "PRIVATE" && board.createdById === currentUser.id));
   const visibility = visibilityMeta(board.visibility);
   const VisibilityIcon = visibility.icon;
   const profile = methodologyProfile(board.methodology);
-  const canInvite = role !== "MEMBER" || board.workspace.membersCanInvite;
+  const inviteAllowed =
+    canInviteProp ?? (role !== "MEMBER" || board.workspace.membersCanInvite);
   const canCreateBoard =
-    role !== "MEMBER" || board.workspace.membersCanCreateBoards;
+    !isGuest &&
+    (role !== "MEMBER" || board.workspace.membersCanCreateBoards);
   const onlineIds = useMemo(
     () => new Set(presence.map((member) => member.id)),
     [presence],
@@ -252,7 +263,7 @@ export function BoardHeader({
   const filterCount = activeFilterCount(filters);
 
   function beginRename() {
-    if (!canManage || renamePending) return;
+    if (!canManageBoard || renamePending) return;
     renameLock.current = false;
     cancelRename.current = false;
     setNameDraft(board.name);
@@ -328,18 +339,20 @@ export function BoardHeader({
     <header className="px-4 pt-3 pb-3 sm:px-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-            <Link
-              href={`/w/${board.workspace.id}`}
-              className="flex min-w-0 items-center gap-1 rounded px-1 py-0.5 transition-colors hover:bg-muted hover:text-foreground"
-            >
-              <span
-                className="size-1.5 shrink-0 rounded-full"
-                style={{ backgroundColor: board.workspace.color }}
-              />
-              <span className="truncate">{board.workspace.name}</span>
-            </Link>
-          </div>
+          {!isGuest && (
+            <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+              <Link
+                href={`/w/${board.workspace.id}`}
+                className="flex min-w-0 items-center gap-1 rounded px-1 py-0.5 transition-colors hover:bg-muted hover:text-foreground"
+              >
+                <span
+                  className="size-1.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: board.workspace.color }}
+                />
+                <span className="truncate">{board.workspace.name}</span>
+              </Link>
+            </div>
+          )}
 
           <div className="mt-1 flex min-w-0 items-center gap-2">
             <BoardCover
@@ -379,7 +392,7 @@ export function BoardHeader({
                   <h1 className="min-w-0 truncate text-xl font-semibold tracking-tight sm:text-2xl">
                     {board.name}
                   </h1>
-                  {canManage && (
+                  {canManageBoard && (
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button
@@ -396,7 +409,7 @@ export function BoardHeader({
                     </Tooltip>
                   )}
                 </div>
-                {canManage ? (
+                {canManageBoard ? (
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button
@@ -752,7 +765,7 @@ export function BoardHeader({
             </PopoverContent>
           </Popover>
 
-          {canInvite && (
+          {inviteAllowed && (
             <Button
               variant="outline"
               onClick={() => setShareOpen(true)}
@@ -764,6 +777,7 @@ export function BoardHeader({
             </Button>
           )}
 
+          {canEdit && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -798,7 +812,7 @@ export function BoardHeader({
               )}
               <DropdownMenuSeparator />
               <DropdownMenuItem
-                disabled={!canManage}
+                disabled={!canManageBoard}
                 onSelect={() => {
                   renameFromMenu.current = true;
                   beginRename();
@@ -808,46 +822,49 @@ export function BoardHeader({
                 Rename board
               </DropdownMenuItem>
               <DropdownMenuItem
-                disabled={!canManage}
+                disabled={!canManageBoard}
                 onSelect={() => setCoverOpen(true)}
               >
                 <Palette className="size-4" />
                 Change board background
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setLabelsOpen(true)}>
+              <DropdownMenuItem
+                disabled={isGuest && !canManageBoard}
+                onSelect={() => setLabelsOpen(true)}
+              >
                 <Tag className="size-4" />
                 Manage labels
               </DropdownMenuItem>
               <DropdownMenuItem
-                disabled={!canManage}
+                disabled={!canManageBoard}
                 onSelect={() => setFieldsOpen(true)}
               >
                 <SlidersHorizontal className="size-4" />
                 Manage fields
               </DropdownMenuItem>
               <DropdownMenuItem
-                disabled={!canManage}
+                disabled={!canManageBoard}
                 onSelect={() => setMethodologyOpen(true)}
               >
                 <Workflow className="size-4" />
                 Methodology &amp; DoD
               </DropdownMenuItem>
               <DropdownMenuItem
-                disabled={!canManage}
+                disabled={!canManageBoard}
                 onSelect={() => setFlowOpen(true)}
               >
                 <Workflow className="size-4" />
                 Board flow
               </DropdownMenuItem>
               <DropdownMenuItem
-                disabled={!canManage}
+                disabled={!canManageBoard}
                 onSelect={() => setVisibilityOpen(true)}
               >
                 <VisibilityIcon className="size-4" />
                 Visibility
               </DropdownMenuItem>
               <DropdownMenuItem
-                disabled={!canManage}
+                disabled={!canManageBoard}
                 onSelect={() => setPreferencesOpen(true)}
               >
                 <Settings2 className="size-4" />
@@ -883,14 +900,14 @@ export function BoardHeader({
                 Archived lists
               </DropdownMenuItem>
               <DropdownMenuItem
-                disabled={!canManage}
+                disabled={!canManageBoard}
                 onSelect={() => setArchiveOpen(true)}
               >
                 <Archive className="size-4" />
                 Archive board
               </DropdownMenuItem>
               <DropdownMenuItem
-                disabled={!canManage}
+                disabled={!canManageBoard}
                 variant="destructive"
                 onSelect={() => setDeleteOpen(true)}
               >
@@ -899,6 +916,7 @@ export function BoardHeader({
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          )}
         </div>
       </div>
 

@@ -23,7 +23,10 @@ test("shares a board link and opens the workspace invite", async ({ page }) => {
     await expect(
       page.getByRole("heading", { name: `Share “${boardName}”` }),
     ).toBeVisible();
-    await expect(page.getByText("Not public")).toBeVisible();
+    const shareDialog = page.getByRole("dialog");
+    await expect(
+      shareDialog.getByText("Workspace", { exact: true }),
+    ).toBeVisible();
 
     await page.getByRole("button", { name: /Make board public/i }).click();
     await page

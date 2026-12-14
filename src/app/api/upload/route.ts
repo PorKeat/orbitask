@@ -7,7 +7,7 @@ import sharp from "sharp";
 import { auth } from "@/auth";
 import { getBoardAccess } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { hasMinimumRole } from "@/lib/permissions";
+import { hasBoardAccess } from "@/lib/board-roles";
 import { notifyBoard } from "@/lib/realtime";
 import { putObject, deleteObject } from "@/lib/storage";
 
@@ -46,10 +46,15 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: "You do not have access to this board." }, { status: 403 });
   }
   const canChangeCover =
-    access.board.createdById === userId ||
-    hasMinimumRole(access.membership.role, "ADMIN");
+    access.board.createdById === userId || access.accessLevel === "MANAGE";
   if (kind === "cover" && !canChangeCover) {
     return Response.json({ error: "You cannot change the board cover." }, { status: 403 });
+  }
+  if (kind === "attachment" && !hasBoardAccess(access.accessLevel, "EDIT")) {
+    return Response.json(
+      { error: "You have view-only access to this board." },
+      { status: 403 },
+    );
   }
 
   let card:

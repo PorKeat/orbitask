@@ -248,6 +248,8 @@ export function CardDialog({
   methodology,
   definitionOfDone,
   workflow,
+  canEdit = true,
+  canComment = true,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -270,6 +272,8 @@ export function CardDialog({
   methodology: string;
   definitionOfDone?: string | null;
   workflow: BoardWorkflow;
+  canEdit?: boolean;
+  canComment?: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -960,11 +964,13 @@ export function CardDialog({
                 </p>
 
                 <div className="flex shrink-0 items-center gap-1">
-                  <CardWorkflowActions
-                    card={card}
-                    workflow={workflow}
-                    onTransitioned={() => handleOpenChange(false)}
-                  />
+                  {canEdit && (
+                    <CardWorkflowActions
+                      card={card}
+                      workflow={workflow}
+                      onTransitioned={() => handleOpenChange(false)}
+                    />
+                  )}
 
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -1014,6 +1020,7 @@ export function CardDialog({
                     <TooltipContent>Jump to comments</TooltipContent>
                   </Tooltip>
 
+                  {canEdit && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button
@@ -1103,6 +1110,7 @@ export function CardDialog({
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
+                  )}
 
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -1674,6 +1682,13 @@ export function CardDialog({
                 )}
               </div>
             </header>
+
+            {!canEdit && (
+              <div className="shrink-0 border-b border-border/60 bg-muted/20 px-4 py-2 text-[11px] font-medium text-muted-foreground sm:px-6">
+                You have view-only access to this board.
+                {canComment ? " You can add comments." : ""}
+              </div>
+            )}
 
             <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_360px] lg:overflow-hidden">
               <div className="lg:min-h-0 lg:overflow-y-auto">
@@ -2583,6 +2598,7 @@ export function CardDialog({
                     )}
                   </div>
 
+                  {canComment && (
                   <div className="mt-3 space-y-2">
                     <Textarea
                       value={commentBody}
@@ -2648,6 +2664,7 @@ export function CardDialog({
                       </Button>
                     </div>
                   </div>
+                  )}
 
                   {detailsLoading && !details && (
                     <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">

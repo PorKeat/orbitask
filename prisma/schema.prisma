@@ -24,6 +24,8 @@ model User {
   cardsCreated           Card[]
   boardStars             BoardStar[]
   boardViews             BoardView[]
+  boardMemberships       BoardMember[]
+  boardInvitesCreated    BoardInvite[]
   boardsCreated          Board[]
   cardMemberships        CardMember[]
   cardWatches            CardWatcher[]
@@ -211,6 +213,8 @@ model Board {
   milestones    Milestone[]
   stars         BoardStar[]
   views         BoardView[]
+  members       BoardMember[]
+  invites       BoardInvite[]
   auditEvents   AuditEvent[]
   notifications Notification[]
 
@@ -240,6 +244,45 @@ model BoardView {
 
   @@id([userId, boardId])
   @@index([userId, viewedAt])
+}
+
+enum BoardRole {
+  VIEWER
+  COMMENTER
+  EDITOR
+}
+
+model BoardMember {
+  id        String    @id @default(cuid())
+  boardId   String
+  userId    String
+  role      BoardRole @default(VIEWER)
+  createdAt DateTime  @default(now())
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([boardId, userId])
+  @@index([userId])
+}
+
+model BoardInvite {
+  id          String    @id @default(cuid())
+  boardId     String
+  role        BoardRole
+  tokenHash   String    @unique
+  email       String?
+  inviteeName String?
+  createdById String
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  board     Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  createdBy User  @relation(fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([boardId, createdAt])
+  @@index([email])
 }
 
 // ────────────────────────────── Lists ─────────────────────────────
