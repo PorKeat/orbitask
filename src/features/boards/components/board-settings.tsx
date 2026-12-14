@@ -46,8 +46,10 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   archiveBoard,
   deleteBoard,
+  removeBoardLogo,
   updateBoard,
 } from "@/features/boards/actions";
+import { BoardLogo } from "@/features/boards/components/board-logo";
 import { createLabel, deleteLabel, updateLabel } from "@/features/labels/actions";
 import type { BoardLabel } from "@/features/boards/types";
 import { BOARD_COVERS, LABEL_COLORS } from "@/lib/covers";
@@ -121,8 +123,7 @@ export function BoardCoverDialog({
         <DialogHeader>
           <DialogTitle>Board background</DialogTitle>
           <DialogDescription>
-            Pick a gradient or upload an image. It becomes the board
-            background and the small board logo beside the title.
+            Pick a gradient or upload an image for the board background.
           </DialogDescription>
         </DialogHeader>
 
@@ -180,6 +181,143 @@ export function BoardCoverDialog({
             PNG, JPG, WebP or GIF · max 15 MB
           </p>
         </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function BoardLogoDialog({
+  boardId,
+  boardName,
+  coverPreset,
+  logoImagePath,
+  open,
+  onOpenChange,
+}: {
+  boardId: string;
+  boardName: string;
+  coverPreset: string;
+  logoImagePath: string | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const router = useRouter();
+  const [uploading, setUploading] = useState(false);
+  const [removing, startRemove] = useTransition();
+
+  const dropzone = useDropzone({
+    accept: { "image/*": [] },
+    maxFiles: 1,
+    maxSize: 15 * 1024 * 1024,
+    disabled: uploading || removing,
+    onDrop: async (files) => {
+      const file = files[0];
+      if (!file) return;
+      setUploading(true);
+      try {
+        const form = new FormData();
+        form.append("file", file);
+        form.append("boardId", boardId);
+        form.append("kind", "logo");
+        const response = await fetch("/api/upload", {
+          method: "POST",
+          body: form,
+        });
+        const data = (await response.json()) as { error?: string };
+        if (!response.ok) throw new Error(data.error ?? "Upload failed");
+        toast.success("Board logo updated.");
+        onOpenChange(false);
+        router.refresh();
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Upload failed.");
+      } finally {
+        setUploading(false);
+      }
+    },
+    onDropRejected: () => toast.error("Use an image under 15 MB."),
+  });
+
+  function removeLogo() {
+    startRemove(async () => {
+      const result = await removeBoardLogo(boardId);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Board logo removed.");
+      onOpenChange(false);
+      router.refresh();
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Board logo</DialogTitle>
+          <DialogDescription>
+            A square avatar shown beside the board name. Without one, the board
+            initial is used.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex items-center gap-4 rounded-lg border border-border/60 bg-muted/30 p-3">
+          <BoardLogo
+            board={{ id: boardId, name: boardName, coverPreset, logoImagePath }}
+            className="size-16 rounded-xl"
+            initialClassName="text-2xl"
+          />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium">{boardName}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              PNG, JPG, WebP or GIF · max 15 MB
+            </p>
+          </div>
+        </div>
+
+        <div
+          {...dropzone.getRootProps()}
+          className={cn(
+            "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border px-6 py-7 text-center transition-colors hover:border-primary/50 hover:bg-muted/30",
+            dropzone.isDragActive && "border-primary bg-primary/10",
+            (uploading || removing) && "pointer-events-none opacity-70",
+          )}
+        >
+          <input {...dropzone.getInputProps()} />
+          {uploading ? (
+            <Loader2 className="size-6 animate-spin text-primary" />
+          ) : (
+            <span className="grid size-10 place-items-center rounded-full bg-muted">
+              <Upload className="size-4 text-muted-foreground" />
+            </span>
+          )}
+          <p className="text-sm font-medium">
+            {uploading
+              ? "Uploading…"
+              : logoImagePath
+                ? "Drop a new logo or click to replace"
+                : "Drop a logo or click to upload"}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Square images look best.
+          </p>
+        </div>
+
+        {logoImagePath && (
+          <Button
+            variant="outline"
+            className="gap-1.5"
+            disabled={removing || uploading}
+            onClick={removeLogo}
+          >
+            {removing ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Trash2 className="size-3.5" />
+            )}
+            Remove logo
+          </Button>
+        )}
       </DialogContent>
     </Dialog>
   );

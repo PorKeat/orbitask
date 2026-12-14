@@ -928,6 +928,43 @@ export async function updateBoard(input: {
   });
 }
 
+export async function removeBoardLogo(
+  boardId: string,
+): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const id = z.string().min(1).parse(boardId);
+    const { user, board, accessLevel } = await requireBoardAccess(id, "EDIT");
+    if (board.createdById !== user.id && accessLevel !== "MANAGE") {
+      throw new Error("You cannot change the board logo.");
+    }
+
+    const previousLogo = board.logoImagePath;
+    if (previousLogo) {
+      await prisma.board.update({
+        where: { id: board.id },
+        data: { logoImagePath: null },
+      });
+      await deleteObject(previousLogo).catch(() => undefined);
+    }
+
+    await recordAudit({
+      workspaceId: board.workspaceId,
+      boardId: board.id,
+      actorId: user.id,
+      action: "board.logo_removed",
+      entityType: "board",
+      entityId: board.id,
+      summary: `Removed the logo from “${board.name}”`,
+    });
+    await notifyBoard(board.id, user.id);
+    revalidatePath("/");
+    revalidatePath("/boards");
+    revalidatePath(`/b/${board.id}`);
+    revalidatePath(`/w/${board.workspaceId}`);
+    return undefined;
+  });
+}
+
 export async function saveBoardWorkflow(input: {
   boardId: string;
   workflow: BoardWorkflow;

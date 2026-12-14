@@ -53,6 +53,7 @@ export async function getBoardAccess(userId: string, boardId: string) {
       name: true,
       workspaceId: true,
       coverImagePath: true,
+      logoImagePath: true,
       visibility: true,
       createdById: true,
     },

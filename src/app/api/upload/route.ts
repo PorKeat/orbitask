@@ -32,7 +32,11 @@ export async function POST(request: NextRequest) {
   const file = form.get("file");
   const boardId = form.get("boardId");
   const cardId = form.get("cardId");
-  const kind = form.get("kind") === "cover" ? "cover" : "attachment";
+  const requestedKind = form.get("kind");
+  const kind =
+    requestedKind === "cover" || requestedKind === "logo"
+      ? requestedKind
+      : "attachment";
 
   if (!(file instanceof File) || typeof boardId !== "string") {
     return Response.json({ error: "Missing file or board." }, { status: 400 });
@@ -45,10 +49,18 @@ export async function POST(request: NextRequest) {
   if (!access) {
     return Response.json({ error: "You do not have access to this board." }, { status: 403 });
   }
-  const canChangeCover =
+  const canManageAppearance =
     access.board.createdById === userId || access.accessLevel === "MANAGE";
-  if (kind === "cover" && !canChangeCover) {
-    return Response.json({ error: "You cannot change the board cover." }, { status: 403 });
+  if (kind !== "attachment" && !canManageAppearance) {
+    return Response.json(
+      {
+        error:
+          kind === "logo"
+            ? "You cannot change the board logo."
+            : "You cannot change the board cover.",
+      },
+      { status: 403 },
+    );
   }
   if (kind === "attachment" && !hasBoardAccess(access.accessLevel, "EDIT")) {
     return Response.json(
@@ -84,9 +96,14 @@ export async function POST(request: NextRequest) {
       { status: 415 },
     );
   }
-  if (kind === "cover" && !IMAGE_TYPES.has(detected.mime)) {
+  if (kind !== "attachment" && !IMAGE_TYPES.has(detected.mime)) {
     return Response.json(
-      { error: "Board covers must be a PNG, JPG, WebP, or GIF image." },
+      {
+        error:
+          kind === "logo"
+            ? "Board logos must be a PNG, JPG, WebP, or GIF image."
+            : "Board covers must be a PNG, JPG, WebP, or GIF image.",
+      },
       { status: 415 },
     );
   }
@@ -94,6 +111,31 @@ export async function POST(request: NextRequest) {
   const uuid = randomUUID();
 
   try {
+    if (kind === "logo") {
+      const output = await sharp(buffer)
+        .rotate()
+        .resize({
+          width: 512,
+          height: 512,
+          fit: "contain",
+          background: { r: 0, g: 0, b: 0, alpha: 0 },
+          withoutEnlargement: true,
+        })
+        .webp({ quality: 90 })
+        .toBuffer();
+      const key = `boards/${boardId}/logo-${uuid}.webp`;
+      await putObject(key, output, "image/webp");
+      await prisma.board.update({
+        where: { id: boardId },
+        data: { logoImagePath: key },
+      });
+      if (access.board.logoImagePath) {
+        await deleteObject(access.board.logoImagePath).catch(() => undefined);
+      }
+      await notifyBoard(boardId, userId);
+      return Response.json({ ok: true });
+    }
+
     if (kind === "cover") {
       const output = await sharp(buffer)
         .rotate()

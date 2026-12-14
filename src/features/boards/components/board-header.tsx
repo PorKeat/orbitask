@@ -14,6 +14,7 @@ import {
   Filter,
   Flag,
   FolderKanban,
+  ImagePlus,
   Layers,
   Link2,
   Loader2,
@@ -40,7 +41,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { BoardFlowDialog } from "@/features/boards/components/board-flow-dialog";
 import { BoardShareDialog } from "@/features/boards/components/board-share-dialog";
 import type { BoardWorkflow } from "@/lib/workflow";
-import { BoardCover } from "@/features/boards/components/board-card";
+import { BoardLogo } from "@/features/boards/components/board-logo";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -98,6 +99,7 @@ import { ManageCustomFieldsDialog } from "@/features/boards/components/custom-fi
 import {
   ArchiveBoardDialog,
   BoardCoverDialog,
+  BoardLogoDialog,
   BoardMethodologyDialog,
   DeleteBoardDialog,
   ManageLabelsDialog,
@@ -135,6 +137,7 @@ type HeaderBoard = {
   coverType: "GRADIENT" | "IMAGE";
   coverPreset: string;
   coverImagePath: string | null;
+  logoImagePath: string | null;
   methodology: string;
   definitionOfDone: string | null;
   visibility: BoardVisibility;
@@ -216,6 +219,7 @@ export function BoardHeader({
   const renameFromMenu = useRef(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const [coverOpen, setCoverOpen] = useState(false);
+  const [logoOpen, setLogoOpen] = useState(false);
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [fieldsOpen, setFieldsOpen] = useState(false);
   const [methodologyOpen, setMethodologyOpen] = useState(false);
@@ -340,10 +344,23 @@ export function BoardHeader({
     <header className="px-4 sm:px-6">
       <div className="flex h-14 items-center gap-2.5 sm:h-[60px]">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <BoardCover
-            board={board}
-            className="size-8 shrink-0 rounded-lg sm:size-9 sm:rounded-xl"
-          />
+          {canManageBoard ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={() => setLogoOpen(true)}
+                  aria-label="Change board logo"
+                  className="shrink-0 rounded-lg transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring/70 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                >
+                  <BoardLogo board={board} className="size-8 sm:size-9" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>Change board logo</TooltipContent>
+            </Tooltip>
+          ) : (
+            <BoardLogo board={board} className="size-8 sm:size-9" />
+          )}
             {renaming ? (
               <div className="flex min-w-0 flex-1 items-center gap-1.5">
                 <input
@@ -831,6 +848,13 @@ export function BoardHeader({
                 Change board background
               </DropdownMenuItem>
               <DropdownMenuItem
+                disabled={!canManageBoard}
+                onSelect={() => setLogoOpen(true)}
+              >
+                <ImagePlus className="size-4" />
+                Change board logo
+              </DropdownMenuItem>
+              <DropdownMenuItem
                 disabled={isGuest && !canManageBoard}
                 onSelect={() => setLabelsOpen(true)}
               >
@@ -952,6 +976,14 @@ export function BoardHeader({
         coverPreset={board.coverPreset}
         open={coverOpen}
         onOpenChange={setCoverOpen}
+      />
+      <BoardLogoDialog
+        boardId={board.id}
+        boardName={board.name}
+        coverPreset={board.coverPreset}
+        logoImagePath={board.logoImagePath}
+        open={logoOpen}
+        onOpenChange={setLogoOpen}
       />
       <ManageLabelsDialog
         boardId={board.id}
