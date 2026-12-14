@@ -15,6 +15,11 @@ import { createNotification } from "@/lib/notifications";
 import { getCardDetailData } from "@/lib/queries";
 import { notifyBoard } from "@/lib/realtime";
 import { deleteObject } from "@/lib/storage";
+import {
+  cardWorkflowNode,
+  normalizeWorkflow,
+  workflowNodeForList,
+} from "@/lib/workflow";
 import type { CardDetails } from "@/features/boards/types";
 
 const cardTitle = z
@@ -40,6 +45,7 @@ async function loadCard(
       dueAt: true,
       completed: true,
       completedAt: true,
+      workflowNodeId: true,
       archivedAt: true,
       priority: true,
       recurrence: true,
@@ -51,7 +57,7 @@ async function loadCard(
       latitude: true,
       longitude: true,
       list: { select: { archivedAt: true, title: true } },
-      board: { select: { workspaceId: true } },
+      board: { select: { workspaceId: true, workflow: true } },
     },
   });
   if (!card) throw new Error("Card not found.");
@@ -443,12 +449,146 @@ export async function moveCard(input: {
       targetListId: targetList.id,
     });
 
+    const lists = await prisma.list.findMany({
+      where: { boardId: card.boardId, archivedAt: null },
+      orderBy: { position: "asc" },
+      select: { id: true, title: true, color: true },
+    });
+    const workflow = normalizeWorkflow(card.board.workflow, lists);
+    const workflowNode = workflowNodeForList(workflow, targetList.id);
+
     await prisma.card.update({
       where: { id: card.id },
-      data: { listId: targetList.id, position: data.position },
+      data: {
+        listId: targetList.id,
+        position: data.position,
+        workflowNodeId: workflowNode?.id ?? null,
+      },
     });
     await notifyBoard(card.boardId, user.id);
     return undefined;
+  });
+}
+
+export async function transitionCardWorkflow(input: {
+  cardId: string;
+  targetNodeId: string;
+}): Promise<
+  ActionResult<{ workflowNodeId: string; listId: string }>
+> {
+  return safeAction(async () => {
+    const data = z
+      .object({
+        cardId: z.string().min(1),
+        targetNodeId: z.string().min(1),
+      })
+      .parse(input);
+    const card = await loadCard(data.cardId);
+    const { user } = await requireBoardAccess(card.boardId);
+
+    const lists = await prisma.list.findMany({
+      where: { boardId: card.boardId, archivedAt: null },
+      orderBy: { position: "asc" },
+      select: { id: true, title: true, color: true },
+    });
+    const workflow = normalizeWorkflow(card.board.workflow, lists);
+    const current = cardWorkflowNode(workflow, card);
+    if (!current) throw new Error("This board has no workflow yet.");
+
+    const target = workflow.nodes.find((node) => node.id === data.targetNodeId);
+    if (!target) throw new Error("That workflow step no longer exists.");
+
+    const isSameNode = target.id === current.id;
+    if (!isSameNode) {
+      const allowed = workflow.edges.some(
+        (edge) =>
+          edge.source === current.id && edge.target === target.id,
+      );
+      if (!allowed) {
+        throw new Error(
+          `“${target.label}” is not a next step from “${current.label}”.`,
+        );
+      }
+    } else if (!target.isDone) {
+      throw new Error("Choose the next workflow step.");
+    }
+
+    if (
+      target.kind === "list" &&
+      target.listId &&
+      target.listId !== card.listId
+    ) {
+      await assertCardMove({
+        cardId: card.id,
+        targetListId: target.listId,
+      });
+    }
+
+    const completing = target.isDone && !card.completed;
+    const reopening = !target.isDone && card.completed;
+    let nextDueAt: Date | undefined;
+    if (completing && card.recurrence !== "NONE") {
+      const base = card.dueAt ?? new Date();
+      nextDueAt = nextRecurrence(base, card.recurrence);
+    }
+
+    let position = card.position;
+    if (
+      target.kind === "list" &&
+      target.listId &&
+      target.listId !== card.listId
+    ) {
+      const last = await prisma.card.findFirst({
+        where: { listId: target.listId, archivedAt: null },
+        orderBy: { position: "desc" },
+        select: { position: true },
+      });
+      position = generateKeyBetween(last?.position ?? null, null);
+    }
+
+    await prisma.card.update({
+      where: { id: card.id },
+      data: {
+        workflowNodeId: target.id,
+        ...(target.kind === "list" && target.listId
+          ? { listId: target.listId, position }
+          : {}),
+        ...(nextDueAt !== undefined ? { dueAt: nextDueAt } : {}),
+        completed:
+          completing && card.recurrence !== "NONE"
+            ? false
+            : target.isDone
+              ? true
+              : reopening
+                ? false
+                : card.completed,
+        completedAt:
+          completing && card.recurrence !== "NONE"
+            ? null
+            : target.isDone
+              ? (card.completedAt ?? new Date())
+              : reopening
+                ? null
+                : card.completedAt,
+      },
+    });
+
+    await recordAudit({
+      workspaceId: card.board.workspaceId,
+      boardId: card.boardId,
+      actorId: user.id,
+      action: "card.workflow_transition",
+      entityType: "card",
+      entityId: card.id,
+      summary: target.isDone
+        ? `Marked “${card.title}” done`
+        : `Moved “${card.title}” to ${target.label}`,
+    });
+    await notifyBoard(card.boardId, user.id);
+    return {
+      workflowNodeId: target.id,
+      listId: target.listId ?? card.listId,
+    };
   });
 }
 

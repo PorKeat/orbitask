@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { Prisma } from "@prisma/client";
 import { generateKeyBetween } from "fractional-indexing";
 import { z } from "zod";
 
@@ -14,6 +15,7 @@ import { methodologyProfile } from "@/lib/methodology";
 import { recordBoardView } from "@/lib/queries";
 import { notifyBoard, notifyWorkspace } from "@/lib/realtime";
 import { deleteObject, deletePrefix } from "@/lib/storage";
+import { normalizeWorkflow, type BoardWorkflow } from "@/lib/workflow";
 
 const boardName = z
   .string()
@@ -59,6 +61,32 @@ const updateBoardSchema = z.object({
   showCompletedByDefault: z.boolean().optional(),
   useCoverBackground: z.boolean().optional(),
   definitionOfDone: z.string().max(10_000).nullable().optional(),
+});
+
+const workflowNodeSchema = z.object({
+  id: z.string().trim().min(1).max(120),
+  label: z.string().trim().min(1).max(80),
+  kind: z.enum(["list", "status"]),
+  listId: z.string().min(1).nullable().optional(),
+  color: z.string().regex(/^#[0-9a-f]{6}$/i),
+  isDone: z.boolean(),
+  position: z.object({
+    x: z.number().finite(),
+    y: z.number().finite(),
+  }),
+});
+
+const workflowEdgeSchema = z.object({
+  id: z.string().trim().min(1).max(160),
+  source: z.string().trim().min(1).max(120),
+  target: z.string().trim().min(1).max(120),
+  label: z.string().trim().max(80).optional(),
+});
+
+const boardWorkflowSchema = z.object({
+  version: z.literal(1),
+  nodes: z.array(workflowNodeSchema).min(1).max(80),
+  edges: z.array(workflowEdgeSchema).max(240),
 });
 
 export async function createBoard(input: {
@@ -201,6 +229,49 @@ export async function updateBoard(input: {
     revalidatePath(`/share/${board.id}`);
     revalidatePath(`/w/${board.workspaceId}`);
     return undefined;
+  });
+}
+
+export async function saveBoardWorkflow(input: {
+  boardId: string;
+  workflow: BoardWorkflow;
+}): Promise<ActionResult<{ workflow: BoardWorkflow }>> {
+  return safeAction(async () => {
+    const data = z
+      .object({
+        boardId: z.string().min(1),
+        workflow: boardWorkflowSchema,
+      })
+      .parse(input);
+    const { user, board } = await requireBoardAccess(data.boardId, "ADMIN");
+
+    const lists = await prisma.list.findMany({
+      where: { boardId: board.id, archivedAt: null },
+      orderBy: { position: "asc" },
+      select: { id: true, title: true, color: true },
+    });
+    const workflow = normalizeWorkflow(data.workflow, lists);
+
+    await prisma.board.update({
+      where: { id: board.id },
+      data: { workflow: workflow as unknown as Prisma.InputJsonValue },
+    });
+    await recordAudit({
+      workspaceId: board.workspaceId,
+      boardId: board.id,
+      actorId: user.id,
+      action: "board.workflow_updated",
+      entityType: "board",
+      entityId: board.id,
+      summary: `Updated the workflow for “${board.name}”`,
+    });
+    await Promise.all([
+      notifyBoard(board.id, user.id),
+      notifyWorkspace(board.workspaceId, user.id),
+    ]);
+    revalidatePath(`/b/${board.id}`);
+    revalidatePath(`/w/${board.workspaceId}`);
+    return { workflow };
   });
 }
 

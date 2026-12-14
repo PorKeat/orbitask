@@ -14,7 +14,6 @@ import {
   Archive,
   CalendarDays,
   Check,
-  CheckCircle2,
   CheckSquare,
   ChevronDown,
   CircleAlert,
@@ -133,7 +132,9 @@ import {
   toggleChecklistItem,
   updateCard,
 } from "@/features/cards/actions";
+import { CardWorkflowActions } from "@/features/cards/components/card-workflow-actions";
 import { UserAvatar } from "@/components/user-avatar";
+import type { BoardWorkflow } from "@/lib/workflow";
 import { readableOn } from "@/lib/covers";
 import { format, formatDistanceToNow } from "date-fns";
 import { addComment, deleteComment } from "@/features/comments/actions";
@@ -163,6 +164,7 @@ export function CardDialog({
   milestones,
   methodology,
   definitionOfDone,
+  workflow,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -183,6 +185,7 @@ export function CardDialog({
   milestones: BoardMilestone[];
   methodology: string;
   definitionOfDone?: string | null;
+  workflow: BoardWorkflow;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -547,17 +550,6 @@ export function CardDialog({
     });
   }
 
-  function toggleCompleted(completed: boolean) {
-    startTransition(async () => {
-      const result = await updateCard({
-        cardId: card.id,
-        completed,
-      });
-      if (!result.ok) toast.error(result.error);
-      else router.refresh();
-    });
-  }
-
   function addChecklist() {
     if (!checklistTitle.trim()) return;
     startTransition(async () => {
@@ -749,30 +741,7 @@ export function CardDialog({
                 </p>
 
                 <div className="flex shrink-0 items-center gap-1">
-                  <Button
-                    variant={card.completed ? "secondary" : "outline"}
-                    size="sm"
-                    className="gap-1.5"
-                    aria-label={
-                      card.completed
-                        ? "Mark card incomplete"
-                        : "Mark card complete"
-                    }
-                    aria-pressed={card.completed}
-                    onClick={() => toggleCompleted(!card.completed)}
-                    disabled={pending}
-                  >
-                    <CheckCircle2
-                      className={cn(
-                        "size-4",
-                        card.completed &&
-                          "text-emerald-700 dark:text-emerald-400",
-                      )}
-                    />
-                    <span className="hidden sm:inline">
-                      {card.completed ? "Done" : "Mark done"}
-                    </span>
-                  </Button>
+                  <CardWorkflowActions card={card} workflow={workflow} />
 
                   <Tooltip>
                     <TooltipTrigger asChild>

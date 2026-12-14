@@ -192,6 +192,7 @@ model Board {
   archivedAt             DateTime?
   methodology            BoardMethodology @default(KANBAN)
   definitionOfDone       String?
+  workflow               Json?
   visibility             BoardVisibility  @default(WORKSPACE)
   defaultView            String?
   showCompletedByDefault Boolean          @default(true)
@@ -282,6 +283,7 @@ model Card {
   startDate          DateTime?
   completed          Boolean    @default(false)
   completedAt        DateTime?
+  workflowNodeId     String?
   archivedAt         DateTime?
   priority           Priority   @default(NONE)
   recurrence         Recurrence @default(NONE)
@@ -317,6 +319,7 @@ model Card {
 
   @@index([listId, position])
   @@index([boardId])
+  @@index([boardId, workflowNodeId])
   @@index([sprintId])
   @@index([milestoneId])
   @@index([parentId])

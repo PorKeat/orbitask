@@ -35,6 +35,8 @@ import { toast } from "sonner";
 
 import { AvatarGroup } from "@/components/ui/avatar";
 import { UserAvatar } from "@/components/user-avatar";
+import { BoardFlowDialog } from "@/features/boards/components/board-flow-dialog";
+import type { BoardWorkflow } from "@/lib/workflow";
 import { BoardCover } from "@/features/boards/components/board-card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -137,6 +139,7 @@ type HeaderBoard = {
   useCoverBackground: boolean;
   createdById: string | null;
   labels: BoardLabel[];
+  lists: Array<{ id: string; title: string; color: string | null }>;
   sprints: BoardSprint[];
   customFields: Array<{
     id: string;
@@ -156,6 +159,7 @@ type HeaderBoard = {
 
 export function BoardHeader({
   board,
+  workflow,
   role,
   currentUser,
   presence,
@@ -171,6 +175,7 @@ export function BoardHeader({
   archivedCards,
 }: {
   board: HeaderBoard;
+  workflow: BoardWorkflow;
   role: Role;
   currentUser: PresenceUser;
   presence: PresenceUser[];
@@ -200,6 +205,7 @@ export function BoardHeader({
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [fieldsOpen, setFieldsOpen] = useState(false);
   const [methodologyOpen, setMethodologyOpen] = useState(false);
+  const [flowOpen, setFlowOpen] = useState(false);
   const [visibilityOpen, setVisibilityOpen] = useState(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [archivedListsOpen, setArchivedListsOpen] = useState(false);
@@ -832,6 +838,13 @@ export function BoardHeader({
               </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={!canManage}
+                onSelect={() => setFlowOpen(true)}
+              >
+                <Workflow className="size-4" />
+                Board flow
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!canManage}
                 onSelect={() => setVisibilityOpen(true)}
               >
                 <VisibilityIcon className="size-4" />
@@ -918,6 +931,17 @@ export function BoardHeader({
         definitionOfDone={board.definitionOfDone}
         open={methodologyOpen}
         onOpenChange={setMethodologyOpen}
+      />
+      <BoardFlowDialog
+        boardId={board.id}
+        lists={board.lists.map((list) => ({
+          id: list.id,
+          title: list.title,
+          color: list.color,
+        }))}
+        workflow={workflow}
+        open={flowOpen}
+        onOpenChange={setFlowOpen}
       />
       <BoardVisibilityDialog
         boardId={board.id}

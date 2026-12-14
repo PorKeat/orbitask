@@ -103,6 +103,7 @@ import { sortCardsForList } from "@/lib/list-sort";
 import { enqueueOfflineMutation } from "@/lib/offline-queue";
 import { priorityMeta } from "@/lib/priorities";
 import { cn } from "@/lib/utils";
+import { normalizeWorkflow } from "@/lib/workflow";
 
 type WorkspaceBoard = {
   id: string;
@@ -229,6 +230,10 @@ export function BoardView({
   const allCards = useMemo(
     () => lists.flatMap((list) => list.cards),
     [lists],
+  );
+  const workflow = useMemo(
+    () => normalizeWorkflow(board.workflow, board.lists),
+    [board.workflow, board.lists],
   );
 
   const selectedCard = selectedCardId
@@ -611,6 +616,7 @@ export function BoardView({
       <div className="liquid-chrome shrink-0 border-b">
         <BoardHeader
           board={board}
+          workflow={workflow}
           role={role}
           currentUser={currentUser}
           presence={presence}
@@ -706,6 +712,7 @@ export function BoardView({
                 index={index}
                 total={lists.length}
                 userId={currentUser.id}
+                workflow={workflow}
                 onMove={moveListTo}
                 onOpenCard={setSelectedCardId}
                 selecting={selecting}
@@ -955,6 +962,7 @@ export function BoardView({
           milestones={board.milestones}
           methodology={board.methodology}
           definitionOfDone={board.definitionOfDone}
+          workflow={workflow}
         />
       )}
     </div>

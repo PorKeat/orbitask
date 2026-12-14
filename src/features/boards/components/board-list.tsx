@@ -94,6 +94,10 @@ import { formatDueDate, isOverdue } from "@/lib/format";
 import { enqueueOfflineMutation } from "@/lib/offline-queue";
 import { priorityMeta } from "@/lib/priorities";
 import { cn } from "@/lib/utils";
+import {
+  cardWorkflowNode,
+  type BoardWorkflow,
+} from "@/lib/workflow";
 
 export const SortableList = memo(function SortableList({
   list,
@@ -101,6 +105,7 @@ export const SortableList = memo(function SortableList({
   index,
   total,
   userId,
+  workflow,
   onMove,
   onOpenCard,
   selecting,
@@ -112,6 +117,7 @@ export const SortableList = memo(function SortableList({
   index: number;
   total: number;
   userId: string;
+  workflow: BoardWorkflow;
   onMove: (from: number, to: number) => void;
   onOpenCard: (cardId: string) => void;
   selecting: boolean;
@@ -498,6 +504,7 @@ export const SortableList = memo(function SortableList({
               <SortableCard
                 key={card.id}
                 card={card}
+                workflow={workflow}
                 selecting={selecting}
                 selected={selectedIds.has(card.id)}
                 onOpen={() =>
@@ -794,11 +801,13 @@ function AddCardComposer({
 
 function SortableCard({
   card,
+  workflow,
   onOpen,
   selecting,
   selected,
 }: {
   card: BoardCard;
+  workflow: BoardWorkflow;
   onOpen: () => void;
   selecting: boolean;
   selected: boolean;
@@ -829,6 +838,7 @@ function SortableCard({
   );
   const due = card.dueAt ? new Date(card.dueAt) : null;
   const overdue = due ? isOverdue(due) && !card.completed : false;
+  const workflowNode = cardWorkflowNode(workflow, card);
 
   const hasMeta =
     Boolean(due) ||
@@ -915,6 +925,16 @@ function SortableCard({
                   +{card.labels.length - 5}
                 </span>
               )}
+            </span>
+          )}
+
+          {workflowNode?.kind === "status" && (
+            <span className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-md border border-border/70 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+              <span
+                className="size-1.5 shrink-0 rounded-full"
+                style={{ backgroundColor: workflowNode.color }}
+              />
+              <span className="truncate">{workflowNode.label}</span>
             </span>
           )}
 
