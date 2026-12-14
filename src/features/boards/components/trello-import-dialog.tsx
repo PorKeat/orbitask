@@ -354,7 +354,9 @@ export function TrelloImportPanel({
         );
       } else if (result.data.imagesSkipped > 0) {
         toast.warning(
-          `${result.data.imagesSkipped} ${result.data.imagesSkipped === 1 ? "image was" : "images were"} skipped.`,
+          result.data.imagesImported === 0
+            ? "Card images could not be copied. Check the Trello API key and token."
+            : `${result.data.imagesSkipped} ${result.data.imagesSkipped === 1 ? "image was" : "images were"} skipped.`,
         );
       }
       onClose();
