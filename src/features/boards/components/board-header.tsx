@@ -13,6 +13,7 @@ import {
   Download,
   Filter,
   Flag,
+  FolderKanban,
   Layers,
   Link2,
   Loader2,
@@ -339,19 +340,6 @@ export function BoardHeader({
     <header className="px-4 sm:px-6">
       <div className="flex h-14 items-center gap-2.5 sm:h-[60px]">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          {!isGuest && (
-            <Link
-              href={`/w/${board.workspace.id}`}
-              className="hidden min-w-0 max-w-[180px] shrink-0 items-center gap-1.5 rounded-lg px-1.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground lg:flex"
-            >
-              <span
-                className="size-1.5 shrink-0 rounded-full"
-                style={{ backgroundColor: board.workspace.color }}
-              />
-              <span className="truncate">{board.workspace.name}</span>
-            </Link>
-          )}
-
           <BoardCover
             board={board}
             className="size-8 shrink-0 rounded-lg sm:size-9 sm:rounded-xl"
@@ -385,7 +373,7 @@ export function BoardHeader({
               </div>
             ) : (
               <>
-                <h1 className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight sm:text-xl">
+                <h1 className="min-w-0 truncate text-lg font-semibold tracking-tight sm:text-xl">
                   {board.name}
                 </h1>
                 {canManageBoard && (
@@ -808,6 +796,16 @@ export function BoardHeader({
                 <ArrowRightLeft className="size-4" />
                 Switch board
               </DropdownMenuItem>
+              {!isGuest && (
+                <DropdownMenuItem asChild>
+                  <Link href={`/w/${board.workspace.id}`}>
+                    <FolderKanban className="size-4" />
+                    <span className="min-w-0 flex-1 truncate">
+                      Go to {board.workspace.name}
+                    </span>
+                  </Link>
+                </DropdownMenuItem>
+              )}
               {showSelection && (
                 <DropdownMenuItem onSelect={onToggleSelecting}>
                   <CheckSquare className="size-4" />
