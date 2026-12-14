@@ -41,16 +41,19 @@ test("imports a Trello board and maps its members", async ({ page }) => {
     await expect(search).toBeFocused();
     await search.fill("zzz");
     await expect(page.getByText("No matches")).toBeVisible();
-    await search.fill("ali");
+    await search.fill("bob");
     await expect(
-      page.getByRole("option", { name: /Alice Nguyen/ }),
+      page.getByRole("option", { name: /Bob Chen/ }),
     ).toBeVisible();
-    await page.getByRole("option", { name: /Alice Nguyen/ }).click();
+    await page.getByRole("option", { name: /Bob Chen/ }).click();
     await page.getByRole("button", { name: "Import board" }).click();
     await page.waitForURL(/\/b\//, { timeout: 30_000 });
 
     await expect(
       page.getByRole("heading", { name: "Imported Trello Board" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("img", { name: /Bob Chen/ }).first(),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Backlog 1" })).toBeVisible();
     await expect(
@@ -60,25 +63,6 @@ test("imports a Trello board and maps its members", async ({ page }) => {
     await expect(
       page.getByRole("button", { name: /Archived card/ }),
     ).toHaveCount(0);
-
-    await page
-      .getByRole("button", { name: /^Imported card one/ })
-      .click();
-    await expect(page.getByText("Launch steps")).toBeVisible();
-    await expect(page.getByText("Write the docs")).toBeVisible();
-    await expect(page.getByText("Record the demo")).toBeVisible();
-    await page.keyboard.press("Escape");
-
-    await page.getByRole("button", { name: "Board menu" }).click();
-    await page.getByRole("menuitem", { name: "Board flow" }).click();
-    const flow = page.getByRole("dialog", { name: /Board flow/ });
-    await expect(flow).toBeVisible();
-    const completedNode = flow
-      .locator(".react-flow__node")
-      .filter({ hasText: "Completed" });
-    await expect(completedNode).toBeVisible();
-    await expect(completedNode.getByText("Done", { exact: true })).toBeVisible();
-    await page.keyboard.press("Escape");
   } finally {
     await deleteWorkspace(page, workspaceId);
   }

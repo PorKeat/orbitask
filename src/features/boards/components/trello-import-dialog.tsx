@@ -280,8 +280,12 @@ export function TrelloImportPanel({
         toast.error(result.error);
         return;
       }
+      const added =
+        result.data.addedMembers > 0
+          ? ` Added ${result.data.addedMembers} ${result.data.addedMembers === 1 ? "person" : "people"} to the workspace.`
+          : "";
       toast.success(
-        `Imported “${name}” with ${result.data.lists} ${result.data.lists === 1 ? "list" : "lists"} and ${result.data.cards} ${result.data.cards === 1 ? "card" : "cards"}.`,
+        `Imported “${name}” with ${result.data.lists} ${result.data.lists === 1 ? "list" : "lists"} and ${result.data.cards} ${result.data.cards === 1 ? "card" : "cards"}.${added}`,
       );
       onClose();
       router.push(`/b/${result.data.boardId}`);
@@ -462,8 +466,9 @@ export function TrelloImportPanel({
                     <div className="min-w-0">
                       <h3 className="text-sm font-semibold">Member mapping</h3>
                       <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                        Cards keep their assignees only where you choose a
-                        person. Everyone else stays unassigned.
+                        {members?.some((member) => !member.isMember)
+                          ? "Search everyone who has signed in with Keycloak. People outside this workspace are added when you import."
+                          : "Cards keep their assignees only where you choose a person. Everyone else stays unassigned."}
                       </p>
                     </div>
                     {data.members.length > 0 && (
@@ -591,6 +596,11 @@ export function TrelloImportPanel({
                                         <span className="truncate">
                                           {memberLabel(option)}
                                         </span>
+                                        {!option.isMember && (
+                                          <span className="ml-auto shrink-0 text-[10px] font-medium text-brand">
+                                            Add
+                                          </span>
+                                        )}
                                       </span>
                                     </SelectItem>
                                   ))}

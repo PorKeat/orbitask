@@ -279,13 +279,16 @@ export async function getWorkspaceImportMembers(
 ): Promise<
   ActionResult<{
     currentUserId: string;
+    canAddPeople: boolean;
     members: WorkspaceMemberOption[];
   }>
 > {
   return safeAction(async () => {
     const data = z.string().min(1).parse(workspaceId);
-    const { user } = await requireWorkspaceAccess(data);
-    const members = await prisma.workspaceMember.findMany({
+    const { user, workspace, membership } = await requireWorkspaceAccess(data);
+    const canAddPeople =
+      membership.role !== "MEMBER" || workspace.membersCanInvite;
+    const memberships = await prisma.workspaceMember.findMany({
       where: { workspaceId: data },
       select: {
         role: true,
@@ -295,24 +298,46 @@ export async function getWorkspaceImportMembers(
       },
     });
 
-    return {
-      currentUserId: user.id,
-      members: members
-        .map((membership) => ({
-          id: membership.user.id,
-          name: membership.user.name,
-          email: membership.user.email,
-          image: membership.user.image,
-          role: membership.role,
-        }))
-        .sort((a, b) =>
-          (a.name ?? a.email ?? "").localeCompare(
-            b.name ?? b.email ?? "",
-            undefined,
-            { sensitivity: "base" },
-          ),
-        ),
-    };
+    const memberIds = new Set(
+      memberships.map((entry) => entry.user.id),
+    );
+    const directory = canAddPeople
+      ? await prisma.user.findMany({
+          orderBy: { name: "asc" },
+          take: 500,
+          select: { id: true, name: true, email: true, image: true },
+        })
+      : [];
+
+    const members: WorkspaceMemberOption[] = [
+      ...memberships.map((entry) => ({
+        id: entry.user.id,
+        name: entry.user.name,
+        email: entry.user.email,
+        image: entry.user.image,
+        role: entry.role,
+        isMember: true,
+      })),
+      ...directory
+        .filter((entry) => !memberIds.has(entry.id))
+        .map((entry) => ({
+          id: entry.id,
+          name: entry.name,
+          email: entry.email,
+          image: entry.image,
+          role: null,
+          isMember: false,
+        })),
+    ].sort((a, b) => {
+      if (a.isMember !== b.isMember) return a.isMember ? -1 : 1;
+      return (a.name ?? a.email ?? "").localeCompare(
+        b.name ?? b.email ?? "",
+        undefined,
+        { sensitivity: "base" },
+      );
+    });
+
+    return { currentUserId: user.id, canAddPeople, members };
   });
 }
 
@@ -332,6 +357,7 @@ export async function importTrelloBoard(input: {
     archivedCards: number;
     labels: number;
     assignments: number;
+    addedMembers: number;
   }>
 > {
   return safeAction(async () => {
@@ -354,13 +380,34 @@ export async function importTrelloBoard(input: {
 
     const mappedUsers = new Map<string, string>();
     for (const [trelloMemberId, userId] of Object.entries(data.memberMap)) {
-      if (!userId) continue;
-      if (!workspaceUserIds.has(userId)) {
+      if (userId) mappedUsers.set(trelloMemberId, userId);
+    }
+
+    const mappedUserIds = [...new Set(mappedUsers.values())];
+    const localUsers = mappedUserIds.length
+      ? await prisma.user.findMany({
+          where: { id: { in: mappedUserIds } },
+          select: { id: true },
+        })
+      : [];
+    const localUserIds = new Set(localUsers.map((entry) => entry.id));
+    for (const userId of mappedUserIds) {
+      if (!localUserIds.has(userId)) {
         throw new Error(
-          "Someone in the member mapping is no longer in this workspace. Refresh and try again.",
+          "Someone in the member mapping is no longer available. Refresh and try again.",
         );
       }
-      mappedUsers.set(trelloMemberId, userId);
+    }
+
+    const missingMembershipIds = mappedUserIds.filter(
+      (userId) => !workspaceUserIds.has(userId),
+    );
+    const canAddPeople =
+      membership.role !== "MEMBER" || workspace.membersCanInvite;
+    if (missingMembershipIds.length > 0 && !canAddPeople) {
+      throw new Error(
+        "You cannot add people to this workspace. Ask an admin to invite them first.",
+      );
     }
 
     const lists = uniqueById(data.lists).sort(
@@ -390,6 +437,17 @@ export async function importTrelloBoard(input: {
             createdById: user.id,
           },
         });
+
+        if (missingMembershipIds.length > 0) {
+          await tx.workspaceMember.createMany({
+            data: missingMembershipIds.map((userId) => ({
+              workspaceId: data.workspaceId,
+              userId,
+              role: "MEMBER" as const,
+            })),
+            skipDuplicates: true,
+          });
+        }
 
         const listIdByTrello = new Map<string, string>();
         const listPositions = orderedPositions(lists);
@@ -599,6 +657,7 @@ export async function importTrelloBoard(input: {
           archivedCards: cardRows.filter((card) => card.archivedAt).length,
           labels: labelRows.length,
           assignments,
+          addedMembers: missingMembershipIds.length,
         };
       },
       { maxWait: 10_000, timeout: 30_000 },
@@ -611,7 +670,7 @@ export async function importTrelloBoard(input: {
       action: "board.imported",
       entityType: "board",
       entityId: result.boardId,
-      summary: `Imported Trello board “${data.name}” (${result.lists} lists, ${result.cards} cards)`,
+      summary: `Imported Trello board “${data.name}” (${result.lists} lists, ${result.cards} cards)${result.addedMembers > 0 ? `, added ${result.addedMembers} people` : ""}`,
     });
     await Promise.all([
       notifyBoard(result.boardId, user.id),
@@ -621,6 +680,7 @@ export async function importTrelloBoard(input: {
     revalidatePath("/boards");
     revalidatePath(`/b/${result.boardId}`);
     revalidatePath(`/w/${data.workspaceId}`);
+    revalidatePath(`/w/${data.workspaceId}/members`);
     return result;
   });
 }

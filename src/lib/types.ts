@@ -10,7 +10,8 @@ export type WorkspaceMemberOption = {
   name: string | null;
   email: string | null;
   image: string | null;
-  role: "OWNER" | "ADMIN" | "MEMBER";
+  role: "OWNER" | "ADMIN" | "MEMBER" | null;
+  isMember: boolean;
 };
 
 export type WorkspaceOption = {
