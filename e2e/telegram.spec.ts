@@ -61,7 +61,13 @@ test("workspace Telegram settings connect a topic and manage templates", async (
   const token = (await connectDialog.locator("code").last().textContent())?.trim();
   expect(token).toBeTruthy();
 
-  const secret = process.env.TELEGRAM_WEBHOOK_SECRET ?? "";
+  const secret =
+    process.env.TELEGRAM_WEBHOOK_SECRET?.trim() ||
+    (process.env.AUTH_SECRET
+      ? createHmac("sha256", process.env.AUTH_SECRET)
+          .update("telegram-webhook")
+          .digest("hex")
+      : "");
   const webhook = async (body: unknown) => {
     const response = await page.request.post("/api/telegram/webhook", {
       headers: { "x-telegram-bot-api-secret-token": secret },

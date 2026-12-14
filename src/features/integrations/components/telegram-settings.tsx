@@ -633,7 +633,6 @@ export function WorkspaceTelegramPanel({
   workspaceId,
   canManage,
   telegramConfigured,
-  botUsername,
   connections,
   templates,
   boards,
@@ -642,7 +641,6 @@ export function WorkspaceTelegramPanel({
   workspaceId: string;
   canManage: boolean;
   telegramConfigured: boolean;
-  botUsername: string | null;
   connections: Connection[];
   templates: TemplateItem[];
   boards: BoardOption[];

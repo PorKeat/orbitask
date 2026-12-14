@@ -1,9 +1,6 @@
 import { getWorkspaceTelegramSettings } from "@/features/integrations/queries";
 import { WorkspaceTelegramPanel } from "@/features/integrations/components/telegram-settings";
-import {
-  getTelegramBotUsername,
-  telegramConfigured,
-} from "@/lib/telegram";
+import { telegramConfigured } from "@/lib/telegram";
 
 export async function WorkspaceTelegramSection({
   workspaceId,
@@ -14,17 +11,13 @@ export async function WorkspaceTelegramSection({
   userId: string;
   canManage: boolean;
 }) {
-  const [data, botUsername] = await Promise.all([
-    getWorkspaceTelegramSettings(workspaceId, userId),
-    getTelegramBotUsername(),
-  ]);
+  const data = await getWorkspaceTelegramSettings(workspaceId, userId);
 
   return (
     <WorkspaceTelegramPanel
       workspaceId={workspaceId}
       canManage={canManage}
       telegramConfigured={telegramConfigured()}
-      botUsername={botUsername}
       connections={data.connections}
       templates={data.templates}
       boards={data.boards}
