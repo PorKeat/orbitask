@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 
 import { SectionHeader } from "@/components/section-header";
 import { ArchivedBoards } from "@/features/workspaces/components/archived-boards";
+import { WorkspaceTelegramSection } from "@/features/integrations/components/workspace-telegram-section";
 import { WorkspaceSettingsForm } from "@/features/workspaces/components/workspace-settings-form";
 import { requireUser } from "@/lib/auth";
 import { getArchivedBoards, getWorkspaceDetail } from "@/lib/queries";
@@ -40,6 +41,11 @@ export default async function WorkspaceSettingsPage({
         membersCanInvite={workspace.membersCanInvite}
         canManage={membership.role !== "MEMBER"}
         isOwner={membership.role === "OWNER"}
+      />
+      <WorkspaceTelegramSection
+        workspaceId={workspace.id}
+        userId={user.id}
+        canManage={membership.role !== "MEMBER"}
       />
       <ArchivedBoards
         boards={archivedBoards}

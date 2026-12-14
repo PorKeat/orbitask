@@ -1,6 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/db";
+import { enqueueTelegramAuditEvent } from "@/lib/telegram-events";
 
 type AuditInput = {
   workspaceId: string;
@@ -19,7 +20,7 @@ type AuditInput = {
  */
 export async function recordAudit(input: AuditInput) {
   try {
-    await prisma.auditEvent.create({
+    const event = await prisma.auditEvent.create({
       data: {
         workspaceId: input.workspaceId,
         boardId: input.boardId ?? null,
@@ -30,7 +31,18 @@ export async function recordAudit(input: AuditInput) {
         entityId: input.entityId ?? null,
         summary: input.summary,
       },
+      select: {
+        id: true,
+        workspaceId: true,
+        boardId: true,
+        cardId: true,
+        actorId: true,
+        action: true,
+        entityId: true,
+        summary: true,
+      },
     });
+    await enqueueTelegramAuditEvent(event);
   } catch (error) {
     console.error("Failed to write audit event", error);
   }

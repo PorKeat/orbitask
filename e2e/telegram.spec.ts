@@ -1,0 +1,318 @@
+import "dotenv/config";
+
+import { createHmac } from "node:crypto";
+
+import { expect, test } from "@playwright/test";
+
+import { prisma } from "../src/lib/db";
+import {
+  createWorkspace,
+  deleteWorkspace,
+  signIn,
+  uniqueName,
+} from "./helpers";
+
+const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
+const API_BASE = process.env.TELEGRAM_API_BASE ?? "";
+const RUN_TELEGRAM = Boolean(BOT_TOKEN && API_BASE);
+
+test.skip(
+  !RUN_TELEGRAM,
+  "Set TELEGRAM_BOT_TOKEN and TELEGRAM_API_BASE to run Telegram mock tests.",
+);
+
+function signInitData(token: string, user: Record<string, unknown>) {
+  const params = new URLSearchParams({
+    auth_date: String(Math.floor(Date.now() / 1000)),
+    query_id: "AAHdF6IQAAAAAN0XohDhrOrc",
+    user: JSON.stringify(user),
+  });
+  const dataCheckString = Array.from(params.entries())
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([key, value]) => `${key}=${value}`)
+    .join("\n");
+  const secret = createHmac("sha256", "WebAppData").update(token).digest();
+  const hash = createHmac("sha256", secret)
+    .update(dataCheckString)
+    .digest("hex");
+  params.set("hash", hash);
+  return params.toString();
+}
+
+test("workspace Telegram settings connect a topic and manage templates", async ({
+  page,
+}) => {
+  await signIn(page);
+  const workspaceId = await createWorkspace(page, uniqueName("TG Settings"));
+  const boardName = uniqueName("TG Settings Board");
+
+  await page.goto(`/w/${workspaceId}`);
+  await page.getByRole("button", { name: /Create new board/i }).click();
+  await page.locator("#board-name").fill(boardName);
+  await page.getByRole("button", { name: "Create board" }).click();
+  await page.waitForURL(/\/b\//, { timeout: 30_000 });
+
+  await page.goto(`/w/${workspaceId}/settings`);
+  await page.getByRole("button", { name: "Connect destination" }).click();
+  const connectDialog = page.getByRole("dialog").filter({
+    hasText: "Connect Telegram alerts",
+  });
+  await expect(connectDialog).toBeVisible();
+  const token = (await connectDialog.locator("code").last().textContent())?.trim();
+  expect(token).toBeTruthy();
+
+  const secret = process.env.TELEGRAM_WEBHOOK_SECRET ?? "";
+  const webhook = async (body: unknown) => {
+    const response = await page.request.post("/api/telegram/webhook", {
+      headers: { "x-telegram-bot-api-secret-token": secret },
+      data: body,
+    });
+    expect(response.ok()).toBe(true);
+  };
+  const updateBase = Date.now() * 10;
+  await webhook({
+    update_id: updateBase + 1,
+    message: {
+      message_id: 501,
+      from: { id: 888, first_name: "Alice", username: "alice_settings" },
+      chat: { id: 888, type: "private" },
+      text: `/start connect_${token}`,
+    },
+  });
+  await webhook({
+    update_id: updateBase + 2,
+    message: {
+      message_id: 502,
+      message_thread_id: 55,
+      is_topic_message: true,
+      from: { id: 888, first_name: "Alice", username: "alice_settings" },
+      chat: {
+        id: -100777000222,
+        type: "supergroup",
+        title: "Settings Test Group",
+        is_forum: true,
+      },
+      text: "/connect",
+    },
+  });
+
+  await connectDialog.getByRole("button", { name: /I've connected it/ }).click();
+  await expect(page.getByText("Settings Test Group · Topic 55")).toBeVisible({
+    timeout: 15_000,
+  });
+
+  const comments = page.getByRole("checkbox", { name: "New comments" });
+  await expect(comments).toBeChecked();
+  await comments.click();
+  await expect(comments).not.toBeChecked();
+  await page.reload();
+  await expect(
+    page.getByRole("checkbox", { name: "New comments" }),
+  ).not.toBeChecked();
+
+  await page.getByRole("button", { name: "Send test message" }).click();
+  await expect
+    .poll(
+      async () => {
+        const messages = (await (
+          await fetch(`${API_BASE}/mock/messages`)
+        ).json()) as Array<{ text?: string }>;
+        return messages.some((message) =>
+          message.text?.includes("Telegram alerts are connected"),
+        );
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+
+  await page.getByRole("button", { name: "New template" }).click();
+  const templateDialog = page.getByRole("dialog").filter({
+    hasText: "New card template",
+  });
+  await templateDialog.getByLabel("Name").fill("Content request");
+  await templateDialog
+    .getByLabel("Description pattern (optional)")
+    .fill("From Telegram\n{description}");
+  await templateDialog.getByRole("button", { name: "Create template" }).click();
+  await expect(page.getByText("Content request")).toBeVisible({
+    timeout: 15_000,
+  });
+
+  await page.getByRole("button", { name: "Delete Content request" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Delete template" })
+    .click();
+  await expect(page.getByText("Content request")).toHaveCount(0, {
+    timeout: 15_000,
+  });
+
+  await deleteWorkspace(page, workspaceId);
+});
+
+test("Telegram Mini App creates a card from a template and alerts the topic", async ({
+  page,
+}) => {
+  await signIn(page);
+  const workspaceId = await createWorkspace(page, uniqueName("TG Space"));
+  const boardName = uniqueName("TG Board");
+
+  await page.goto(`/w/${workspaceId}`);
+  await page.getByRole("button", { name: /Create new board/i }).click();
+  await page.locator("#board-name").fill(boardName);
+  await page.getByRole("button", { name: "Create board" }).click();
+  await page.waitForURL(/\/b\//, { timeout: 30_000 });
+  const boardId = new URL(page.url()).pathname.split("/")[2];
+
+  const board = await prisma.board.findUniqueOrThrow({
+    where: { id: boardId },
+    select: {
+      lists: {
+        where: { archivedAt: null },
+        orderBy: { position: "asc" },
+        select: { id: true, title: true },
+      },
+    },
+  });
+  const list = board.lists[0];
+  const alice = await prisma.user.findUniqueOrThrow({
+    where: { email: "alice@example.com" },
+    select: { id: true },
+  });
+
+  await prisma.telegramUserLink.deleteMany({
+    where: {
+      OR: [{ telegramUserId: "777" }, { userId: alice.id }],
+    },
+  });
+  await prisma.telegramUserLink.create({
+    data: {
+      telegramUserId: "777",
+      userId: alice.id,
+      username: "alice_tg",
+      firstName: "Alice",
+    },
+  });
+
+  await prisma.telegramTemplate.deleteMany({ where: { workspaceId } });
+  await prisma.telegramTemplate.create({
+    data: {
+      workspaceId,
+      name: "Bug report",
+      boardId,
+      listId: list.id,
+      titlePattern: "[Bug] {title}",
+      descriptionPattern: "Reported via Telegram\n\n{description}",
+      defaultPriority: "HIGH",
+    },
+  });
+
+  await prisma.telegramConnection.deleteMany({ where: { workspaceId } });
+  await prisma.telegramConnection.create({
+    data: {
+      workspaceId,
+      chatId: "-100999000111",
+      chatTitle: "Mini App Test Chat",
+      messageThreadId: 7,
+      createdById: alice.id,
+    },
+ });
+
+  await fetch(`${API_BASE}/mock/reset`).catch(() => undefined);
+
+  const initData = signInitData(BOT_TOKEN, {
+    id: 777,
+    first_name: "Alice",
+    username: "alice_tg",
+  });
+
+  await page.route("https://telegram.org/js/telegram-web-app.js", (route) =>
+    route.fulfill({ body: "", contentType: "application/javascript" }),
+  );
+  await page.addInitScript((value: string) => {
+    (window as unknown as { Telegram?: unknown }).Telegram = {
+      WebApp: {
+        initData: value,
+        colorScheme: "light",
+        ready() {},
+        expand() {},
+        MainButton: {
+          setText() {},
+          show() {},
+          hide() {},
+          showProgress() {},
+          hideProgress() {},
+          enable() {},
+          disable() {},
+          onClick() {},
+          offClick() {},
+        },
+      },
+    };
+  }, initData);
+
+  await page.goto("/telegram/app");
+  await expect(
+    page.getByRole("heading", { name: "New card" }),
+  ).toBeVisible({ timeout: 15_000 });
+
+  await page.getByRole("combobox", { name: "Board" }).click();
+  await page.getByRole("option", { name: boardName }).click();
+  await page.getByRole("button", { name: "Bug report" }).click();
+
+  const titleInput = page.getByLabel("Title");
+  await expect(titleInput).toHaveValue("[Bug] ");
+  await titleInput.fill("[Bug] Checkout button fails");
+  await page
+    .getByLabel("Description")
+    .fill("Reported via Telegram\n\nSafari only");
+  await expect(page.getByRole("combobox", { name: "Priority" })).toContainText(
+    "High",
+  );
+
+  await page.getByRole("button", { name: "Create card" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Card created" }),
+  ).toBeVisible({ timeout: 15_000 });
+
+  const card = await prisma.card.findFirst({
+    where: { boardId, title: "[Bug] Checkout button fails" },
+    select: {
+      id: true,
+      description: true,
+      priority: true,
+      listId: true,
+    },
+  });
+  expect(card).toBeTruthy();
+  expect(card?.listId).toBe(list.id);
+  expect(card?.priority).toBe("HIGH");
+  expect(card?.description).toContain("Reported via Telegram");
+
+  await expect
+    .poll(
+      async () => {
+        const messages = (await (
+          await fetch(`${API_BASE}/mock/messages`)
+        ).json()) as Array<{
+          chat_id?: string;
+          message_thread_id?: number;
+          text?: string;
+        }>;
+        return messages.some(
+          (message) =>
+            message.chat_id === "-100999000111" &&
+            message.message_thread_id === 7 &&
+            message.text?.includes("[Bug] Checkout button fails"),
+        );
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(true);
+
+  await page.getByRole("button", { name: "Open card" }).waitFor();
+  await deleteWorkspace(page, workspaceId);
+  await prisma.telegramUserLink.deleteMany({
+    where: { telegramUserId: "777" },
+  });
+});

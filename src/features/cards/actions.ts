@@ -438,7 +438,7 @@ export async function moveCard(input: {
 
     const targetList = await prisma.list.findUnique({
       where: { id: data.listId },
-      select: { id: true, boardId: true },
+      select: { id: true, boardId: true, title: true },
     });
     if (!targetList || targetList.boardId !== card.boardId) {
       throw new Error("Cannot move a card to another board.");
@@ -464,6 +464,16 @@ export async function moveCard(input: {
         position: data.position,
         workflowNodeId: workflowNode?.id ?? null,
       },
+    });
+    await recordAudit({
+      workspaceId: card.board.workspaceId,
+      boardId: card.boardId,
+      cardId: card.id,
+      actorId: user.id,
+      action: "card.moved",
+      entityType: "card",
+      entityId: card.id,
+      summary: `Moved “${card.title}” to “${targetList.title}”`,
     });
     await notifyBoard(card.boardId, user.id);
     return undefined;

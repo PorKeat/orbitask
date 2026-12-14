@@ -23,6 +23,7 @@ import {
   Pencil,
   Rocket,
   Search,
+  Send,
   Settings2,
   Share2,
   SlidersHorizontal,
@@ -42,6 +43,7 @@ import { BoardFlowDialog } from "@/features/boards/components/board-flow-dialog"
 import { BoardShareDialog } from "@/features/boards/components/board-share-dialog";
 import type { BoardWorkflow } from "@/lib/workflow";
 import { BoardLogo } from "@/features/boards/components/board-logo";
+import { BoardTelegramDialog } from "@/features/integrations/components/telegram-settings";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -220,6 +222,7 @@ export function BoardHeader({
   const nameInputRef = useRef<HTMLInputElement>(null);
   const [coverOpen, setCoverOpen] = useState(false);
   const [logoOpen, setLogoOpen] = useState(false);
+  const [telegramOpen, setTelegramOpen] = useState(false);
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [fieldsOpen, setFieldsOpen] = useState(false);
   const [methodologyOpen, setMethodologyOpen] = useState(false);
@@ -855,6 +858,13 @@ export function BoardHeader({
                 Change board logo
               </DropdownMenuItem>
               <DropdownMenuItem
+                disabled={!canEdit || isGuest}
+                onSelect={() => setTelegramOpen(true)}
+              >
+                <Send className="size-4" />
+                Telegram alerts
+              </DropdownMenuItem>
+              <DropdownMenuItem
                 disabled={isGuest && !canManageBoard}
                 onSelect={() => setLabelsOpen(true)}
               >
@@ -984,6 +994,12 @@ export function BoardHeader({
         logoImagePath={board.logoImagePath}
         open={logoOpen}
         onOpenChange={setLogoOpen}
+      />
+      <BoardTelegramDialog
+        boardId={board.id}
+        boardName={board.name}
+        open={telegramOpen}
+        onOpenChange={setTelegramOpen}
       />
       <ManageLabelsDialog
         boardId={board.id}

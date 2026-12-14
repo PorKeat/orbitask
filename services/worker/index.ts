@@ -9,6 +9,10 @@ const resendKey = process.env.RESEND_API_KEY?.trim();
 const from = process.env.EMAIL_FROM?.trim();
 const intervalMs = Number(process.env.EMAIL_WORKER_INTERVAL_MS ?? 5000);
 const healthPort = Number(process.env.WORKER_HEALTH_PORT ?? 3002);
+const telegramToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
+const telegramBase = (
+  process.env.TELEGRAM_API_BASE?.trim() || "https://api.telegram.org"
+).replace(/\/$/, "");
 
 if (driver === "resend" && (!resendKey || !from)) {
   console.error("RESEND_API_KEY and EMAIL_FROM are required for resend.");
@@ -124,8 +128,146 @@ async function processOutbox() {
   }
 }
 
+let telegramRunning = false;
+
+async function sendTelegramOutboxRow(row: {
+  text: string;
+  replyMarkup: unknown;
+  connection: {
+    chatId: string;
+    messageThreadId: number | null;
+    isActive: boolean;
+  };
+}) {
+  if (!telegramToken) throw new Error("Telegram bot token is not configured.");
+  if (!row.connection.isActive) {
+    throw Object.assign(new Error("Telegram connection is paused."), {
+      permanent: true,
+    });
+  }
+
+  const response = await fetch(
+    `${telegramBase}/bot${telegramToken}/sendMessage`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: row.connection.chatId,
+        text: row.text,
+        parse_mode: "HTML",
+        disable_web_page_preview: true,
+        ...(row.connection.messageThreadId
+          ? { message_thread_id: row.connection.messageThreadId }
+          : {}),
+        ...(row.replyMarkup ? { reply_markup: row.replyMarkup } : {}),
+      }),
+      signal: AbortSignal.timeout(15_000),
+    },
+  );
+  const data = (await response.json().catch(() => null)) as {
+    ok?: boolean;
+    description?: string;
+    error_code?: number;
+    parameters?: { retry_after?: number };
+  } | null;
+
+  if (!response.ok || !data?.ok) {
+    const error = new Error(
+      `Telegram ${response.status}: ${data?.description ?? "request failed"}`,
+    ) as Error & { retryAfter?: number; permanent?: boolean };
+    if (response.status === 400 || response.status === 403) {
+      error.permanent = true;
+    }
+    if (data?.parameters?.retry_after) {
+      error.retryAfter = data.parameters.retry_after;
+    }
+    throw error;
+  }
+}
+
+async function processTelegramOutbox() {
+  if (!telegramToken || telegramRunning) return;
+  telegramRunning = true;
+  try {
+    const pending = await prisma.telegramOutbox.findMany({
+      where: { status: "PENDING", scheduledAt: { lte: new Date() } },
+      orderBy: { scheduledAt: "asc" },
+      take: 20,
+      select: {
+        id: true,
+        text: true,
+        replyMarkup: true,
+        attempts: true,
+        connection: {
+          select: {
+            chatId: true,
+            messageThreadId: true,
+            isActive: true,
+          },
+        },
+      },
+    });
+
+    for (const row of pending) {
+      const claimed = await prisma.telegramOutbox.updateMany({
+        where: { id: row.id, status: "PENDING" },
+        data: { status: "SENDING", scheduledAt: new Date() },
+      });
+      if (claimed.count !== 1) continue;
+
+      try {
+        await sendTelegramOutboxRow(row);
+        await prisma.telegramOutbox.update({
+          where: { id: row.id },
+          data: { status: "SENT", sentAt: new Date(), lastError: null },
+        });
+      } catch (error) {
+        const attempts = row.attempts + 1;
+        const permanent =
+          typeof error === "object" &&
+          error !== null &&
+          "permanent" in error &&
+          Boolean((error as { permanent?: boolean }).permanent);
+        const retryAfter =
+          typeof error === "object" &&
+          error !== null &&
+          "retryAfter" in error &&
+          typeof (error as { retryAfter?: number }).retryAfter === "number"
+            ? (error as { retryAfter: number }).retryAfter * 1000
+            : null;
+        const retryInMs =
+          retryAfter ?? Math.min(300_000, 2 ** attempts * 1000);
+        await prisma.telegramOutbox.update({
+          where: { id: row.id },
+          data: {
+            status: attempts >= 5 || permanent ? "FAILED" : "PENDING",
+            attempts,
+            lastError:
+              error instanceof Error
+                ? error.message.slice(0, 500)
+                : "Unknown Telegram error",
+            scheduledAt: new Date(Date.now() + retryInMs),
+          },
+        });
+        console.error("Telegram delivery failed", row.id, error);
+      }
+    }
+  } catch (error) {
+    console.error("Telegram worker cycle failed", error);
+  } finally {
+    telegramRunning = false;
+  }
+}
+
 async function main() {
   await prisma.emailOutbox.updateMany({
+    where: {
+      status: "SENDING",
+      scheduledAt: { lt: new Date(Date.now() - 5 * 60 * 1000) },
+    },
+    data: { status: "PENDING", scheduledAt: new Date() },
+  });
+  await prisma.telegramOutbox.updateMany({
     where: {
       status: "SENDING",
       scheduledAt: { lt: new Date(Date.now() - 5 * 60 * 1000) },
@@ -153,9 +295,14 @@ async function main() {
   });
 
   console.log(`Email worker started (driver=${driver}).`);
+  if (telegramToken) {
+    console.log("Telegram outbox worker started.");
+  }
   await processOutbox();
+  await processTelegramOutbox();
   setInterval(() => {
     void processOutbox();
+    void processTelegramOutbox();
   }, intervalMs);
 
   process.on("SIGINT", () => {

@@ -35,6 +35,9 @@ model User {
   notifications          Notification[]          @relation("NotificationRecipient")
   notificationActor      Notification[]          @relation("NotificationActor")
   notificationPreference NotificationPreference?
+  telegramLink           TelegramUserLink?
+  telegramConnections    TelegramConnection[]    @relation("TelegramConnectionsCreated")
+  telegramTokens         TelegramToken[]
 }
 
 model Account {
@@ -99,6 +102,10 @@ model Workspace {
   invites     WorkspaceInvite[]
   boards      Board[]
   auditEvents AuditEvent[]
+
+  telegramConnections TelegramConnection[]
+  telegramTemplates   TelegramTemplate[]
+  telegramTokens      TelegramToken[]
 }
 
 model WorkspaceMember {
@@ -219,6 +226,10 @@ model Board {
   auditEvents   AuditEvent[]
   notifications Notification[]
 
+  telegramConnections TelegramConnection[]
+  telegramTemplates   TelegramTemplate[]
+  telegramTokens      TelegramToken[]
+
   @@index([workspaceId])
   @@index([workspaceId, archivedAt])
   @@index([visibility])
@@ -308,6 +319,8 @@ model List {
 
   board Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
   cards Card[]
+
+  telegramTemplates TelegramTemplate[]
 
   @@index([boardId, position])
   @@index([boardId, archivedAt])
@@ -656,4 +669,115 @@ model EmailOutbox {
 
   @@index([status, scheduledAt])
   @@index([recipient, createdAt])
+}
+
+// ────────────────────────────── Telegram ─────────────────────────────
+
+enum TelegramStatus {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+}
+
+model TelegramConnection {
+  id              String   @id @default(cuid())
+  workspaceId     String
+  boardId         String?
+  chatId          String
+  chatTitle       String?
+  chatType        String   @default("supergroup")
+  messageThreadId Int?
+  topicName       String?
+  events          String[] @default(["card.created", "card.moved", "card.completed", "comment.created"])
+  isActive        Boolean  @default(true)
+  createdById     String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  workspace Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  board     Board?           @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  createdBy User             @relation("TelegramConnectionsCreated", fields: [createdById], references: [id], onDelete: Cascade)
+  outbox    TelegramOutbox[]
+
+  @@index([workspaceId, boardId])
+  @@index([workspaceId, isActive])
+}
+
+model TelegramTemplate {
+  id                 String   @id @default(cuid())
+  workspaceId        String
+  name               String
+  command            String?
+  boardId            String
+  listId             String
+  titlePattern       String   @default("{title}")
+  descriptionPattern String?
+  defaultPriority    Priority @default(NONE)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  board     Board     @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  list      List      @relation(fields: [listId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([boardId])
+}
+
+model TelegramToken {
+  id             String    @id @default(cuid())
+  tokenHash      String    @unique
+  purpose        String
+  userId         String
+  workspaceId    String?
+  boardId        String?
+  telegramUserId String?
+  expiresAt      DateTime
+  usedAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  board     Board?     @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, usedAt])
+  @@index([telegramUserId, purpose, usedAt])
+  @@index([workspaceId])
+}
+
+model TelegramUserLink {
+  telegramUserId String   @id
+  userId         String   @unique
+  username       String?
+  firstName      String?
+  createdAt      DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model TelegramOutbox {
+  id           String         @id @default(cuid())
+  connectionId String
+  eventType    String
+  text         String         @db.Text
+  url          String?
+  replyMarkup  Json?
+  dedupeKey    String         @unique
+  status       TelegramStatus @default(PENDING)
+  attempts     Int            @default(0)
+  lastError    String?
+  scheduledAt  DateTime       @default(now())
+  sentAt       DateTime?
+  createdAt    DateTime       @default(now())
+
+  connection TelegramConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@index([status, scheduledAt])
+  @@index([connectionId])
+}
+
+model TelegramUpdate {
+  updateId   String   @id
+  receivedAt DateTime @default(now())
 }
