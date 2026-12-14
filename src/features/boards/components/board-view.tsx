@@ -243,26 +243,12 @@ export function BoardView({
     : null;
   const displayedCard = selectedCard ?? selectedCardSnapshot;
 
+  // Keep the dialog open across workflow transitions. The board data can be
+  // briefly empty while a server refresh completes; the snapshot bridges that
+  // gap and is replaced as soon as the updated card arrives.
   useEffect(() => {
     if (selectedCard) setSelectedCardSnapshot(selectedCard);
   }, [selectedCard]);
-
-  useEffect(() => {
-    if (!selectedCardId || selectedCard) return;
-    // A server refresh can briefly remove the card from the list while the
-    // board re-renders. Keep the dialog open across workflow transitions and
-    // only close it when the card is truly gone.
-    const timer = window.setTimeout(() => {
-      setSelectedCardId((current) => {
-        if (current && !allCards.some((card) => card.id === current)) {
-          setSelectedCardSnapshot(null);
-          return null;
-        }
-        return current;
-      });
-    }, 1200);
-    return () => window.clearTimeout(timer);
-  }, [allCards, selectedCard, selectedCardId]);
 
   const filtered = useMemo(
     () =>
