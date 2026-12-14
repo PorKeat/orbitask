@@ -135,34 +135,26 @@ export default async function InvitePage({ params }: InvitePageProps) {
                 className="pointer-events-none absolute -top-24 -right-20 size-64 rounded-full opacity-25 blur-3xl"
                 style={{ backgroundColor: invite.workspace.color }}
               />
-              <div className="flex items-start gap-4">
+              <div className="flex flex-col items-center text-center">
                 <WorkspaceAvatar
                   name={invite.workspace.name}
                   color={invite.workspace.color}
                   image={logo}
-                  className="size-14 rounded-2xl text-lg shadow-lg ring-1 ring-white/50"
+                  className="h-16 w-16 rounded-2xl text-lg shadow-lg ring-1 ring-black/5"
                 />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background/70 px-2.5 py-1 text-[10px] font-semibold text-muted-foreground backdrop-blur">
-                      <Sparkles className="size-3 text-brand" />
-                      Workspace invitation
-                    </span>
-                    <span className="rounded-full border border-border/60 bg-background/70 px-2.5 py-1 text-[10px] font-medium capitalize text-muted-foreground">
-                      {invite.role.toLowerCase()}
-                    </span>
-                  </div>
-                  <p className="mt-3 text-[11px] font-medium text-muted-foreground">
-                    You&apos;re invited to join
-                  </p>
-                  <h1 className="mt-1 text-[26px] leading-tight font-semibold tracking-tight">
-                    {invite.workspace.name}
-                  </h1>
-                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                    {invite.createdBy.name ?? "A workspace admin"} invited you
-                    to collaborate.
-                  </p>
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background/70 px-2.5 py-1 text-[10px] font-semibold text-muted-foreground backdrop-blur">
+                    <Sparkles className="size-3 text-brand" />
+                    Workspace invitation
+                  </span>
                 </div>
+                <h1 className="mt-3 text-[27px] leading-tight font-semibold tracking-tight">
+                  {invite.workspace.name}
+                </h1>
+                <p className="mt-1 max-w-[300px] text-sm leading-relaxed text-muted-foreground">
+                  {invite.createdBy.name ?? "A workspace admin"} invited you to
+                  collaborate.
+                </p>
               </div>
             </div>
           </div>

@@ -186,8 +186,9 @@ export function WorkspaceSettingsForm({
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium">Workspace logo</p>
             <p className="text-xs text-muted-foreground">
-              Upload a square PNG, JPG, WebP, or GIF. Without a logo, the
-              workspace initial and color are used.
+              Upload a PNG, JPG, WebP, or GIF. The full logo is shown without
+              cropping. Without a logo, the workspace initial and color are
+              used.
             </p>
             {canManage && (
               <div className="mt-2 flex flex-wrap items-center gap-2">

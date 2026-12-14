@@ -75,7 +75,12 @@ export async function POST(request: NextRequest) {
   try {
     const output = await sharp(buffer)
       .rotate()
-      .resize({ width: 512, height: 512, fit: "cover", position: "centre" })
+      .resize({
+        width: 512,
+        height: 512,
+        fit: "inside",
+        withoutEnlargement: true,
+      })
       .webp({ quality: 88 })
       .toBuffer();
     const key = `workspaces/${workspaceId}/logo-${randomUUID()}.webp`;

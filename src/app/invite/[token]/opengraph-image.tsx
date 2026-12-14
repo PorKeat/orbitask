@@ -165,7 +165,7 @@ export default async function Image({
                   width={156}
                   height={156}
                   alt=""
-                  style={{ objectFit: "cover" }}
+                  style={{ objectFit: "contain" }}
                 />
               ) : (
                 <div
