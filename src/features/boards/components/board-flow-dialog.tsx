@@ -541,7 +541,7 @@ export function BoardFlowDialog({
               </DialogDescription>
             </div>
             <div className="hidden shrink-0 items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 px-2.5 py-1 text-[11px] font-medium text-muted-foreground sm:flex">
-              {nodes.length} steps · {edges.length} links
+              {nodes.length} steps · {edges.length} transitions
             </div>
           </div>
         </DialogHeader>
@@ -549,6 +549,7 @@ export function BoardFlowDialog({
         <div className="relative min-h-0 flex-1 bg-background">
           <div className="absolute inset-0">
             <ReactFlow<FlowNode, Edge>
+              className="workflow-canvas"
               nodes={nodes}
               edges={edges}
               nodeTypes={nodeTypes}
