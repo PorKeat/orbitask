@@ -6,7 +6,6 @@ import {
   useState,
   useTransition,
   type PointerEvent as ReactPointerEvent,
-  type PointerEventHandler,
 } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -301,7 +300,7 @@ export const SortableList = memo(function SortableList({
           <div
             className="flex select-none items-center gap-1.5 px-3 pt-2.5 pb-1.5"
             onPointerDown={(event: ReactPointerEvent<HTMLDivElement>) => {
-          if (event.pointerType === "touch") return;
+          if (event.pointerType === "touch" || event.button !== 0) return;
           if (
             event.target instanceof Element &&
             event.target.closest('[data-drag-keyboard]')
@@ -979,9 +978,10 @@ function SortableCard({
         isDragging && "opacity-50",
         selecting && selected && "rounded-xl ring-2 ring-brand ring-offset-2 ring-offset-muted/25",
       )}
-      onPointerDown={
-        listeners?.onPointerDown as PointerEventHandler<HTMLDivElement> | undefined
-      }
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        listeners?.onPointerDown?.(event);
+      }}
     >
       <ContextMenu>
         <ContextMenuTrigger asChild>
