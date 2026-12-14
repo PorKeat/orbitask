@@ -46,6 +46,7 @@
   background: var(--gs-surface);
   color: var(--gs-text);
   font-family: inherit;
+  text-align: left;
   font-size: var(--gs-font);
   font-weight: 500;
   line-height: 1;
