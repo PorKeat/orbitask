@@ -74,14 +74,11 @@ export type TrelloImportAttachment = {
 export type TrelloApiAuth = { key: string; token: string };
 
 /**
- * Convert a Trello attachment/preview URL into the API download URL and add
- * read credentials. Non-Trello URLs are rejected so credentials can never be
- * sent to an arbitrary host.
+ * Convert a Trello attachment/preview URL into the API download URL.
+ * Non-Trello URLs are rejected so credentials can never be sent to an
+ * arbitrary host.
  */
-export function trelloApiDownloadUrl(
-  rawUrl: string,
-  auth?: TrelloApiAuth,
-) {
+export function trelloApiDownloadUrl(rawUrl: string) {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);
@@ -97,15 +94,12 @@ export function trelloApiDownloadUrl(
   ) {
     return null;
   }
-  const url = new URL(`https://api.trello.com${parsed.pathname}`);
-  for (const [key, value] of parsed.searchParams) {
-    url.searchParams.set(key, value);
-  }
-  if (auth) {
-    url.searchParams.set("key", auth.key);
-    url.searchParams.set("token", auth.token);
-  }
-  return url;
+  return new URL(`https://api.trello.com${parsed.pathname}`);
+}
+
+/** Trello expects OAuth 1.0a credentials in this header form. */
+export function trelloOAuthHeader(auth: TrelloApiAuth) {
+  return `OAuth oauth_consumer_key="${auth.key}", oauth_token="${auth.token}"`;
 }
 
 export type TrelloImportCard = {

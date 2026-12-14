@@ -197,9 +197,14 @@ test("board settings, labels, lists, and every card action", async ({ page }) =>
 
   // ── Board: background, switch board, rename, delete ───────────────
   await page.getByRole("button", { name: "Board menu" }).click();
-  await page.getByRole("menuitem", { name: /Change background/ }).click();
+  await page
+    .getByRole("menuitem", { name: "Change board background" })
+    .click();
   await page.getByRole("button", { name: "Aurora" }).click();
-  await expect(page.getByText("Background updated.")).toBeVisible();
+  await expect(page.getByText("Board background updated.")).toBeVisible();
+  await expect(
+    page.locator('[data-testid="board-cover-background"]'),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "Board menu" }).click();
   await page.getByRole("menuitem", { name: "Switch board" }).click();

@@ -86,7 +86,7 @@ export function BoardCoverDialog({
         const response = await fetch("/api/upload", { method: "POST", body: form });
         const data = (await response.json()) as { error?: string };
         if (!response.ok) throw new Error(data.error ?? "Upload failed");
-        toast.success("Board cover updated.");
+        toast.success("Board background updated.");
         onOpenChange(false);
         router.refresh();
       } catch (error) {
@@ -100,12 +100,16 @@ export function BoardCoverDialog({
 
   function choosePreset(preset: string) {
     startTransition(async () => {
-      const result = await updateBoard({ boardId, coverPreset: preset });
+      const result = await updateBoard({
+        boardId,
+        coverPreset: preset,
+        useCoverBackground: true,
+      });
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
-      toast.success("Background updated.");
+      toast.success("Board background updated.");
       onOpenChange(false);
       router.refresh();
     });
@@ -117,7 +121,8 @@ export function BoardCoverDialog({
         <DialogHeader>
           <DialogTitle>Board background</DialogTitle>
           <DialogDescription>
-            Pick a gradient or upload a cover image for this board.
+            Pick a gradient or upload an image. It becomes the board
+            background and the small board logo beside the title.
           </DialogDescription>
         </DialogHeader>
 

@@ -340,22 +340,10 @@ export function BoardHeader({
           </div>
 
           <div className="mt-1 flex min-w-0 items-center gap-2">
-            <Tooltip disableHoverableContent>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  onClick={() => setCoverOpen(true)}
-                  aria-label="Change board background"
-                  className="block shrink-0 rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-                >
-                  <BoardCover
-                    board={board}
-                    className="h-8 w-11 rounded-lg sm:h-10 sm:w-14 sm:rounded-xl"
-                  />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent>Change board background</TooltipContent>
-            </Tooltip>
+            <BoardCover
+              board={board}
+              className="size-9 shrink-0 rounded-lg sm:size-10 sm:rounded-xl"
+            />
             {renaming ? (
               <div className="flex min-w-0 flex-1 items-center gap-1.5">
                 <input
@@ -822,7 +810,7 @@ export function BoardHeader({
                 onSelect={() => setCoverOpen(true)}
               >
                 <Palette className="size-4" />
-                Change background
+                Change board background
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setLabelsOpen(true)}>
                 <Tag className="size-4" />

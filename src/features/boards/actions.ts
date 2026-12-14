@@ -128,6 +128,7 @@ export async function createBoard(input: {
     const coverPreset = isCoverPreset(data.coverPreset ?? "")
       ? (data.coverPreset as string)
       : "orbit";
+    const useCoverBackground = Boolean(data.coverPreset);
     const methodology = data.methodology ?? workspace.defaultMethodology;
     const visibility = data.visibility ?? workspace.defaultBoardVisibility;
     const profile = methodologyProfile(methodology);
@@ -138,6 +139,7 @@ export async function createBoard(input: {
           workspaceId: data.workspaceId,
           name: data.name,
           coverPreset,
+          useCoverBackground,
           methodology,
           definitionOfDone: profile.defaultDefinitionOfDone,
           visibility,
@@ -213,8 +215,18 @@ const trelloImportAttachmentSchema = z.object({
 });
 
 const trelloAuthSchema = z.object({
-  key: z.string().trim().min(1).max(200),
-  token: z.string().trim().min(1).max(500),
+  key: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .regex(/^[A-Za-z0-9]+$/, "Invalid Trello API key."),
+  token: z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .regex(/^[A-Za-z0-9]+$/, "Invalid Trello token."),
 });
 
 const trelloImportCardSchema = z.object({

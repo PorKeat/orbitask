@@ -151,7 +151,7 @@ export function BoardCardActions({
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setCoverOpen(true)}>
                 <Palette className="size-4" />
-                Change background
+                Change board background
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setArchiveOpen(true)}>
                 <Archive className="size-4" />

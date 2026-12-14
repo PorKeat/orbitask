@@ -7,9 +7,7 @@ import {
   uniqueName,
 } from "./helpers";
 
-test("favorites page, header tooltips, and cover background preference", async ({
-  page,
-}) => {
+test("favorites page and board background preference", async ({ page }) => {
   await signIn(page);
   const workspaceId = await createWorkspace(page, uniqueName("Favorite Space"));
   const boardName = uniqueName("Favorite Board");
@@ -20,15 +18,9 @@ test("favorites page, header tooltips, and cover background preference", async (
   await page.waitForURL(/\/b\//, { timeout: 30_000 });
   const boardUrl = page.url();
 
-  const cover = page.getByRole("button", {
-    name: "Change board background",
-  });
-  await cover.hover();
   await expect(
-    page.getByRole("tooltip").filter({ hasText: "Change board background" }),
-  ).toBeVisible();
-  await page.mouse.move(0, 0);
-  await page.waitForTimeout(300);
+    page.getByRole("button", { name: "Change board background" }),
+  ).toHaveCount(0);
 
   const star = page.getByRole("button", { name: "Star board" });
   await star.hover();
@@ -41,7 +33,7 @@ test("favorites page, header tooltips, and cover background preference", async (
   ).toBeVisible();
   await page.waitForTimeout(600);
 
-  await page.locator("aside").getByRole("link", { name: "Favorites" }).click();
+  await page.goto("/favorites");
   await expect(page).toHaveURL(/\/favorites/);
   await expect(
     page.getByRole("main").getByRole("link", { name: boardName }),
@@ -53,12 +45,25 @@ test("favorites page, header tooltips, and cover background preference", async (
     page.getByRole("button", { name: "Star board" }),
   ).toBeVisible();
   await page.waitForTimeout(600);
-  await page.locator("aside").getByRole("link", { name: "Favorites" }).click();
+  await page.goto("/favorites");
   await expect(
     page.getByRole("main").getByRole("link", { name: boardName }),
   ).toHaveCount(0);
 
   await page.goto(boardUrl);
+  await page.getByRole("button", { name: "Board menu" }).click();
+  await page.getByRole("menuitem", { name: "Change board background" }).click();
+  await page.getByRole("button", { name: "Ocean" }).click();
+  await expect(page.getByText("Board background updated.")).toBeVisible();
+  await expect(
+    page.locator('[data-testid="board-cover-background"]'),
+  ).toBeVisible();
+
+  await page.reload();
+  await expect(
+    page.locator('[data-testid="board-cover-background"]'),
+  ).toBeVisible();
+
   await page.getByRole("button", { name: "Board menu" }).click();
   await page.getByRole("menuitem", { name: "Preferences" }).click();
   const dialog = page.getByRole("dialog");
@@ -69,12 +74,7 @@ test("favorites page, header tooltips, and cover background preference", async (
   await expect(page.getByText("Board preferences updated.")).toBeVisible();
   await expect(
     page.locator('[data-testid="board-cover-background"]'),
-  ).toBeVisible();
-
-  await page.reload();
-  await expect(
-    page.locator('[data-testid="board-cover-background"]'),
-  ).toBeVisible();
+  ).toHaveCount(0);
 
   await deleteWorkspace(page, workspaceId);
 });

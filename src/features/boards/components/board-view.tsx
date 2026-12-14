@@ -558,7 +558,7 @@ export function BoardView({
           className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
         >
           <div
-            className="absolute inset-0 opacity-30"
+            className="absolute inset-0"
             style={
               board.coverType === "IMAGE" && board.coverImagePath
                 ? {
@@ -569,7 +569,8 @@ export function BoardView({
                 : { backgroundImage: coverStyle(board.coverPreset) }
             }
           />
-          <div className="absolute inset-0 bg-background/75" />
+          <div className="absolute inset-0 bg-background/55 dark:bg-background/65" />
+          <div className="absolute inset-0 bg-gradient-to-b from-background/5 via-transparent to-background/20" />
         </div>
       )}
       <div className="liquid-chrome shrink-0 border-b">

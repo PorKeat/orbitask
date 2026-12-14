@@ -8,6 +8,7 @@ import {
   trelloDoneListId,
   trelloLabelColor,
   trelloListRole,
+  trelloOAuthHeader,
 } from "@/lib/trello-import";
 
 const board = {
@@ -224,17 +225,19 @@ describe("trello import parser", () => {
     ).toBe("30days");
   });
 
-  it("builds authenticated Trello API download URLs only", () => {
+  it("builds Trello API download URLs and OAuth headers", () => {
     const url = trelloApiDownloadUrl(
       "https://trello.com/1/cards/card-1/attachments/att-1/download/passkey.png",
-      { key: "key-123", token: "token-456" },
     );
     expect(url?.origin).toBe("https://api.trello.com");
     expect(url?.pathname).toBe(
       "/1/cards/card-1/attachments/att-1/download/passkey.png",
     );
-    expect(url?.searchParams.get("key")).toBe("key-123");
-    expect(url?.searchParams.get("token")).toBe("token-456");
+    expect(url?.searchParams.get("key")).toBeNull();
+    expect(url?.searchParams.get("token")).toBeNull();
+    expect(trelloOAuthHeader({ key: "key-123", token: "token-456" })).toBe(
+      'OAuth oauth_consumer_key="key-123", oauth_token="token-456"',
+    );
     expect(
       trelloApiDownloadUrl("https://example.com/1/cards/x/attachments/y"),
     ).toBeNull();

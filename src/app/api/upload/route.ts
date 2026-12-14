@@ -99,7 +99,11 @@ export async function POST(request: NextRequest) {
       await putObject(key, output, "image/webp");
       await prisma.board.update({
         where: { id: boardId },
-        data: { coverType: "IMAGE", coverImagePath: key },
+        data: {
+          coverType: "IMAGE",
+          coverImagePath: key,
+          useCoverBackground: true,
+        },
       });
       if (access.board.coverImagePath) {
         await deleteObject(access.board.coverImagePath).catch(() => undefined);

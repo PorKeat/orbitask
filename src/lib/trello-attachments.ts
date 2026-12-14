@@ -10,6 +10,7 @@ import { notifyBoard } from "@/lib/realtime";
 import { putObject } from "@/lib/storage";
 import {
   trelloApiDownloadUrl,
+  trelloOAuthHeader,
   type TrelloApiAuth,
   type TrelloImportAttachment,
 } from "@/lib/trello-import";
@@ -43,10 +44,11 @@ function safeFileName(name: string) {
   return name.replace(/[^\w.\-() ]+/g, "_").slice(0, 180) || "image";
 }
 
-async function downloadImage(url: URL) {
+async function downloadImage(url: URL, auth: TrelloApiAuth) {
   const response = await fetch(url, {
     cache: "no-store",
     redirect: "follow",
+    headers: { Authorization: trelloOAuthHeader(auth) },
     signal: AbortSignal.timeout(20_000),
   });
   if (!response.ok) {
@@ -63,15 +65,15 @@ async function downloadAttachment(
   attachment: TrelloImportAttachment,
   auth: TrelloApiAuth,
 ) {
-  const candidates = [attachment.previewUrl, attachment.url].filter(
+  const candidates = [attachment.url, attachment.previewUrl].filter(
     (value): value is string => Boolean(value),
   );
   let lastError: unknown = null;
   for (const candidate of candidates) {
-    const url = trelloApiDownloadUrl(candidate, auth);
+    const url = trelloApiDownloadUrl(candidate);
     if (!url) continue;
     try {
-      return await downloadImage(url);
+      return await downloadImage(url, auth);
     } catch (error) {
       lastError = error;
     }
