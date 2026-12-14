@@ -83,7 +83,10 @@ test("settings control appearance and workspace defaults", async ({ page }) => {
   ).toBeVisible();
 
   await page.goto(`/w/${workspaceId}/settings`);
-  await page.setInputFiles("#workspace-logo-input", {
+  const fileChooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Upload logo" }).click();
+  const fileChooser = await fileChooserPromise;
+  await fileChooser.setFiles({
     name: "workspace-logo.png",
     mimeType: "image/png",
     buffer: PNG,
@@ -98,7 +101,7 @@ test("settings control appearance and workspace defaults", async ({ page }) => {
     .locator("#workspace-description")
     .fill("A workspace configured by the settings test.");
   await page.getByRole("combobox", { name: "Default visibility" }).click();
-  await page.getByRole("menuitemradio", { name: /^Private/ }).click();
+  await page.getByRole("option", { name: "Private" }).click();
   await page
     .getByRole("combobox", { name: "Default methodology" })
     .click();
@@ -117,7 +120,10 @@ test("settings control appearance and workspace defaults", async ({ page }) => {
 
   await page.reload();
   await expect(
-    page.locator('[data-slot="workspace-avatar"] img').first(),
+    page
+      .getByRole("main")
+      .locator('[data-slot="workspace-avatar"] img')
+      .first(),
   ).toBeVisible();
   await expect(page.locator("#workspace-description")).toHaveValue(
     "A workspace configured by the settings test.",
@@ -135,8 +141,11 @@ test("settings control appearance and workspace defaults", async ({ page }) => {
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(page.getByText("Workspace logo removed.")).toBeVisible();
   await expect(
-    page.locator('[data-slot="workspace-avatar"] img'),
+    page.getByRole("main").locator('[data-slot="workspace-avatar"] img'),
   ).toHaveCount(0, { timeout: 10_000 });
+  await expect(
+    page.getByRole("button", { name: "Upload logo" }),
+  ).toBeVisible();
 
   await page.goto(`/w/${workspaceId}`);
   await page.getByRole("button", { name: /Create new board/i }).click();
@@ -144,7 +153,7 @@ test("settings control appearance and workspace defaults", async ({ page }) => {
     page.getByRole("combobox", { name: "Methodology" }),
   ).toContainText("Scrum");
   await expect(
-    page.getByRole("button", { name: "Visibility" }),
+    page.getByRole("combobox", { name: "Visibility" }),
   ).toContainText("Private");
 
   await deleteWorkspace(page, workspaceId);
