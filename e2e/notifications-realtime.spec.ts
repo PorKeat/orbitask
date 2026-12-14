@@ -336,6 +336,118 @@ test("notification preferences persist and suppress disabled alerts", async ({
   await deleteWorkspace(page, workspaceId);
 });
 
+test("assignment and watch-comment preferences suppress their alerts", async ({
+  browser,
+  page,
+}) => {
+  await signIn(page);
+  const workspaceId = await createWorkspace(page, uniqueName("Gate Space"));
+  await addWorkspaceMember(page, workspaceId, "bob");
+
+  const boardName = uniqueName("Gate Board");
+  const cardName = uniqueName("Gate Card");
+  const boardUrl = await createBoardWithCard(
+    page,
+    workspaceId,
+    boardName,
+    cardName,
+  );
+
+  const bobContext = await browser.newContext();
+  const bobPage = await bobContext.newPage();
+  await signIn(bobPage, "bob", "bob");
+
+  await bobPage.goto("/settings/notifications");
+  const assignments = bobPage.getByRole("switch", { name: "Assignments" });
+  const watchedComments = bobPage.getByRole("switch", {
+    name: "Watched-card comments",
+  });
+  await assignments.click();
+  await expect(assignments).not.toBeChecked();
+  await expect(assignments).not.toBeDisabled();
+  await watchedComments.click();
+  await expect(watchedComments).not.toBeChecked();
+  await expect(watchedComments).not.toBeDisabled();
+
+  await bobPage.goto(boardUrl);
+  await bobPage.getByRole("button", { name: cardName, exact: true }).click();
+  const bobCard = bobPage.getByRole("dialog");
+  await bobCard.getByRole("button", { name: "Watch card" }).click();
+  await expect(
+    bobCard.getByRole("button", { name: "Stop watching card" }),
+  ).toBeVisible();
+  await bobPage.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: cardName, exact: true }).click();
+  const card = page.getByRole("dialog");
+  await card.getByRole("button", { name: "Edit assignees" }).click();
+  const assignees = page
+    .getByRole("dialog")
+    .filter({ hasText: "Assign members" });
+  await assignees.getByRole("button", { name: /Bob Chen/ }).click();
+  await page.keyboard.press("Escape");
+
+  await card
+    .getByPlaceholder(/Write a comment/)
+    .fill("A muted comment for the watcher");
+  await card.getByRole("button", { name: "Post comment" }).click();
+  await expect(card.getByText("A muted comment for the watcher")).toBeVisible();
+
+  await page.waitForTimeout(3_000);
+  await expect(bell(bobPage)).toHaveAttribute("aria-label", "Notifications");
+
+  await bobPage.goto("/settings/notifications");
+  await bobPage.getByRole("switch", { name: "Assignments" }).click();
+  await expect(
+    bobPage.getByRole("switch", { name: "Assignments" }),
+  ).toBeChecked();
+  await expect(
+    bobPage.getByRole("switch", { name: "Assignments" }),
+  ).not.toBeDisabled();
+  await bobPage.getByRole("switch", { name: "Watched-card comments" }).click();
+  await expect(
+    bobPage.getByRole("switch", { name: "Watched-card comments" }),
+  ).toBeChecked();
+  await expect(
+    bobPage.getByRole("switch", { name: "Watched-card comments" }),
+  ).not.toBeDisabled();
+  await bobPage.reload();
+  await expect(
+    bobPage.getByRole("switch", { name: "Assignments" }),
+  ).toBeChecked();
+
+  await bobPage.goto(boardUrl);
+  // Let the app realtime socket reconnect after the settings round-trip.
+  await bobPage.waitForTimeout(1_500);
+
+  // Unassign and reassign Bob so the assignment is a new event.
+  await card.getByRole("button", { name: "Edit assignees" }).click();
+  const assigneesAgain = page
+    .getByRole("dialog")
+    .filter({ hasText: "Assign members" });
+  await assigneesAgain.getByRole("button", { name: /Bob Chen/ }).click();
+  await assigneesAgain.getByRole("button", { name: /Bob Chen/ }).click();
+  await page.keyboard.press("Escape");
+
+  await card
+    .getByPlaceholder(/Write a comment/)
+    .fill("Now the watcher should hear this");
+  await card.getByRole("button", { name: "Post comment" }).click();
+  await expect(card.getByText("Now the watcher should hear this")).toBeVisible();
+
+  await expect(bell(bobPage)).toHaveAttribute(
+    "aria-label",
+    "Notifications, 2 unread",
+    { timeout: 15_000 },
+  );
+  await bell(bobPage).click();
+  await expect(bobPage.getByText(/assigned you to/)).toBeVisible();
+  await expect(bobPage.getByText(/commented on/)).toBeVisible();
+
+  await bobContext.close();
+  await deleteWorkspace(page, workspaceId);
+});
+
 test("email stays available when in-app alerts are disabled", async ({
   browser,
   page,
