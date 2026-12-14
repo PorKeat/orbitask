@@ -52,9 +52,14 @@ test("team workflow: workspace → board → card → upload → filters", async
   await titleArea.press("Tab");
   await page.waitForTimeout(1000);
 
-  const description = dialog.locator("textarea").nth(1);
+  await dialog
+    .getByRole("button", { name: "Add a more detailed description…" })
+    .click();
+  const description = dialog.getByPlaceholder(
+    "Add a more detailed description…",
+  );
   await description.fill("Saved by the Playwright critical-flow test.");
-  await description.press("Tab");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog.getByText("Saved", { exact: true })).toBeVisible();
 
   await dialog.getByRole("button", { name: "Edit assignees" }).click();
@@ -102,9 +107,9 @@ test("team workflow: workspace → board → card → upload → filters", async
   await expect(persistedCard).toBeVisible();
   await persistedCard.click();
   const persistedDialog = page.getByRole("dialog");
-  await expect(persistedDialog.locator("textarea").nth(1)).toHaveValue(
-    "Saved by the Playwright critical-flow test.",
-  );
+  await expect(
+    persistedDialog.getByText("Saved by the Playwright critical-flow test."),
+  ).toBeVisible();
 
   // Reopen the card and verify it appears in the My work queue.
   await persistedDialog.getByRole("button", { name: "Close card" }).click();

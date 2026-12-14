@@ -37,6 +37,7 @@ import {
   MapPin,
   MoreHorizontal,
   Paperclip,
+  Pencil,
   Plus,
   Repeat,
   Send,
@@ -121,6 +122,7 @@ import {
   ManageLabelsDialog,
 } from "@/features/boards/components/board-settings";
 import { LocationPickerDialog } from "@/features/cards/components/location-picker-dialog";
+import { RichDescription } from "@/features/cards/components/rich-description";
 import type {
   BoardCard,
   BoardLabel,
@@ -273,6 +275,7 @@ export function CardDialog({
   const [pending, startTransition] = useTransition();
   const [title, setTitle] = useState(card.title);
   const [description, setDescription] = useState(card.description);
+  const [editingDescription, setEditingDescription] = useState(false);
   const [acceptanceCriteria, setAcceptanceCriteria] = useState(
     card.acceptanceCriteria ?? "",
   );
@@ -397,7 +400,10 @@ export function CardDialog({
   }
 
   function saveDescription() {
-    if (description === card.description) return;
+    if (description === card.description) {
+      setEditingDescription(false);
+      return;
+    }
     startTransition(async () => {
       const result = await updateCard({
         cardId: card.id,
@@ -405,13 +411,18 @@ export function CardDialog({
       });
       if (!result.ok) {
         toast.error(result.error);
-        setDescription(card.description);
         return;
       }
       setSavedFlash("description");
+      setEditingDescription(false);
       window.setTimeout(() => setSavedFlash(null), 1500);
       router.refresh();
     });
+  }
+
+  function cancelDescription() {
+    setDescription(card.description);
+    setEditingDescription(false);
   }
 
   function clearPending(ids: string[]) {
@@ -1668,77 +1679,116 @@ export function CardDialog({
               <div className="lg:min-h-0 lg:overflow-y-auto">
                 <div className="space-y-7 px-4 py-5 sm:px-6">
                 <section>
-                  <div className="mb-2 flex items-center justify-between">
+                  <div className="mb-2 flex items-center justify-between gap-2">
                     <h3 className="flex items-center gap-1.5 text-[13px] font-semibold">
                       <FileText className="size-4 text-muted-foreground" />
                       Description
                     </h3>
-                    {savedFlash === "description" && (
-                      <span className="flex items-center gap-1 text-[11px] text-emerald-700 dark:text-emerald-400">
-                        <Check className="size-3" />
-                        Saved
-                      </span>
-                    )}
-                  </div>
-                  <Textarea
-                    value={description}
-                    onChange={(event) => setDescription(event.target.value)}
-                    onBlur={saveDescription}
-                    placeholder="Add a more detailed description…"
-                    rows={4}
-                    className="min-h-24 resize-y border-border/70 bg-muted/20 text-sm leading-relaxed"
-                  />
-
-                  {pendingUploads.length > 0 ||
-                  imageAttachments.length > 0 ? (
-                    <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
-                      {pendingUploads.map((pending) => (
-                        <div
-                          key={pending.id}
-                          className="relative h-20 overflow-hidden rounded-lg border border-border/70 bg-muted/20"
-                        >
-                          <Image
-                            src={pending.url}
-                            alt=""
-                            fill
-                            sizes="180px"
-                            unoptimized
-                            className="object-cover opacity-70"
-                          />
-                          <span className="absolute inset-0 grid place-items-center bg-background/35">
-                            <Loader2 className="size-4 animate-spin text-foreground" />
-                          </span>
-                        </div>
-                      ))}
-                      {imageAttachments.map((attachment, index) => (
-                        <button
-                          key={attachment.id}
+                    <div className="flex items-center gap-1.5">
+                      {savedFlash === "description" && (
+                        <span className="flex items-center gap-1 text-[11px] text-emerald-700 dark:text-emerald-400">
+                          <Check className="size-3" />
+                          Saved
+                        </span>
+                      )}
+                      {!editingDescription && description.trim() ? (
+                        <Button
                           type="button"
-                          onClick={() => setLightboxIndex(index)}
-                          aria-label={`Preview ${attachment.fileName}`}
-                          className="group relative h-20 overflow-hidden rounded-lg border border-border/70 bg-muted/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                          variant="ghost"
+                          size="xs"
+                          className="gap-1 text-muted-foreground"
+                          onClick={() => setEditingDescription(true)}
+                          disabled={pending}
                         >
-                          <Image
-                            src={`/api/files/${attachment.id}?thumb=1`}
-                            alt=""
-                            fill
-                            sizes="180px"
-                            unoptimized
-                            className="object-cover transition-transform duration-200 group-hover:scale-[1.03]"
-                          />
-                          {attachment.isCover && (
-                            <span className="absolute top-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white">
-                              Cover
-                            </span>
-                          )}
-                        </button>
-                      ))}
+                          <Pencil className="size-3.5" />
+                          Edit
+                        </Button>
+                      ) : null}
                     </div>
+                  </div>
+
+                  {editingDescription ? (
+                    <div className="space-y-2">
+                      <Textarea
+                        value={description}
+                        onChange={(event) => setDescription(event.target.value)}
+                        placeholder="Add a more detailed description…"
+                        rows={5}
+                        autoFocus
+                        onKeyDown={(event) => {
+                          if (
+                            event.key === "Enter" &&
+                            (event.metaKey || event.ctrlKey)
+                          ) {
+                            event.preventDefault();
+                            saveDescription();
+                          }
+                          if (event.key === "Escape") {
+                            event.preventDefault();
+                            cancelDescription();
+                          }
+                        }}
+                        className="min-h-28 resize-y border-border/70 bg-muted/20 text-sm leading-relaxed"
+                      />
+
+                      {pendingUploads.length > 0 && (
+                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                          {pendingUploads.map((pending) => (
+                            <div
+                              key={pending.id}
+                              className="relative h-20 overflow-hidden rounded-lg border border-border/70 bg-muted/20"
+                            >
+                              <Image
+                                src={pending.url}
+                                alt=""
+                                fill
+                                sizes="180px"
+                                unoptimized
+                                className="object-cover opacity-70"
+                              />
+                              <span className="absolute inset-0 grid place-items-center bg-background/35">
+                                <Loader2 className="size-4 animate-spin text-foreground" />
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                        <ImagePlus className="size-3.5" />
+                        Paste an image here to attach and preview it.
+                      </p>
+
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={cancelDescription}
+                          disabled={pending}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={saveDescription}
+                          disabled={pending}
+                        >
+                          Save
+                        </Button>
+                      </div>
+                    </div>
+                  ) : description.trim() ? (
+                    <RichDescription text={description} />
                   ) : (
-                    <p className="mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                      <ImagePlus className="size-3.5" />
-                      Paste an image here to attach and preview it.
-                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setEditingDescription(true)}
+                      className="w-full rounded-lg border border-dashed border-border/70 bg-muted/10 px-3 py-4 text-left text-sm text-muted-foreground transition-colors hover:border-foreground/20 hover:bg-muted/25 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    >
+                      Add a more detailed description…
+                    </button>
                   )}
                 </section>
 
