@@ -14,6 +14,7 @@ import Lightbox from "yet-another-react-lightbox";
 import {
   AlertOctagon,
   Archive,
+  ArrowRightLeft,
   CalendarDays,
   Check,
   CheckSquare,
@@ -68,6 +69,11 @@ import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
@@ -85,6 +91,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -133,6 +142,7 @@ import {
   deleteChecklistItem,
   duplicateCard,
   getCardDetails,
+  moveCardToEnd,
   removeCardDependency,
   setCardCover,
   toggleCardLabel,
@@ -225,6 +235,7 @@ export function CardDialog({
   card,
   listName,
   boardId,
+  lists,
   labels,
   customFields,
   members,
@@ -241,6 +252,7 @@ export function CardDialog({
   card: BoardCard;
   listName: string;
   boardId: string;
+  lists: Array<{ id: string; title: string }>;
   labels: BoardLabel[];
   customFields: Array<{
     id: string;
@@ -307,6 +319,16 @@ export function CardDialog({
     card.longitude !== null ? String(card.longitude) : "",
   );
   const [locationOpen, setLocationOpen] = useState(false);
+  const [showMoreFields, setShowMoreFields] = useState(
+    Boolean(
+      card.locationName ||
+        card.latitude !== null ||
+        card.longitude !== null ||
+        card.parentId ||
+        card.acceptanceCriteria ||
+        card.customFields.some((entry) => entry.value),
+    ),
+  );
 
   useEffect(() => {
     setTitle(card.title);
@@ -784,6 +806,40 @@ export function CardDialog({
     });
   }
 
+  function moveToList(listId: string) {
+    if (listId === card.listId) return;
+    startTransition(async () => {
+      const result = await moveCardToEnd({ cardId: card.id, listId });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Card moved.");
+      onOpenChange(false);
+      router.refresh();
+    });
+  }
+
+  function copyCardLink() {
+    const url = `${window.location.origin}/b/${boardId}?card=${card.id}`;
+    navigator.clipboard
+      .writeText(url)
+      .then(() => toast.success("Card link copied."))
+      .catch(() => toast.error("Could not copy the card link."));
+  }
+
+  function openChecklist() {
+    setAddingChecklist(true);
+    requestAnimationFrame(() => {
+      document.getElementById("card-checklists")?.scrollIntoView({
+        block: "start",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "auto"
+          : "smooth",
+      });
+    });
+  }
+
   const checklistTotal = card.checklists.reduce(
     (total, checklist) => total + checklist.items.length,
     0,
@@ -958,13 +1014,50 @@ export function CardDialog({
                         <MoreHorizontal className="size-4" />
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuContent align="end" className="w-52">
+                      <DropdownMenuSub>
+                        <DropdownMenuSubTrigger disabled={pending}>
+                          <ArrowRightLeft className="size-4" />
+                          Move to list
+                        </DropdownMenuSubTrigger>
+                        <DropdownMenuSubContent className="w-52">
+                          {lists.filter((list) => list.id !== card.listId)
+                            .length === 0 ? (
+                            <DropdownMenuItem disabled>
+                              No other lists
+                            </DropdownMenuItem>
+                          ) : (
+                            lists
+                              .filter((list) => list.id !== card.listId)
+                              .map((list) => (
+                                <DropdownMenuItem
+                                  key={list.id}
+                                  disabled={pending}
+                                  onSelect={() => moveToList(list.id)}
+                                >
+                                  {list.title}
+                                </DropdownMenuItem>
+                              ))
+                          )}
+                        </DropdownMenuSubContent>
+                      </DropdownMenuSub>
                       <DropdownMenuItem
                         disabled={pending}
-                        onSelect={archiveCurrentCard}
+                        onSelect={copyCardLink}
                       >
-                        <Archive className="size-4" />
-                        Archive card
+                        <Link2 className="size-4" />
+                        Copy link
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={pending}
+                        onSelect={toggleWatching}
+                      >
+                        {watching ? (
+                          <EyeOff className="size-4" />
+                        ) : (
+                          <Eye className="size-4" />
+                        )}
+                        {watching ? "Stop watching" : "Watch card"}
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         disabled={pending}
@@ -981,6 +1074,13 @@ export function CardDialog({
                       >
                         <Copy className="size-4" />
                         Duplicate
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={pending}
+                        onSelect={archiveCurrentCard}
+                      >
+                        <Archive className="size-4" />
+                        Archive card
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
@@ -1526,6 +1626,26 @@ export function CardDialog({
                   </PopoverContent>
                 </Popover>
 
+                <button
+                  type="button"
+                  className={propertyChip}
+                  onClick={openChecklist}
+                  aria-label="Add checklist"
+                >
+                  <CheckSquare className="size-3.5 shrink-0 text-muted-foreground" />
+                  <span>Checklist</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={propertyChip}
+                  onClick={() => dropzone.open()}
+                  aria-label="Add attachment"
+                >
+                  <Paperclip className="size-3.5 shrink-0 text-muted-foreground" />
+                  <span>Attachment</span>
+                </button>
+
                 {checklistTotal > 0 && (
                   <span
                     className="inline-flex h-7 items-center gap-1.5 px-1 text-[11px] text-muted-foreground"
@@ -1693,6 +1813,28 @@ export function CardDialog({
                   </section>
                 )}
 
+                <Collapsible
+                  open={showMoreFields}
+                  onOpenChange={setShowMoreFields}
+                >
+                  <CollapsibleTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="-ml-2 w-[calc(100%+1rem)] justify-start gap-2 text-muted-foreground"
+                    >
+                      <SlidersHorizontal className="size-4" />
+                      More fields
+                      <ChevronDown
+                        className={cn(
+                          "ml-auto size-3.5 transition-transform duration-150",
+                          showMoreFields && "rotate-180",
+                        )}
+                      />
+                    </Button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="space-y-7 pt-4">
                 {customFields.length > 0 && (
                   <section>
                     <h3 className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold">
@@ -1994,8 +2136,11 @@ export function CardDialog({
                       )}
                   </div>
                 </section>
+                  </CollapsibleContent>
+                </Collapsible>
 
-                <section>
+                {(card.checklists.length > 0 || addingChecklist) && (
+                <section id="card-checklists">
                   <div className="flex items-center justify-between gap-3">
                     <h3 className="flex items-center gap-1.5 text-[13px] font-semibold">
                       <CheckSquare className="size-4 text-muted-foreground" />
@@ -2161,6 +2306,7 @@ export function CardDialog({
                     })}
                   </div>
                 </section>
+                )}
 
                 <section>
                   <div className="flex items-center justify-between gap-3">

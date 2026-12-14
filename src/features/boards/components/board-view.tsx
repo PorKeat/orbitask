@@ -903,6 +903,7 @@ export function BoardView({
 
       {selectedCardId && displayedCard && (
         <CardDialog
+          key={displayedCard.id}
           open
           onOpenChange={(open) => {
             if (!open) {
@@ -916,6 +917,7 @@ export function BoardView({
             "List"
           }
           boardId={board.id}
+          lists={lists.map((list) => ({ id: list.id, title: list.title }))}
           labels={board.labels}
           customFields={board.customFields}
           members={board.workspace.members}

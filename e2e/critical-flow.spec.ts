@@ -74,14 +74,16 @@ test("team workflow: workspace → board → card → upload → filters", async
     timeout: 20_000,
   });
 
-  // Mark complete, then verify the filter controls hide/show it.
-  await dialog.getByRole("button", { name: "Mark card complete" }).click();
-  await page.waitForTimeout(900);
-  await page.keyboard.press("Escape");
+  // Mark complete from the card context menu, then verify filters.
+  await dialog.getByRole("button", { name: "Close card" }).click();
+  await expect(dialog).toBeHidden();
   const editedCard = page.getByRole("button", {
     name: new RegExp(`^${editedTitle}`),
   });
   await expect(editedCard).toBeVisible();
+  await editedCard.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Mark complete" }).click();
+  await page.waitForTimeout(900);
 
   await page.getByRole("button", { name: /^Filter/ }).click();
   await page.getByRole("button", { name: "Open", exact: true }).click();
@@ -105,11 +107,12 @@ test("team workflow: workspace → board → card → upload → filters", async
   );
 
   // Reopen the card and verify it appears in the My work queue.
-  await persistedDialog
-    .getByRole("button", { name: "Mark card incomplete" })
-    .click();
+  await persistedDialog.getByRole("button", { name: "Close card" }).click();
+  await expect(persistedDialog).toBeHidden();
+  await persistedCard.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Mark incomplete" }).click();
   await page.waitForTimeout(700);
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Open navigation" }).click();
   await page.getByRole("link", { name: /My work/ }).click();
   await page.waitForURL(/\/my-work/, { timeout: 30_000 });
   const myWorkCard = page.getByRole("link", {
@@ -117,8 +120,10 @@ test("team workflow: workspace → board → card → upload → filters", async
   });
   await expect(myWorkCard).toBeVisible();
   await myWorkCard.click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await page.keyboard.press("Escape");
+  const myWorkDialog = page.getByRole("dialog");
+  await expect(myWorkDialog).toBeVisible();
+  await myWorkDialog.getByRole("button", { name: "Close card" }).click();
+  await expect(myWorkDialog).toBeHidden();
 
   await deleteWorkspace(page, workspaceId);
   await expect(page.getByText(workspaceName)).toHaveCount(0);
