@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  normalizeTelegramAlertConfig,
   normalizeTelegramEvents,
   parseTelegramTopicLink,
+  TELEGRAM_ESSENTIAL_EVENTS,
+  TELEGRAM_EVENT_VALUES,
+  telegramAlertPreset,
+  telegramQuietHoursRetryAt,
   telegramTopicLabel,
 } from "@/lib/telegram-shared";
 
@@ -67,5 +72,47 @@ describe("Telegram topic links", () => {
     expect(telegramTopicLabel("Orbitask", 12)).toBe("Orbitask");
     expect(telegramTopicLabel(null, 12)).toBe("Topic 12");
     expect(telegramTopicLabel("Anything", null)).toBe("General topic");
+  });
+});
+
+describe("Telegram alert settings helpers", () => {
+  it("normalizes alert config safely", () => {
+    const normalized = normalizeTelegramAlertConfig({
+      minPriority: "HIGH",
+      format: "COMPACT",
+      excludedBoardIds: ["b1", "b1", ""],
+      quietHours: { enabled: true, start: "23:00", end: "06:00", timezone: "UTC" },
+    });
+    expect(normalized.minPriority).toBe("HIGH");
+    expect(normalized.format).toBe("COMPACT");
+    expect(normalized.excludedBoardIds).toEqual(["b1"]);
+    expect(normalized.quietHours).toEqual({
+      enabled: true,
+      start: "23:00",
+      end: "06:00",
+      timezone: "UTC",
+    });
+  });
+
+  it("computes quiet-hours retry times", () => {
+    const config = normalizeTelegramAlertConfig({
+      quietHours: { enabled: true, start: "22:00", end: "07:00", timezone: "UTC" },
+    });
+    expect(
+      telegramQuietHoursRetryAt(config, new Date("2026-01-01T12:00:00Z")),
+    ).toBeNull();
+    const retry = telegramQuietHoursRetryAt(
+      config,
+      new Date("2026-01-01T23:00:00Z"),
+    );
+    expect(retry?.toISOString()).toBe("2026-01-02T07:00:00.000Z");
+  });
+
+  it("detects alert presets", () => {
+    expect(telegramAlertPreset([...TELEGRAM_EVENT_VALUES])).toBe("all");
+    expect(telegramAlertPreset([...TELEGRAM_ESSENTIAL_EVENTS])).toBe(
+      "essentials",
+    );
+    expect(telegramAlertPreset(["card.created"])).toBe("custom");
   });
 });

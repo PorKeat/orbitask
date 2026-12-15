@@ -254,34 +254,40 @@ test("workspace Telegram settings connect destinations and manage alerts", async
     .toBe(0);
   await expect(page.getByText("Workspace destination").first()).toBeVisible();
 
-  // Alert types and send test live in the destination menu.
+  // Alert settings: normal/advanced tabs, draft save/cancel, and send test.
   await page
     .getByRole("button", { name: "More options for Settings Test Group" })
     .click();
-  await page.getByRole("menuitem", { name: "Alert types" }).click();
+  await page.getByRole("menuitem", { name: "Alert settings" }).click();
   const alertDialog = page.getByRole("dialog").filter({
-    hasText: "Alert types",
+    hasText: "Alert settings",
   });
   const comments = alertDialog.getByRole("checkbox", {
     name: "New comments",
   });
   await expect(comments).toBeChecked();
+  await alertDialog.getByRole("tab", { name: "Advanced" }).click();
+  await expect(
+    alertDialog.getByRole("heading", { name: "Quiet hours" }),
+  ).toBeVisible();
+  await alertDialog.getByRole("tab", { name: "Normal" }).click();
   await comments.click();
   await expect(comments).not.toBeChecked();
-  await alertDialog.getByRole("button", { name: "Done" }).click();
+  await alertDialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(alertDialog).toHaveCount(0, { timeout: 15_000 });
 
   await page.reload();
   await page
     .getByRole("button", { name: "More options for Settings Test Group" })
     .click();
-  await page.getByRole("menuitem", { name: "Alert types" }).click();
+  await page.getByRole("menuitem", { name: "Alert settings" }).click();
   const reloadedAlertDialog = page.getByRole("dialog").filter({
-    hasText: "Alert types",
+    hasText: "Alert settings",
   });
   await expect(
     reloadedAlertDialog.getByRole("checkbox", { name: "New comments" }),
   ).not.toBeChecked();
-  await reloadedAlertDialog.getByRole("button", { name: "Done" }).click();
+  await reloadedAlertDialog.getByRole("button", { name: "Cancel" }).click();
 
   await page
     .getByRole("button", { name: "More options for Settings Test Group" })

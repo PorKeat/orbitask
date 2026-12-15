@@ -19,19 +19,17 @@ export const TELEGRAM_EVENT_OPTIONS = [
     label: "New comments",
     description: "When someone comments on a card.",
   },
+  {
+    value: "card.archived",
+    label: "Archived cards",
+    description: "When a card is archived, deleted, or restored.",
+  },
 ] as const;
 
 export type TelegramEventType = (typeof TELEGRAM_EVENT_OPTIONS)[number]["value"];
 
 export const TELEGRAM_EVENT_VALUES: TelegramEventType[] =
   TELEGRAM_EVENT_OPTIONS.map((option) => option.value);
-
-export const DEFAULT_TELEGRAM_EVENTS: TelegramEventType[] = [
-  "card.created",
-  "card.moved",
-  "card.completed",
-  "comment.created",
-];
 
 export const TELEGRAM_PRIORITY_LABELS: Record<string, string> = {
   NONE: "No priority",
@@ -167,4 +165,248 @@ export function parseTelegramTopicLink(input: string): ParsedTelegramTopicLink {
 
 export function telegramChatIdWithoutPrefix(chatId: string) {
   return chatId.startsWith("-100") ? chatId.slice(4) : chatId;
+}
+
+export type TelegramAlertPriority =
+  | "ANY"
+  | "LOW"
+  | "MEDIUM"
+  | "HIGH"
+  | "URGENT";
+
+export type TelegramAlertFormat = "COMPACT" | "DETAILED";
+
+export type TelegramAlertConfig = {
+  excludedBoardIds: string[];
+  minPriority: TelegramAlertPriority;
+  includeActor: boolean;
+  includeMeta: boolean;
+  includeComment: boolean;
+  includeLinks: boolean;
+  format: TelegramAlertFormat;
+  quietHours: {
+    enabled: boolean;
+    start: string;
+    end: string;
+    timezone: string;
+  };
+};
+
+export const DEFAULT_TELEGRAM_EVENTS: TelegramEventType[] = [
+  "card.created",
+  "card.moved",
+  "card.completed",
+  "comment.created",
+];
+
+export const TELEGRAM_ESSENTIAL_EVENTS: TelegramEventType[] = [
+  "card.created",
+  "card.completed",
+  "comment.created",
+];
+
+export const DEFAULT_TELEGRAM_ALERT_CONFIG: TelegramAlertConfig = {
+  excludedBoardIds: [],
+  minPriority: "ANY",
+  includeActor: true,
+  includeMeta: true,
+  includeComment: true,
+  includeLinks: true,
+  format: "DETAILED",
+  quietHours: {
+    enabled: false,
+    start: "22:00",
+    end: "07:00",
+    timezone: "UTC",
+  },
+};
+
+export const TELEGRAM_ALERT_PRIORITY_OPTIONS: Array<{
+  value: TelegramAlertPriority;
+  label: string;
+  description: string;
+}> = [
+  { value: "ANY", label: "Any priority", description: "Send every card alert." },
+  {
+    value: "LOW",
+    label: "Low or higher",
+    description: "Skip cards with no priority.",
+  },
+  {
+    value: "MEDIUM",
+    label: "Medium or higher",
+    description: "Skip low and unprioritized cards.",
+  },
+  {
+    value: "HIGH",
+    label: "High or higher",
+    description: "Only high and urgent cards.",
+  },
+  {
+    value: "URGENT",
+    label: "Urgent only",
+    description: "Only urgent cards.",
+  },
+];
+
+export function telegramPriorityRank(priority: string | null | undefined) {
+  switch (priority) {
+    case "LOW":
+      return 1;
+    case "MEDIUM":
+      return 2;
+    case "HIGH":
+      return 3;
+    case "URGENT":
+      return 4;
+    default:
+      return 0;
+  }
+}
+
+export function isValidTelegramTimeZone(value: string) {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value }).format();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function isValidTelegramTime(value: string) {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
+export function normalizeTelegramAlertConfig(
+  input: unknown,
+): TelegramAlertConfig {
+  const source =
+    input && typeof input === "object"
+      ? (input as Record<string, unknown>)
+      : {};
+  const quietSource =
+    source.quietHours && typeof source.quietHours === "object"
+      ? (source.quietHours as Record<string, unknown>)
+      : {};
+  const priorities = new Set(["ANY", "LOW", "MEDIUM", "HIGH", "URGENT"]);
+  const minPriority = priorities.has(String(source.minPriority))
+    ? (source.minPriority as TelegramAlertPriority)
+    : DEFAULT_TELEGRAM_ALERT_CONFIG.minPriority;
+  const excludedBoardIds = Array.isArray(source.excludedBoardIds)
+    ? Array.from(
+        new Set(
+          source.excludedBoardIds.filter(
+            (value): value is string =>
+              typeof value === "string" && value.length > 0,
+          ),
+        ),
+      ).slice(0, 200)
+    : [];
+
+  const timezoneValue =
+    typeof quietSource.timezone === "string" &&
+    isValidTelegramTimeZone(quietSource.timezone)
+      ? quietSource.timezone
+      : DEFAULT_TELEGRAM_ALERT_CONFIG.quietHours.timezone;
+  const start =
+    typeof quietSource.start === "string" &&
+    isValidTelegramTime(quietSource.start)
+      ? quietSource.start
+      : DEFAULT_TELEGRAM_ALERT_CONFIG.quietHours.start;
+  const end =
+    typeof quietSource.end === "string" && isValidTelegramTime(quietSource.end)
+      ? quietSource.end
+      : DEFAULT_TELEGRAM_ALERT_CONFIG.quietHours.end;
+
+  return {
+    excludedBoardIds,
+    minPriority,
+    includeActor:
+      typeof source.includeActor === "boolean"
+        ? source.includeActor
+        : DEFAULT_TELEGRAM_ALERT_CONFIG.includeActor,
+    includeMeta:
+      typeof source.includeMeta === "boolean"
+        ? source.includeMeta
+        : DEFAULT_TELEGRAM_ALERT_CONFIG.includeMeta,
+    includeComment:
+      typeof source.includeComment === "boolean"
+        ? source.includeComment
+        : DEFAULT_TELEGRAM_ALERT_CONFIG.includeComment,
+    includeLinks:
+      typeof source.includeLinks === "boolean"
+        ? source.includeLinks
+        : DEFAULT_TELEGRAM_ALERT_CONFIG.includeLinks,
+    format:
+      source.format === "COMPACT" || source.format === "DETAILED"
+        ? source.format
+        : DEFAULT_TELEGRAM_ALERT_CONFIG.format,
+    quietHours: {
+      enabled: Boolean(quietSource.enabled),
+      start,
+      end,
+      timezone: timezoneValue,
+    },
+  };
+}
+
+function telegramZonedSeconds(date: Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  })
+    .formatToParts(date)
+    .reduce<Record<string, number>>((acc, part) => {
+      if (part.type !== "literal") acc[part.type] = Number(part.value);
+      return acc;
+    }, {});
+  return (parts.hour ?? 0) * 3600 + (parts.minute ?? 0) * 60 + (parts.second ?? 0);
+}
+
+function telegramTimeToSeconds(value: string) {
+  const [hours, minutes] = value.split(":").map(Number);
+  return hours * 3600 + minutes * 60;
+}
+
+/** Returns null when quiet hours are inactive, or the next allowed send time. */
+export function telegramQuietHoursRetryAt(
+  config: TelegramAlertConfig,
+  now = new Date(),
+): Date | null {
+  if (!config.quietHours.enabled) return null;
+  const { start, end, timezone } = config.quietHours;
+  if (start === end || !isValidTelegramTimeZone(timezone)) return null;
+  const nowSeconds = telegramZonedSeconds(now, timezone);
+  const startSeconds = telegramTimeToSeconds(start);
+  const endSeconds = telegramTimeToSeconds(end);
+  const active =
+    startSeconds < endSeconds
+      ? nowSeconds >= startSeconds && nowSeconds < endSeconds
+      : nowSeconds >= startSeconds || nowSeconds < endSeconds;
+  if (!active) return null;
+  let delta = (endSeconds - nowSeconds + 86400) % 86400;
+  if (delta <= 0) delta += 86400;
+  return new Date(now.getTime() + delta * 1000);
+}
+
+export function telegramAlertPreset(
+  events: string[],
+): "all" | "essentials" | "custom" {
+  const set = new Set(events);
+  if (
+    set.size === TELEGRAM_EVENT_VALUES.length &&
+    TELEGRAM_EVENT_VALUES.every((value) => set.has(value))
+  ) {
+    return "all";
+  }
+  if (
+    set.size === TELEGRAM_ESSENTIAL_EVENTS.length &&
+    TELEGRAM_ESSENTIAL_EVENTS.every((value) => set.has(value))
+  ) {
+    return "essentials";
+  }
+  return "custom";
 }

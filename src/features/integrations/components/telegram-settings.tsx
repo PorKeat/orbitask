@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Bell,
@@ -54,6 +54,12 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui/tabs";
+import {
   clearTelegramBoardDestination,
   createTelegramAddLinks,
   deleteTelegramConnection,
@@ -62,6 +68,7 @@ import {
   saveTelegramBoardTopic,
   setTelegramBoardEnabled,
   setTelegramDestinationTopic,
+  testTelegramAlertSettings,
   testTelegramConnection,
   updateTelegramConnection,
   type BoardTelegramSettingsData,
@@ -69,8 +76,17 @@ import {
   type TelegramTopicSelection,
 } from "@/features/integrations/actions";
 import {
+  DEFAULT_TELEGRAM_ALERT_CONFIG,
+  DEFAULT_TELEGRAM_EVENTS,
+  isValidTelegramTimeZone,
+  normalizeTelegramAlertConfig,
+  TELEGRAM_ALERT_PRIORITY_OPTIONS,
+  TELEGRAM_ESSENTIAL_EVENTS,
   TELEGRAM_EVENT_OPTIONS,
+  TELEGRAM_EVENT_VALUES,
+  telegramAlertPreset,
   telegramTopicLabel,
+  type TelegramAlertConfig,
 } from "@/lib/telegram-shared";
 
 type Connection = {
@@ -83,6 +99,7 @@ type Connection = {
   isForum: boolean | null;
   messageThreadId: number | null;
   events: string[];
+  alertConfig?: unknown;
   isActive: boolean;
 };
 
@@ -296,7 +313,7 @@ function DestinationRow({
             )}
             <DropdownMenuItem disabled={pending} onSelect={onEditEvents}>
               <Bell className="size-4" />
-              Alert types
+              Alert settings
             </DropdownMenuItem>
             <DropdownMenuItem disabled={testing} onSelect={sendTest}>
               {testing ? (
@@ -322,94 +339,599 @@ function DestinationRow({
   );
 }
 
+const QUIET_TIME_OPTIONS = Array.from({ length: 48 }, (_, index) => {
+  const hours = Math.floor(index / 2)
+    .toString()
+    .padStart(2, "0");
+  const minutes = index % 2 === 0 ? "00" : "30";
+  return `${hours}:${minutes}`;
+});
+
+const COMMON_TIMEZONES = [
+  "UTC",
+  "Asia/Phnom_Penh",
+  "Asia/Bangkok",
+  "Asia/Singapore",
+  "Asia/Ho_Chi_Minh",
+  "Asia/Tokyo",
+  "Asia/Kolkata",
+  "Asia/Dubai",
+  "Europe/London",
+  "Europe/Berlin",
+  "Europe/Paris",
+  "America/New_York",
+  "America/Chicago",
+  "America/Denver",
+  "America/Los_Angeles",
+  "Australia/Sydney",
+];
+
+function deviceTimeZone() {
+  try {
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return timeZone && isValidTelegramTimeZone(timeZone) ? timeZone : "UTC";
+  } catch {
+    return "UTC";
+  }
+}
+
+function EventChecklist({
+  events,
+  onToggle,
+  disabled,
+}: {
+  events: string[];
+  onToggle: (value: string, checked: boolean) => void;
+  disabled: boolean;
+}) {
+  return (
+    <div className="space-y-0.5">
+      {TELEGRAM_EVENT_OPTIONS.map((option) => {
+        const checked = events.includes(option.value);
+        return (
+          <label
+            key={option.value}
+            className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-2 text-sm transition-colors hover:bg-muted/40"
+          >
+            <Checkbox
+              checked={checked}
+              disabled={disabled}
+              onCheckedChange={(value) => onToggle(option.value, Boolean(value))}
+              aria-label={option.label}
+              className="mt-0.5"
+            />
+            <span className="min-w-0">
+              <span className="block font-medium">{option.label}</span>
+              <span className="block text-xs text-muted-foreground">
+                {option.description}
+              </span>
+            </span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
 function AlertTypesDialog({
   connection,
+  boards = [],
   open,
   onOpenChange,
   onChanged,
 }: {
   connection: Connection | null;
+  boards?: BoardOption[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onChanged: () => void;
 }) {
+  const [tab, setTab] = useState("normal");
   const [events, setEvents] = useState<string[]>([]);
+  const [config, setConfig] = useState<TelegramAlertConfig>(() =>
+    normalizeTelegramAlertConfig(null),
+  );
   const [pending, startTransition] = useTransition();
-  const eventKey = connection?.events.join(",") ?? "";
+  const [testing, startTest] = useTransition();
+  const connectionKey = connection
+    ? `${connection.id}:${connection.events.join(",")}:${JSON.stringify(connection.alertConfig ?? null)}`
+    : "";
 
   useEffect(() => {
-    if (connection) setEvents(connection.events);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connection?.id, eventKey]);
-
-  function toggleEvent(event: string, checked: boolean) {
     if (!connection) return;
-    const previous = events;
-    const next = checked
-      ? Array.from(new Set([...events, event]))
-      : events.filter((entry) => entry !== event);
-    setEvents(next);
+    setEvents(connection.events);
+    const normalized = normalizeTelegramAlertConfig(connection.alertConfig);
+    setConfig({
+      ...normalized,
+      quietHours: {
+        ...normalized.quietHours,
+        timezone:
+          connection.alertConfig && normalized.quietHours.timezone
+            ? normalized.quietHours.timezone
+            : deviceTimeZone(),
+      },
+    });
+    setTab("normal");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connectionKey]);
+
+  const timezoneOptions = useMemo(() => {
+    const current = config.quietHours.timezone;
+    const detected = deviceTimeZone();
+    return Array.from(
+      new Set([current, detected, ...COMMON_TIMEZONES]),
+    ).filter(Boolean);
+  }, [config.quietHours.timezone]);
+
+  function toggleEvent(value: string, checked: boolean) {
+    setEvents((current) =>
+      checked
+        ? Array.from(new Set([...current, value]))
+        : current.filter((entry) => entry !== value),
+    );
+  }
+
+  function applyPreset(preset: "all" | "essentials") {
+    setEvents(
+      preset === "all"
+        ? [...TELEGRAM_EVENT_VALUES]
+        : [...TELEGRAM_ESSENTIAL_EVENTS],
+    );
+  }
+
+  function updateConfig(patch: Partial<TelegramAlertConfig>) {
+    setConfig((current) => ({ ...current, ...patch }));
+  }
+
+  function updateQuietHours(
+    patch: Partial<TelegramAlertConfig["quietHours"]>,
+  ) {
+    setConfig((current) => ({
+      ...current,
+      quietHours: { ...current.quietHours, ...patch },
+    }));
+  }
+
+  function toggleBoard(boardId: string, include: boolean) {
+    setConfig((current) => ({
+      ...current,
+      excludedBoardIds: include
+        ? current.excludedBoardIds.filter((id) => id !== boardId)
+        : Array.from(new Set([...current.excludedBoardIds, boardId])),
+    }));
+  }
+
+  function resetDefaults() {
+    setEvents([...DEFAULT_TELEGRAM_EVENTS]);
+    setConfig({
+      ...DEFAULT_TELEGRAM_ALERT_CONFIG,
+      quietHours: {
+        ...DEFAULT_TELEGRAM_ALERT_CONFIG.quietHours,
+        timezone: deviceTimeZone(),
+      },
+    });
+  }
+
+  function save() {
+    if (!connection) return;
     startTransition(async () => {
       const result = await attempt(() =>
         updateTelegramConnection({
           connectionId: connection.id,
-          events: next,
+          events,
+          alertConfig: config,
         }),
       );
-      if (!result) {
-        setEvents(previous);
-        return;
-      }
+      if (!result) return;
       if (!result.ok) {
-        setEvents(previous);
         toast.error(result.error);
         return;
       }
+      toast.success("Alert settings saved.");
+      onOpenChange(false);
       onChanged();
     });
   }
 
+  function sendTest() {
+    if (!connection) return;
+    startTest(async () => {
+      const result = await attempt(() =>
+        testTelegramAlertSettings({
+          connectionId: connection.id,
+          events,
+          alertConfig: config,
+        }),
+      );
+      if (!result) return;
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Test alert sent.");
+    });
+  }
+
+  const preset = telegramAlertPreset(events);
+  const busy = pending || testing;
+  const priorityOption = TELEGRAM_ALERT_PRIORITY_OPTIONS.find(
+    (option) => option.value === config.minPriority,
+  );
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (busy) return;
+        onOpenChange(next);
+      }}
+    >
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Alert types</DialogTitle>
+          <DialogTitle>Alert settings</DialogTitle>
           <DialogDescription>
-            Choose which activity is sent to{" "}
+            Control which activity is sent to{" "}
             {connection ? connectionLabel(connection) : "Telegram"}.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-1">
-          {TELEGRAM_EVENT_OPTIONS.map((option) => {
-            const checked = events.includes(option.value);
-            return (
-              <label
-                key={option.value}
-                className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-2 text-sm transition-colors hover:bg-muted/40"
-              >
-                <Checkbox
-                  checked={checked}
-                  disabled={pending}
-                  onCheckedChange={(value) =>
-                    toggleEvent(option.value, Boolean(value))
-                  }
-                  aria-label={option.label}
-                  className="mt-0.5"
-                />
-                <span>
-                  <span className="block font-medium">{option.label}</span>
-                  <span className="block text-xs text-muted-foreground">
-                    {option.description}
-                  </span>
+
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="normal">Normal</TabsTrigger>
+            <TabsTrigger value="advanced">Advanced</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="normal" className="mt-3 space-y-4">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-xs font-medium text-muted-foreground">
+                  Quick presets
+                </p>
+                <span className="text-xs text-muted-foreground">
+                  {preset === "all"
+                    ? "All activity"
+                    : preset === "essentials"
+                      ? "Essentials"
+                      : "Custom"}
                 </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant={preset === "all" ? "secondary" : "outline"}
+                  size="sm"
+                  onClick={() => applyPreset("all")}
+                  disabled={busy}
+                >
+                  All activity
+                </Button>
+                <Button
+                  type="button"
+                  variant={preset === "essentials" ? "secondary" : "outline"}
+                  size="sm"
+                  onClick={() => applyPreset("essentials")}
+                  disabled={busy}
+                >
+                  Essentials
+                </Button>
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-1 text-xs font-medium text-muted-foreground">
+                Events
+              </p>
+              <EventChecklist
+                events={events}
+                onToggle={toggleEvent}
+                disabled={busy}
+              />
+            </div>
+
+            <p className="text-xs text-muted-foreground">
+              {events.length} of {TELEGRAM_EVENT_VALUES.length} alert types
+              enabled.
+            </p>
+          </TabsContent>
+
+          <TabsContent
+            value="advanced"
+            className="mt-3 max-h-[56vh] space-y-5 overflow-y-auto pr-1 scrollbar-none"
+          >
+            <section className="space-y-2">
+              <div>
+                <h3 className="text-sm font-medium">Events</h3>
+                <p className="text-xs text-muted-foreground">
+                  Include extra activity types.
+                </p>
+              </div>
+              <EventChecklist
+                events={events}
+                onToggle={toggleEvent}
+                disabled={busy}
+              />
+            </section>
+
+            <section className="space-y-3 border-t border-border/60 pt-4">
+              <div>
+                <h3 className="text-sm font-medium">Filters</h3>
+                <p className="text-xs text-muted-foreground">
+                  Narrow down which cards trigger alerts.
+                </p>
+              </div>
+
+              {!connection?.boardId && boards.length > 0 && (
+                <div className="space-y-1.5">
+                  <Label>Boards to include</Label>
+                  <div className="max-h-32 space-y-1 overflow-y-auto rounded-lg border border-border/60 bg-muted/20 p-2 scrollbar-none">
+                    {boards.map((board) => {
+                      const included = !config.excludedBoardIds.includes(
+                        board.id,
+                      );
+                      return (
+                        <label
+                          key={board.id}
+                          className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-muted/50"
+                        >
+                          <Checkbox
+                            checked={included}
+                            disabled={busy}
+                            onCheckedChange={(value) =>
+                              toggleBoard(board.id, Boolean(value))
+                            }
+                            aria-label={`Send alerts for ${board.name}`}
+                          />
+                          <span className="truncate">{board.name}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <Label>Minimum priority</Label>
+                <Select
+                  value={config.minPriority}
+                  onValueChange={(value) =>
+                    updateConfig({
+                      minPriority: value as TelegramAlertConfig["minPriority"],
+                    })
+                  }
+                  disabled={busy}
+                >
+                  <SelectTrigger aria-label="Minimum priority">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {TELEGRAM_ALERT_PRIORITY_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {priorityOption && (
+                  <p className="text-xs text-muted-foreground">
+                    {priorityOption.description}
+                  </p>
+                )}
+              </div>
+            </section>
+
+            <section className="space-y-3 border-t border-border/60 pt-4">
+              <div>
+                <h3 className="text-sm font-medium">Message content</h3>
+                <p className="text-xs text-muted-foreground">
+                  Choose how much detail each alert includes.
+                </p>
+              </div>
+              <div className="space-y-0.5">
+                {[
+                  {
+                    key: "includeActor" as const,
+                    label: "Show who made the change",
+                    description: "Include the teammate name in alerts.",
+                  },
+                  {
+                    key: "includeMeta" as const,
+                    label: "Priority and due date",
+                    description: "Show card priority and due date.",
+                  },
+                  {
+                    key: "includeComment" as const,
+                    label: "Comment preview",
+                    description: "Include a short excerpt of new comments.",
+                  },
+                  {
+                    key: "includeLinks" as const,
+                    label: "Action buttons",
+                    description: "Add Open card and Open board buttons.",
+                  },
+                ].map((option) => (
+                  <label
+                    key={option.key}
+                    className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 text-sm hover:bg-muted/40"
+                  >
+                    <Checkbox
+                      checked={config[option.key]}
+                      disabled={busy}
+                      onCheckedChange={(value) =>
+                        updateConfig({ [option.key]: Boolean(value) })
+                      }
+                      aria-label={option.label}
+                      className="mt-0.5"
+                    />
+                    <span>
+                      <span className="block font-medium">
+                        {option.label}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        {option.description}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <div className="space-y-1.5">
+                <Label>Message style</Label>
+                <Select
+                  value={config.format}
+                  onValueChange={(value) =>
+                    updateConfig({
+                      format: value as TelegramAlertConfig["format"],
+                    })
+                  }
+                  disabled={busy}
+                >
+                  <SelectTrigger aria-label="Message style">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="DETAILED">Detailed</SelectItem>
+                    <SelectItem value="COMPACT">Compact</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </section>
+
+            <section className="space-y-3 border-t border-border/60 pt-4">
+              <div>
+                <h3 className="text-sm font-medium">Quiet hours</h3>
+                <p className="text-xs text-muted-foreground">
+                  Hold alerts during a time window and send them when it ends.
+                </p>
+              </div>
+              <label className="flex cursor-pointer items-center gap-2.5 text-sm">
+                <Checkbox
+                  checked={config.quietHours.enabled}
+                  disabled={busy}
+                  onCheckedChange={(value) =>
+                    updateQuietHours({ enabled: Boolean(value) })
+                  }
+                  aria-label="Enable quiet hours"
+                />
+                Pause alerts during quiet hours
               </label>
-            );
-          })}
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Done
-          </Button>
+              {config.quietHours.enabled && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label>Start</Label>
+                    <Select
+                      value={config.quietHours.start}
+                      onValueChange={(value) =>
+                        updateQuietHours({ start: value })
+                      }
+                      disabled={busy}
+                    >
+                      <SelectTrigger aria-label="Quiet hours start">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {QUIET_TIME_OPTIONS.map((time) => (
+                          <SelectItem key={time} value={time}>
+                            {time}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>End</Label>
+                    <Select
+                      value={config.quietHours.end}
+                      onValueChange={(value) =>
+                        updateQuietHours({ end: value })
+                      }
+                      disabled={busy}
+                    >
+                      <SelectTrigger aria-label="Quiet hours end">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {QUIET_TIME_OPTIONS.map((time) => (
+                          <SelectItem key={time} value={time}>
+                            {time}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="col-span-2 space-y-1.5">
+                    <Label>Time zone</Label>
+                    <Select
+                      value={config.quietHours.timezone}
+                      onValueChange={(value) =>
+                        updateQuietHours({ timezone: value })
+                      }
+                      disabled={busy}
+                    >
+                      <SelectTrigger aria-label="Quiet hours time zone">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {timezoneOptions.map((timeZone) => (
+                          <SelectItem key={timeZone} value={timeZone}>
+                            {timeZone}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              )}
+            </section>
+          </TabsContent>
+        </Tabs>
+
+        <DialogFooter className="gap-2 sm:justify-between">
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={resetDefaults}
+              disabled={busy}
+            >
+              Reset
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={sendTest}
+              disabled={busy || !connection}
+            >
+              {testing ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Send className="size-3.5" />
+              )}
+              Send test
+            </Button>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onOpenChange(false)}
+              disabled={busy}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={save}
+              disabled={busy}
+              className="gap-1.5"
+            >
+              {pending && <Loader2 className="size-3.5 animate-spin" />}
+              Save changes
+            </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -1267,6 +1789,7 @@ export function WorkspaceTelegramPanel({
           if (!open) setAlertConnectionId(null);
         }}
         connection={alertConnection}
+        boards={boards}
         onChanged={refresh}
       />
 

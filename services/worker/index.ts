@@ -3,6 +3,10 @@ import "dotenv/config";
 import { createServer } from "node:http";
 
 import { prisma } from "../../src/lib/db";
+import {
+  normalizeTelegramAlertConfig,
+  telegramQuietHoursRetryAt,
+} from "../../src/lib/telegram-shared";
 
 const driver = (process.env.EMAIL_DRIVER ?? "log").toLowerCase();
 const resendKey = process.env.RESEND_API_KEY?.trim();
@@ -203,12 +207,25 @@ async function processTelegramOutbox() {
             chatId: true,
             messageThreadId: true,
             isActive: true,
+            alertConfig: true,
           },
         },
       },
     });
 
     for (const row of pending) {
+      const alertConfig = normalizeTelegramAlertConfig(
+        row.connection.alertConfig,
+      );
+      const quietRetryAt = telegramQuietHoursRetryAt(alertConfig);
+      if (quietRetryAt) {
+        await prisma.telegramOutbox.updateMany({
+          where: { id: row.id, status: "PENDING" },
+          data: { scheduledAt: quietRetryAt },
+        });
+        continue;
+      }
+
       const claimed = await prisma.telegramOutbox.updateMany({
         where: { id: row.id, status: "PENDING" },
         data: { status: "SENDING", scheduledAt: new Date() },

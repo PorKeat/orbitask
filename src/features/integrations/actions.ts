@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 
 import { safeAction } from "@/lib/actions";
@@ -27,9 +28,12 @@ import {
   telegramConfigured,
 } from "@/lib/telegram";
 import {
+  isValidTelegramTimeZone,
+  normalizeTelegramAlertConfig,
   normalizeTelegramEvents,
   parseTelegramTopicLink,
   telegramChatIdWithoutPrefix,
+  type TelegramAlertConfig,
 } from "@/lib/telegram-shared";
 
 async function assertBoardAppearanceAccess(boardId: string, workspaceId?: string) {
@@ -341,9 +345,39 @@ export async function setTelegramBoardEnabled(input: {
   });
 }
 
+const alertConfigSchema = z.object({
+  excludedBoardIds: z.array(z.string().min(1)).max(200).default([]),
+  minPriority: z
+    .enum(["ANY", "LOW", "MEDIUM", "HIGH", "URGENT"])
+    .default("ANY"),
+  includeActor: z.boolean().default(true),
+  includeMeta: z.boolean().default(true),
+  includeComment: z.boolean().default(true),
+  includeLinks: z.boolean().default(true),
+  format: z.enum(["COMPACT", "DETAILED"]).default("DETAILED"),
+  quietHours: z
+    .object({
+      enabled: z.boolean().default(false),
+      start: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+      end: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+      timezone: z
+        .string()
+        .min(1)
+        .max(64)
+        .refine(isValidTelegramTimeZone, "Pick a valid time zone."),
+    })
+    .default({
+      enabled: false,
+      start: "22:00",
+      end: "07:00",
+      timezone: "UTC",
+    }),
+});
+
 export async function updateTelegramConnection(input: {
   connectionId: string;
   events?: string[];
+  alertConfig?: TelegramAlertConfig;
   isActive?: boolean;
 }): Promise<ActionResult<undefined>> {
   return safeAction(async () => {
@@ -351,6 +385,7 @@ export async function updateTelegramConnection(input: {
       .object({
         connectionId: z.string().min(1),
         events: z.array(z.string()).optional(),
+        alertConfig: alertConfigSchema.optional(),
         isActive: z.boolean().optional(),
       })
       .parse(input);
@@ -365,10 +400,104 @@ export async function updateTelegramConnection(input: {
       where: { id: connection.id },
       data: {
         ...(data.events ? { events: normalizeTelegramEvents(data.events) } : {}),
+        ...(data.alertConfig
+          ? {
+              alertConfig: normalizeTelegramAlertConfig(
+                data.alertConfig,
+              ) as unknown as Prisma.InputJsonValue,
+            }
+          : {}),
         ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
       },
     });
     revalidateTelegramPaths(connection.workspaceId, connection.boardId);
+    return undefined;
+  });
+}
+
+export async function testTelegramAlertSettings(input: {
+  connectionId: string;
+  events: string[];
+  alertConfig: TelegramAlertConfig;
+}): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const data = z
+      .object({
+        connectionId: z.string().min(1),
+        events: z.array(z.string()),
+        alertConfig: alertConfigSchema,
+      })
+      .parse(input);
+    const connection = await prisma.telegramConnection.findUnique({
+      where: { id: data.connectionId },
+      select: {
+        id: true,
+        workspaceId: true,
+        boardId: true,
+        chatId: true,
+        messageThreadId: true,
+        workspace: { select: { name: true } },
+        board: { select: { name: true } },
+      },
+    });
+    if (!connection) throw new Error("Telegram destination not found.");
+    await assertConnectionAccess(connection);
+
+    const config = normalizeTelegramAlertConfig(data.alertConfig);
+    const events = normalizeTelegramEvents(data.events);
+    const workspaceName = connection.workspace.name;
+    const boardName = connection.board?.name ?? "Sample board";
+    const lines: string[] = [];
+    if (config.format === "DETAILED") {
+      lines.push(
+        `<b>${escapeTelegramHtml(`${workspaceName} · ${boardName}`)}</b>`,
+      );
+    }
+    lines.push("<b>Sample card</b>");
+    lines.push(
+      config.includeActor
+        ? "Alice created this card"
+        : "New card created",
+    );
+    if (config.includeMeta) {
+      lines.push("High priority · Due Dec 18");
+    }
+    if (config.includeComment) {
+      lines.push(
+        "<blockquote>Looks good — shipping this today.</blockquote>",
+      );
+    }
+    lines.push(
+      `<i>Preview · ${events.length} alert type${events.length === 1 ? "" : "s"} enabled${config.quietHours.enabled ? ` · quiet hours ${config.quietHours.start}–${config.quietHours.end}` : ""}</i>`,
+    );
+    const appUrl = telegramAppUrl();
+    const result = await sendTelegramMessage({
+      chatId: connection.chatId,
+      threadId: connection.messageThreadId,
+      text: lines.join("\n"),
+      replyMarkup: config.includeLinks
+        ? {
+            inline_keyboard: [
+              [
+                {
+                  text: "Open board",
+                  url: connection.boardId
+                    ? `${appUrl}/b/${connection.boardId}`
+                    : `${appUrl}/w/${connection.workspaceId}`,
+                },
+                {
+                  text: "Manage alerts",
+                  url: `${appUrl}/w/${connection.workspaceId}/settings#telegram`,
+                },
+              ],
+            ],
+          }
+        : undefined,
+    });
+    if (!result.ok) {
+      throw new Error(result.description ?? "Could not send the test alert.");
+    }
+    revalidatePath(`/w/${connection.workspaceId}/settings`);
     return undefined;
   });
 }
@@ -803,6 +932,7 @@ export type BoardTelegramConnection = {
   isForum: boolean | null;
   messageThreadId: number | null;
   events: string[];
+  alertConfig: unknown;
   isActive: boolean;
 };
 
@@ -842,6 +972,7 @@ export async function getBoardTelegramSettings(
           isForum: true,
           messageThreadId: true,
           events: true,
+          alertConfig: true,
           isActive: true,
         },
       }),
@@ -862,6 +993,7 @@ export async function getBoardTelegramSettings(
           isForum: true,
           messageThreadId: true,
           events: true,
+          alertConfig: true,
           isActive: true,
         },
       }),
@@ -882,6 +1014,7 @@ export async function getBoardTelegramSettings(
           isForum: true,
           messageThreadId: true,
           events: true,
+          alertConfig: true,
           isActive: true,
         },
       }),
