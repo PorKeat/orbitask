@@ -297,7 +297,6 @@ export const SortableList = memo(function SortableList({
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
         "kanban-list flex max-h-full w-[286px] shrink-0 flex-col overflow-hidden rounded-xl",
-        collapsed ? "max-h-full" : "h-full",
         isDragging && "opacity-50",
       )}
     >
