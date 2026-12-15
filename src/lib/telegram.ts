@@ -130,6 +130,7 @@ export async function sendTelegramMessage(input: {
 }
 
 let cachedUsername: string | null | undefined;
+let cachedBotId: number | null | undefined;
 
 export async function getTelegramBotUsername(): Promise<string | null> {
   const configured = process.env.TELEGRAM_BOT_USERNAME?.trim();
@@ -140,6 +141,21 @@ export async function getTelegramBotUsername(): Promise<string | null> {
   if (response.ok && response.result?.username) {
     cachedUsername = response.result.username;
     return cachedUsername;
+  }
+  return null;
+}
+
+export async function getTelegramBotId(): Promise<number | null> {
+  if (cachedBotId !== undefined) return cachedBotId;
+  const response = await telegramApi<{ id?: number; username?: string }>(
+    "getMe",
+  );
+  if (response.ok && response.result?.id) {
+    cachedBotId = response.result.id;
+    if (response.result.username) {
+      cachedUsername = response.result.username;
+    }
+    return cachedBotId;
   }
   return null;
 }

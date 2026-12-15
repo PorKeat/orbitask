@@ -18,6 +18,7 @@ import {
   createTelegramTokenValue,
   ensureTelegramWebhook,
   escapeTelegramHtml,
+  getTelegramBotId,
   getTelegramBotUsername,
   hashTelegramToken,
   sendTelegramMessage,
@@ -85,6 +86,8 @@ export type TelegramTopicPickerData = {
   chatTitle: string | null;
   chatType: string;
   isForum: boolean;
+  canManageTopics: boolean;
+  botUsername: string | null;
   topics: Array<{ threadId: number; name: string | null }>;
   current: {
     connectionId: string | null;
@@ -373,7 +376,7 @@ export async function createTelegramAddLinks(input: {
 
     return {
       botUsername,
-      groupUrl: `https://t.me/${botUsername}?startgroup&admin=post_messages+edit_messages+delete_messages+manage_topics`,
+      groupUrl: `https://t.me/${botUsername}?startgroup&admin=manage_topics`,
       channelUrl: `https://t.me/${botUsername}?startchannel&admin=post_messages+edit_messages+delete_messages`,
     };
   });
@@ -580,10 +583,29 @@ export async function getTelegramTopicPicker(input: {
     }
 
     let isForum = storedIsForum ?? false;
+    let canManageTopics = false;
     if (chatType === "supergroup") {
       const info = await inspectTelegramChat(chatId);
       isForum = info.isForum;
+      if (isForum) {
+        const botId = await getTelegramBotId();
+        if (botId) {
+          const member = await telegramApi<{
+            status?: string;
+            can_manage_topics?: boolean;
+          }>("getChatMember", { chat_id: chatId, user_id: botId });
+          const memberResult =
+            member.ok && member.result && typeof member.result === "object"
+              ? member.result
+              : null;
+          canManageTopics =
+            memberResult?.status === "creator" ||
+            (memberResult?.status === "administrator" &&
+              memberResult.can_manage_topics === true);
+        }
+      }
     }
+    const botUsername = await getTelegramBotUsername();
 
     const storedTopics = await prisma.telegramChatTopic.findMany({
       where: { chatId },
@@ -607,6 +629,8 @@ export async function getTelegramTopicPicker(input: {
       chatTitle,
       chatType,
       isForum,
+      canManageTopics,
+      botUsername,
       topics: Array.from(topicMap, ([threadId, name]) => ({
         threadId,
         name,

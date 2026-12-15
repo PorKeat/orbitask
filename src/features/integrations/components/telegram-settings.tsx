@@ -532,9 +532,8 @@ function ConnectDialog({
             </div>
 
             <p className="text-xs text-muted-foreground">
-              Pick a group where you can add admins. Forum groups get an
-              Orbitask topic automatically, and you can choose another topic
-              next.
+              Pick a group where you can add admins. In forum groups, you can
+              choose the topic or paste a topic link next.
             </p>
           </div>
         )}
@@ -606,11 +605,16 @@ function TopicPickerDialog({
         }
         setInfo(result.data);
         const current = result.data.current;
-        setSelection(
-          current?.messageThreadId
-            ? `topic:${current.messageThreadId}`
-            : "general",
-        );
+        if (current?.messageThreadId) {
+          setSelection(`topic:${current.messageThreadId}`);
+        } else if (
+          result.data.isForum &&
+          result.data.topics.length === 0
+        ) {
+          setSelection("__link");
+        } else {
+          setSelection("general");
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -746,6 +750,35 @@ function TopicPickerDialog({
 
             {info.isForum ? (
               <>
+                {!info.canManageTopics && (
+                  <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+                    <p className="font-medium">
+                      @{info.botUsername ?? "orbitask_app_bot"} needs admin
+                      access to create topics
+                    </p>
+                    <p className="mt-1 opacity-90">
+                      In Telegram, open this group → Administrators → Add
+                      Admin, select @{info.botUsername ?? "orbitask_app_bot"}{" "}
+                      and turn on <span className="font-medium">Manage Topics</span>.
+                      You can still paste an existing topic link below without
+                      creating a new topic.
+                    </p>
+                    <div className="mt-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 gap-1.5"
+                        disabled={pending || loading}
+                        onClick={() => setReloadTick((value) => value + 1)}
+                      >
+                        <RefreshCw className="size-3.5" />
+                        Check again
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="space-y-1.5">
                   <Label>Topic</Label>
                   <Select
@@ -766,8 +799,14 @@ function TopicPickerDialog({
                           {telegramTopicLabel(topic.name, topic.threadId)}
                         </SelectItem>
                       ))}
-                      <SelectItem value="__new">Create a new topic…</SelectItem>
-                      <SelectItem value="__link">Use a topic link…</SelectItem>
+                      <SelectItem value="__link">
+                        Paste a topic link…
+                      </SelectItem>
+                      {info.canManageTopics && (
+                        <SelectItem value="__new">
+                          Create a new topic…
+                        </SelectItem>
+                      )}
                     </SelectContent>
                   </Select>
                 </div>
@@ -802,9 +841,10 @@ function TopicPickerDialog({
                       disabled={pending}
                     />
                     <p className="text-xs text-muted-foreground">
-                      In Telegram, copy a link to a message in the topic
-                      (right-click → Copy Message Link), or paste the topic
-                      link. Topics the bot has seen appear in the list above.
+                      In Telegram, open the topic you want, tap its name (or a
+                      message) → Copy Link, then paste it here. Orbitask reads
+                      the thread ID automatically. Topics the bot has seen
+                      also appear in the list above.
                     </p>
                   </div>
                 )}

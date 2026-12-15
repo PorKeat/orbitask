@@ -216,7 +216,7 @@ test("workspace Telegram settings connect a topic and manage templates", async (
     .getByRole("combobox", { name: "Telegram topic" })
     .click();
   await page
-    .getByRole("option", { name: /Use a topic link/ })
+    .getByRole("option", { name: /Paste a topic link/ })
     .click();
   await destinationTopicDialog
     .getByLabel("Topic link or ID")
