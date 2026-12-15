@@ -85,8 +85,7 @@ test("workspace Telegram settings connect a topic and manage templates", async (
   const groupHref = await connectDialog
     .getByRole("link", { name: /Add to group/ })
     .getAttribute("href");
-  const token = groupHref?.match(/startgroup=connect_([^&]+)/)?.[1];
-  expect(token).toBeTruthy();
+  expect(groupHref).toContain("startgroup&admin=");
 
   const webhook = async (body: unknown) => {
     const response = await page.request.post("/api/telegram/webhook", {
@@ -99,23 +98,24 @@ test("workspace Telegram settings connect a topic and manage templates", async (
   const groupChatId = -1_007_000_000_000 - (Date.now() % 1_000_000);
   await webhook({
     update_id: updateBase + 1,
-    message: {
-      message_id: 501,
-      from: { id: 888, first_name: "Alice", username: "alice_settings" },
+    my_chat_member: {
       chat: {
         id: groupChatId,
         type: "supergroup",
         title: "Settings Test Group",
         is_forum: true,
       },
-      text: `/start connect_${token}`,
+      from: { id: 888, first_name: "Alice", username: "alice_settings" },
+      date: Math.floor(Date.now() / 1000),
+      old_chat_member: { status: "left" },
+      new_chat_member: { status: "administrator" },
     },
   });
 
   await connectDialog.getByRole("button", { name: "Refresh" }).click();
-  await expect(page.getByText("Settings Test Group")).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(
+    page.getByText("Settings Test Group · Orbitask"),
+  ).toBeVisible({ timeout: 15_000 });
 
   // A second /connect is helpful, not an error.
   await webhook({

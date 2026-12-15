@@ -103,6 +103,16 @@ export async function telegramApi<T = unknown>(
   }
 }
 
+export async function createTelegramForumTopic(
+  chatId: string,
+  name: string,
+) {
+  return telegramApi<{
+    message_thread_id?: number;
+    name?: string;
+  }>("createForumTopic", { chat_id: chatId, name });
+}
+
 export async function sendTelegramMessage(input: {
   chatId: string;
   text: string;

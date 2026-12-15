@@ -6,6 +6,7 @@ import {
   createTelegramMiniAppCard,
 } from "@/lib/telegram-mini-app";
 import {
+  createTelegramForumTopic,
   escapeTelegramHtml,
   getTelegramBotUsername,
   hashTelegramToken,
@@ -831,8 +832,29 @@ async function handleMyChatMember(update: NonNullable<TelegramUpdate["my_chat_me
     }
 
     try {
-      const result = await createConnectionFromToken(token, chat, null, null);
-      await replyConnected(chat, null, result);
+      let threadId: number | null = null;
+      let topicName: string | null = null;
+
+      if (chat.type === "supergroup" && chat.is_forum) {
+        const topic = await createTelegramForumTopic(chatId, "Orbitask");
+        if (topic.ok && topic.result?.message_thread_id) {
+          threadId = topic.result.message_thread_id;
+          topicName = topic.result.name ?? "Orbitask";
+        } else {
+          console.error(
+            "Could not create the Orbitask forum topic",
+            topic.description,
+          );
+        }
+      }
+
+      const result = await createConnectionFromToken(
+        token,
+        chat,
+        threadId,
+        topicName,
+      );
+      await replyConnected(chat, threadId, result);
     } catch (error) {
       await reply(
         chatId,

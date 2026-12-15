@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   ExternalLink,
   Loader2,
+  MessageSquarePlus,
   Plus,
   RefreshCw,
   Send,
@@ -46,6 +47,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
   createTelegramAddLinks,
+  createTelegramConnectionTopic,
   createTelegramLinkToken,
   createTelegramTemplate,
   deleteTelegramConnection,
@@ -124,11 +126,13 @@ function ConnectionRow({
   canManage,
   onChanged,
   onRequestDelete,
+  onCreateTopic,
 }: {
   connection: Connection;
   canManage: boolean;
   onChanged: () => void;
   onRequestDelete: (id: string) => void;
+  onCreateTopic?: (id: string) => void;
 }) {
   const [pending, startTransition] = useTransition();
   const [testing, startTest] = useTransition();
@@ -212,6 +216,21 @@ function ConnectionRow({
             disabled={!canManage || pending}
             onCheckedChange={toggleActive}
           />
+          {canManage &&
+            connection.chatType === "supergroup" &&
+            !connection.messageThreadId && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 gap-1 px-1.5 text-[11px]"
+                disabled={pending}
+                onClick={() => onCreateTopic?.(connection.id)}
+              >
+                <MessageSquarePlus className="size-3" />
+                Topic
+              </Button>
+            )}
           <Button
             type="button"
             variant="ghost"
@@ -324,9 +343,12 @@ function ConnectDialog({
             </div>
 
             <ul className="space-y-1 text-xs text-muted-foreground">
-              <li>• Group: alerts will post in the General topic.</li>
               <li>
-                • Channel: the bot must be added as an admin so it can post.
+                • Group: add the bot as admin. In forum groups it creates a
+                dedicated Orbitask topic automatically.
+              </li>
+              <li>
+                • Channel: the bot is added as admin so it can post.
               </li>
               <li>
                 • Use a specific forum topic? Add the group first, then open
@@ -821,6 +843,18 @@ export function WorkspaceTelegramPanel({
     });
   }
 
+  function createConnectionTopic(connectionId: string) {
+    startBoard(async () => {
+      const result = await createTelegramConnectionTopic(connectionId);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Orbitask topic created.");
+      refresh();
+    });
+  }
+
   function removeBoardConnection(connectionId: string) {
     startBoard(async () => {
       const result = await deleteTelegramConnection(connectionId);
@@ -978,6 +1012,7 @@ export function WorkspaceTelegramPanel({
                 canManage={canManage}
                 onChanged={refresh}
                 onRequestDelete={setDeleteConnectionId}
+                onCreateTopic={createConnectionTopic}
               />
             ))
           )}
@@ -1286,6 +1321,19 @@ export function BoardTelegramDialog({
     });
   }
 
+  function createConnectionTopic(connectionId: string) {
+    startBoard(async () => {
+      const result = await createTelegramConnectionTopic(connectionId);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Orbitask topic created.");
+      load();
+      router.refresh();
+    });
+  }
+
   function confirmDeleteConnection() {
     if (!deleteConnectionId) return;
     const id = deleteConnectionId;
@@ -1355,6 +1403,7 @@ export function BoardTelegramDialog({
                         router.refresh();
                       }}
                       onRequestDelete={setDeleteConnectionId}
+                      onCreateTopic={createConnectionTopic}
                     />
                   ))}
                 </div>

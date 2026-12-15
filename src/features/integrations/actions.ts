@@ -11,14 +11,17 @@ import {
   requireWorkspaceAccess,
 } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { notifyWorkspace } from "@/lib/realtime";
 import { checkRateLimit } from "@/lib/rate-limit";
 import {
+  createTelegramForumTopic,
   createTelegramTokenValue,
   ensureTelegramWebhook,
   escapeTelegramHtml,
   getTelegramBotUsername,
   hashTelegramToken,
   sendTelegramMessage,
+  telegramApi,
   telegramAppUrl,
   telegramConfigured,
 } from "@/lib/telegram";
@@ -192,7 +195,7 @@ export async function createTelegramAddLinks(input: {
 
     return {
       botUsername,
-      groupUrl: `https://t.me/${botUsername}?startgroup=connect_${token}`,
+      groupUrl: `https://t.me/${botUsername}?startgroup&admin=post_messages+edit_messages+delete_messages+manage_topics`,
       channelUrl: `https://t.me/${botUsername}?startchannel&admin=post_messages+edit_messages+delete_messages`,
     };
   });
@@ -361,6 +364,68 @@ export async function updateTelegramConnection(input: {
         ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
       },
     });
+    revalidateTelegramPaths(connection.workspaceId, connection.boardId);
+    return undefined;
+  });
+}
+
+
+export async function createTelegramConnectionTopic(
+  connectionId: string,
+): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const id = z.string().min(1).parse(connectionId);
+    const connection = await prisma.telegramConnection.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        workspaceId: true,
+        boardId: true,
+        chatId: true,
+        chatType: true,
+        chatTitle: true,
+        messageThreadId: true,
+      },
+    });
+    if (!connection) throw new Error("Telegram destination not found.");
+    if (connection.messageThreadId) {
+      throw new Error("This destination already uses a topic.");
+    }
+    if (connection.chatType === "channel" || connection.chatType === "private") {
+      throw new Error("Channels and private chats do not support topics.");
+    }
+
+    const user = await assertConnectionAccess(connection);
+
+    const chatInfo = await telegramApi<{ is_forum?: boolean }>("getChat", {
+      chat_id: connection.chatId,
+    });
+    if (!chatInfo.ok) {
+      throw new Error(
+        chatInfo.description ?? "Could not inspect this Telegram chat.",
+      );
+    }
+    if (!chatInfo.result?.is_forum) {
+      throw new Error(
+        "This group does not have Topics enabled. Turn on Topics in the group settings, then try again.",
+      );
+    }
+
+    const topic = await createTelegramForumTopic(connection.chatId, "Orbitask");
+    if (!topic.ok || !topic.result?.message_thread_id) {
+      throw new Error(
+        "Could not create a topic. Make @orbitask_app_bot an admin with Manage topics, then try again.",
+      );
+    }
+
+    await prisma.telegramConnection.update({
+      where: { id: connection.id },
+      data: {
+        messageThreadId: topic.result.message_thread_id,
+        topicName: topic.result.name ?? "Orbitask",
+      },
+    });
+    await notifyWorkspace(connection.workspaceId, user.id);
     revalidateTelegramPaths(connection.workspaceId, connection.boardId);
     return undefined;
   });
