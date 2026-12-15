@@ -8,8 +8,10 @@ import {
   normalizeWorkflow,
   outgoingTransitions,
   resolveWorkflowNodeAutoLabel,
+  serializeWorkflowForStorage,
   syncWorkflowLabelLinks,
   updateLinkedWorkflowLabel,
+  workflowReferencesStepType,
   type BoardWorkflow,
 } from "@/lib/workflow";
 
@@ -332,6 +334,78 @@ describe("board workflow", () => {
     expect(
       cleared!.workflow.nodes.find((node) => node.id === "status:info"),
     ).toMatchObject({ label: "Live Info", color: "#A855F7" });
+  });
+
+  it("supports custom step types, multiple completing steps, and storage cleanup", () => {
+    const customTypes = [
+      {
+        id: "custom-shipped",
+        name: "Shipped",
+        description: "Ready to ship",
+        icon: "rocket",
+        color: "#A855F7",
+        behaviors: { completesCard: true, showBadge: true, lockCards: true },
+      },
+    ];
+    const workflow = normalizeWorkflow(
+      {
+        version: 1,
+        nodes: [
+          {
+            id: "list:backlog",
+            label: "Backlog",
+            kind: "list",
+            listId: "backlog",
+            color: "#3B82F6",
+            role: "normal",
+            stepTypeId: "standard",
+            position: { x: 0, y: 0 },
+          },
+          {
+            id: "list:doing",
+            label: "Doing",
+            kind: "list",
+            listId: "doing",
+            color: "#F59E0B",
+            role: "done",
+            stepTypeId: "done",
+            position: { x: 240, y: 0 },
+          },
+          {
+            id: "status:shipped",
+            label: "Shipped",
+            kind: "status",
+            listId: null,
+            color: "#A855F7",
+            role: "done",
+            stepTypeId: "custom-shipped",
+            position: { x: 480, y: 0 },
+          },
+        ],
+        edges: [],
+      },
+      lists,
+      customTypes,
+    );
+
+    expect(workflow.nodes.filter((node) => node.role === "done")).toHaveLength(
+      2,
+    );
+    const shipped = workflow.nodes.find((node) => node.id === "status:shipped");
+    expect(shipped?.stepType).toMatchObject({
+      id: "custom-shipped",
+      builtIn: false,
+      behaviors: { completesCard: true, lockCards: true },
+    });
+    expect(workflowReferencesStepType(workflow, "custom-shipped")).toBe(true);
+
+    const stored = serializeWorkflowForStorage(workflow);
+    expect(
+      stored.nodes.find((node) => node.id === "status:shipped")?.stepType,
+    ).toBeUndefined();
+    expect(
+      stored.nodes.find((node) => node.id === "status:shipped")?.stepTypeId,
+    ).toBe("custom-shipped");
   });
 
   it("uses the saved virtual status before the list fallback", () => {

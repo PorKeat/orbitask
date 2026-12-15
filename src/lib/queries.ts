@@ -51,6 +51,19 @@ export const boardInclude = (userId: string) =>
       select: { id: true, name: true, color: true },
       orderBy: { name: "asc" as const },
     },
+    stepTypes: {
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        icon: true,
+        color: true,
+        behaviors: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+      orderBy: { createdAt: "asc" as const },
+    },
     customFields: {
       select: { id: true, name: true, type: true, options: true },
       orderBy: { position: "asc" as const },
@@ -305,6 +318,17 @@ export async function getBoardExportData(boardId: string) {
         orderBy: { name: "asc" },
         select: { id: true, name: true, color: true },
       },
+      stepTypes: {
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          icon: true,
+          color: true,
+          behaviors: true,
+        },
+      },
       customFields: {
         orderBy: { position: "asc" },
         select: {
@@ -550,6 +574,16 @@ export async function getHomeData(userId: string) {
             id: true,
             name: true,
             workflow: true,
+            stepTypes: {
+              select: {
+                id: true,
+                name: true,
+                description: true,
+                icon: true,
+                color: true,
+                behaviors: true,
+              },
+            },
             lists: {
               where: { archivedAt: null },
               select: { id: true, title: true, color: true },
@@ -625,6 +659,16 @@ export async function getMyWorkCards(userId: string) {
           id: true,
           name: true,
           workflow: true,
+          stepTypes: {
+            select: {
+              id: true,
+              name: true,
+              description: true,
+              icon: true,
+              color: true,
+              behaviors: true,
+            },
+          },
           lists: {
             where: { archivedAt: null },
             select: { id: true, title: true, color: true },

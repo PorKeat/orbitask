@@ -10,8 +10,6 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import {
-  AlertCircle,
-  AlertOctagon,
   AlignLeft,
   ArrowDownUp,
   ArrowLeft,
@@ -92,6 +90,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { StepTypeIcon } from "@/components/step-type-icon";
 import { UserAvatar } from "@/components/user-avatar";
 import { archiveCard, createCard, updateCard } from "@/features/cards/actions";
 import { CardCover } from "@/features/cards/components/card-cover";
@@ -110,6 +109,7 @@ import { WORKSPACE_COLORS } from "@/lib/covers";
 import { formatDueDate, isOverdue } from "@/lib/format";
 import { enqueueOfflineMutation } from "@/lib/offline-queue";
 import { PRIORITY_OPTIONS, priorityMeta } from "@/lib/priorities";
+import { stepTypeShowsCardBadge } from "@/lib/step-types";
 import { cn } from "@/lib/utils";
 import {
   cardWorkflowNode,
@@ -1093,22 +1093,22 @@ function SortableCard({
             </span>
           </span>
 
-          {workflowNode?.kind === "status" && (
+          {workflowNode && stepTypeShowsCardBadge(workflowNode) && (
             <span className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-md border border-border/70 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
               <span
                 className="size-1.5 shrink-0 rounded-full"
                 style={{ backgroundColor: workflowNode.color }}
               />
               <span className="truncate">{workflowNode.label}</span>
-              {workflowNode.role === "done" && (
-                <CheckCircle2 className="size-3 shrink-0 text-emerald-500" />
-              )}
-              {workflowNode.role === "issue" && (
-                <AlertCircle className="size-3 shrink-0 text-amber-500" />
-              )}
-              {workflowNode.role === "error" && (
-                <AlertOctagon className="size-3 shrink-0 text-destructive" />
-              )}
+              {workflowNode.stepType &&
+                workflowNode.stepType.id !== "standard" && (
+                  <span style={{ color: workflowNode.stepType.color }}>
+                    <StepTypeIcon
+                      icon={workflowNode.stepType.icon}
+                      className="size-3"
+                    />
+                  </span>
+                )}
             </span>
           )}
 

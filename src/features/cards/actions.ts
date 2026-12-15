@@ -22,6 +22,7 @@ import {
   workflowNodeForList,
   type WorkflowNode,
 } from "@/lib/workflow";
+import { getBoardStepTypes } from "@/lib/step-type-queries";
 import { syncCardWorkflowAutoLabel } from "@/lib/workflow-labels";
 import type { CardDetails } from "@/features/boards/types";
 
@@ -85,11 +86,14 @@ function resolveMoveCompletion(
     dueAt: Date | null;
     recurrence: "NONE" | "DAILY" | "WEEKLY" | "MONTHLY";
   },
-  targetNode: Pick<WorkflowNode, "role"> | null,
+  targetNode: Pick<WorkflowNode, "role" | "stepType"> | null,
 ) {
-  const completing = targetNode?.role === "done" && !card.completed;
+  const completesCard =
+    targetNode?.stepType?.behaviors.completesCard ??
+    targetNode?.role === "done";
+  const completing = Boolean(targetNode && completesCard && !card.completed);
   const reopening = Boolean(
-    targetNode && targetNode.role !== "done" && card.completed,
+    targetNode && !completesCard && card.completed,
   );
   const recurringCompletion = completing && card.recurrence !== "NONE";
   const dueAt = recurringCompletion
@@ -499,12 +503,21 @@ export async function moveCard(input: {
       return undefined;
     }
 
-    const lists = await prisma.list.findMany({
-      where: { boardId: card.boardId, archivedAt: null },
-      orderBy: { position: "asc" },
-      select: { id: true, title: true, color: true },
-    });
-    const workflow = normalizeWorkflow(card.board.workflow, lists);
+    const [lists, stepTypes] = await Promise.all([
+      prisma.list.findMany({
+        where: { boardId: card.boardId, archivedAt: null },
+        orderBy: { position: "asc" },
+        select: { id: true, title: true, color: true },
+      }),
+      getBoardStepTypes(card.boardId),
+    ]);
+    const workflow = normalizeWorkflow(card.board.workflow, lists, stepTypes);
+    const sourceNode = cardWorkflowNode(workflow, card);
+    if (sourceNode?.stepType?.behaviors.lockCards) {
+      throw new Error(
+        `Cards in “${sourceNode.label}” are locked from moving out. Update the step type behavior first.`,
+      );
+    }
     const workflowNode = workflowNodeForList(workflow, targetList.id);
     const outcome = resolveMoveCompletion(card, workflowNode);
 
@@ -579,12 +592,15 @@ export async function transitionCardWorkflow(input: {
     const card = await loadCard(data.cardId);
     const { user } = await requireBoardAccess(card.boardId);
 
-    const lists = await prisma.list.findMany({
-      where: { boardId: card.boardId, archivedAt: null },
-      orderBy: { position: "asc" },
-      select: { id: true, title: true, color: true },
-    });
-    const workflow = normalizeWorkflow(card.board.workflow, lists);
+    const [lists, stepTypes] = await Promise.all([
+      prisma.list.findMany({
+        where: { boardId: card.boardId, archivedAt: null },
+        orderBy: { position: "asc" },
+        select: { id: true, title: true, color: true },
+      }),
+      getBoardStepTypes(card.boardId),
+    ]);
+    const workflow = normalizeWorkflow(card.board.workflow, lists, stepTypes);
     const current = cardWorkflowNode(workflow, card);
     if (!current) throw new Error("This board has no workflow yet.");
 
@@ -593,14 +609,22 @@ export async function transitionCardWorkflow(input: {
 
     const isSameNode = target.id === current.id;
     if (!isSameNode) {
+      if (current.stepType?.behaviors.lockCards) {
+        throw new Error(
+          `Cards in “${current.label}” are locked from moving out. Update the step type behavior first.`,
+        );
+      }
       const isNextStep = workflow.edges.some(
         (edge) =>
           edge.source === current.id && edge.target === target.id,
       );
-      // Reopen follows the incoming edge from the done step, matching the
-      // action shown on a completed card. The graph itself can stay one-way.
+      // Reopen follows the incoming edge from the completing step, matching
+      // the action shown on a completed card. The graph itself can stay one-way.
+      const currentCompletes =
+        current.stepType?.behaviors.completesCard ??
+        current.role === "done";
       const isReopen =
-        current.role === "done" &&
+        currentCompletes &&
         card.completed &&
         workflow.edges.some(
           (edge) =>
@@ -611,8 +635,13 @@ export async function transitionCardWorkflow(input: {
           `“${target.label}” is not a next step from “${current.label}”.`,
         );
       }
-    } else if (target.role !== "done") {
-      throw new Error("Choose the next workflow step.");
+    } else {
+      const targetCompletes =
+        target.stepType?.behaviors.completesCard ??
+        target.role === "done";
+      if (!targetCompletes) {
+        throw new Error("Choose the next workflow step.");
+      }
     }
 
     if (
@@ -1249,13 +1278,29 @@ export async function bulkUpdateCards(input: {
         cardIds: data.cardIds,
         targetListId: data.listId,
       });
-      const lists = await prisma.list.findMany({
-        where: { boardId, archivedAt: null },
-        orderBy: { position: "asc" },
-        select: { id: true, title: true, color: true },
-      });
-      const workflow = normalizeWorkflow(cards[0].board.workflow, lists);
+      const [lists, stepTypes] = await Promise.all([
+        prisma.list.findMany({
+          where: { boardId, archivedAt: null },
+          orderBy: { position: "asc" },
+          select: { id: true, title: true, color: true },
+        }),
+        getBoardStepTypes(boardId),
+      ]);
+      const workflow = normalizeWorkflow(
+        cards[0].board.workflow,
+        lists,
+        stepTypes,
+      );
       const workflowNode = workflowNodeForList(workflow, data.listId);
+      for (const card of cards) {
+        if (card.listId === data.listId) continue;
+        const sourceNode = cardWorkflowNode(workflow, card);
+        if (sourceNode?.stepType?.behaviors.lockCards) {
+          throw new Error(
+            `Cards in “${sourceNode.label}” are locked from moving out. Update the step type behavior first.`,
+          );
+        }
+      }
       await prisma.$transaction(async (tx) => {
         const last = await tx.card.findFirst({
           where: { listId: data.listId },
@@ -1463,12 +1508,16 @@ export async function moveCardToEnd(input: {
       cardId: card.id,
       targetListId: data.listId,
     });
-    const lists = await prisma.list.findMany({
-      where: { boardId: card.boardId, archivedAt: null },
-      orderBy: { position: "asc" },
-      select: { id: true, title: true, color: true },
-    });
-    const workflow = normalizeWorkflow(card.board.workflow, lists);
+    const [lists, stepTypes] = await Promise.all([
+      prisma.list.findMany({
+        where: { boardId: card.boardId, archivedAt: null },
+        orderBy: { position: "asc" },
+        select: { id: true, title: true, color: true },
+      }),
+      getBoardStepTypes(card.boardId),
+    ]);
+    const workflow = normalizeWorkflow(card.board.workflow, lists, stepTypes);
+    const sourceNode = cardWorkflowNode(workflow, card);
     const workflowNode = workflowNodeForList(workflow, data.listId);
     const last = await prisma.card.findFirst({
       where: { listId: data.listId },
@@ -1484,6 +1533,11 @@ export async function moveCardToEnd(input: {
       });
       await notifyBoard(card.boardId, user.id);
       return undefined;
+    }
+    if (sourceNode?.stepType?.behaviors.lockCards) {
+      throw new Error(
+        `Cards in “${sourceNode.label}” are locked from moving out. Update the step type behavior first.`,
+      );
     }
 
     const outcome = resolveMoveCompletion(card, workflowNode);

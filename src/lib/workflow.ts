@@ -1,4 +1,12 @@
 import { LABEL_COLORS } from "@/lib/covers";
+import {
+  builtInStepType,
+  compatibilityRoleForStepType,
+  resolveStepTypeDefinition,
+  stepTypeDefaultLabel,
+  type CustomStepTypeRecord,
+  type WorkflowStepType,
+} from "@/lib/step-types";
 
 export type WorkflowNodeKind = "list" | "status";
 
@@ -31,6 +39,13 @@ export type WorkflowNode = {
    * the step identity. List steps always stay driven by their board column.
    */
   useLabelAsStep?: boolean;
+  /** Built-in preset id or a board custom step type id. */
+  stepTypeId?: string;
+  /**
+   * Resolved step type attached in memory by normalizeWorkflow. Never stored
+   * directly in the workflow JSON.
+   */
+  stepType?: WorkflowStepType;
   position: { x: number; y: number };
 };
 
@@ -96,6 +111,17 @@ export function defaultWorkflowLabelForRole(
   role: WorkflowNodeRole,
 ): DefaultWorkflowLabel | null {
   return WORKFLOW_ROLE_DEFAULT_LABELS[role];
+}
+
+export function defaultWorkflowLabelForNode(
+  node: Pick<WorkflowNode, "role" | "stepTypeId" | "stepType">,
+): DefaultWorkflowLabel | null {
+  if (node.stepType) return stepTypeDefaultLabel(node.stepType);
+  if (node.stepTypeId) {
+    const builtIn = builtInStepType(node.stepTypeId);
+    return builtIn ? stepTypeDefaultLabel(builtIn) : null;
+  }
+  return defaultWorkflowLabelForRole(node.role);
 }
 
 /**
@@ -201,7 +227,7 @@ export function clearWorkflowLabelReference(
 }
 
 export function resolveWorkflowNodeAutoLabel(
-  node: Pick<WorkflowNode, "role" | "autoLabelId">,
+  node: Pick<WorkflowNode, "role" | "autoLabelId" | "stepTypeId" | "stepType">,
   labels: WorkflowLabelLike[],
 ): ResolvedWorkflowLabel | null {
   if (node.autoLabelId === null) return null;
@@ -216,7 +242,7 @@ export function resolveWorkflowNodeAutoLabel(
         }
       : null;
   }
-  const fallback = defaultWorkflowLabelForRole(node.role);
+  const fallback = defaultWorkflowLabelForNode(node);
   return fallback
     ? {
         id: null,
@@ -235,15 +261,21 @@ export function listWorkflowNodeId(listId: string) {
 }
 
 export function defaultWorkflow(lists: WorkflowList[]): BoardWorkflow {
-  const nodes: WorkflowNode[] = lists.map((list, index) => ({
-    id: listWorkflowNodeId(list.id),
-    label: list.title,
-    kind: "list" as const,
-    listId: list.id,
-    color: normalizeColor(list.color) ?? DEFAULT_COLOR,
-    role: index === lists.length - 1 ? "done" : "normal",
-    position: { x: index * NODE_GAP, y: 40 },
-  }));
+  const nodes: WorkflowNode[] = lists.map((list, index) => {
+    const isDone = index === lists.length - 1;
+    const stepTypeId = isDone ? "done" : "standard";
+    return {
+      id: listWorkflowNodeId(list.id),
+      label: list.title,
+      kind: "list" as const,
+      listId: list.id,
+      color: normalizeColor(list.color) ?? DEFAULT_COLOR,
+      role: isDone ? "done" : "normal",
+      stepTypeId,
+      stepType: builtInStepType(stepTypeId) ?? undefined,
+      position: { x: index * NODE_GAP, y: 40 },
+    };
+  });
 
   return {
     version: 1,
@@ -314,10 +346,14 @@ export function incomingTransitions(workflow: BoardWorkflow, nodeId: string) {
 export function normalizeWorkflow(
   raw: unknown,
   lists: WorkflowList[],
+  customStepTypes: readonly CustomStepTypeRecord[] = [],
 ): BoardWorkflow {
   const parsed = parseWorkflow(raw);
   if (!parsed) return defaultWorkflow(lists);
 
+  const hasExplicitStepTypes = parsed.nodes.some((node) =>
+    Boolean(node.stepTypeId),
+  );
   const listById = new Map(lists.map((list) => [list.id, list]));
   const seenIds = new Set<string>();
   const nodes: WorkflowNode[] = [];
@@ -374,21 +410,73 @@ export function normalizeWorkflow(
     edges.push({ ...edge, id: `edge:${key}` });
   }
 
-  // Keep exactly one done node. Prefer the persisted one, then fall back to the
-  // final list so a board always has a meaningful completion target. Issue and
-  // error roles are independent and can appear on any number of steps.
-  const doneNode = nodes.find((node) => node.role === "done");
-  if (doneNode) {
-    for (const node of nodes) {
-      if (node !== doneNode && node.role === "done") node.role = "normal";
+  // Legacy workflows predate custom step types and expected exactly one Done
+  // step with the final list as a fallback. New workflows store explicit step
+  // types and can have zero or many completing steps.
+  if (!hasExplicitStepTypes) {
+    const doneNode = nodes.find((node) => node.role === "done");
+    if (doneNode) {
+      for (const node of nodes) {
+        if (node !== doneNode && node.role === "done") node.role = "normal";
+      }
+    } else {
+      const listNodes = nodes.filter((node) => node.kind === "list");
+      const last = listNodes[listNodes.length - 1] ?? nodes[nodes.length - 1];
+      if (last) last.role = "done";
     }
-  } else {
-    const listNodes = nodes.filter((node) => node.kind === "list");
-    const last = listNodes[listNodes.length - 1] ?? nodes[nodes.length - 1];
-    if (last) last.role = "done";
+  }
+
+  for (const node of nodes) {
+    const resolved = resolveStepTypeDefinition(node, customStepTypes);
+    if (!node.stepTypeId) node.stepTypeId = resolved.id;
+    node.stepType = resolved;
+    node.role = compatibilityRoleForStepType(resolved);
   }
 
   return { version: 1, nodes, edges };
+}
+
+/**
+ * Strip derived runtime step type definitions before persisting the workflow.
+ */
+export function serializeWorkflowForStorage(
+  workflow: BoardWorkflow,
+): BoardWorkflow {
+  return {
+    version: 1,
+    nodes: workflow.nodes.map((node) => ({
+      id: node.id,
+      label: node.label,
+      kind: node.kind,
+      listId: node.listId,
+      color: node.color,
+      role: node.role,
+      ...(node.autoLabelId !== undefined
+        ? { autoLabelId: node.autoLabelId }
+        : {}),
+      ...(node.autoLabelMode !== undefined
+        ? { autoLabelMode: node.autoLabelMode }
+        : {}),
+      ...(node.useLabelAsStep ? { useLabelAsStep: true } : {}),
+      ...(node.stepTypeId ? { stepTypeId: node.stepTypeId } : {}),
+      position: node.position,
+    })),
+    edges: workflow.edges.map((edge) => ({
+      id: edge.id,
+      source: edge.source,
+      target: edge.target,
+      ...(edge.label ? { label: edge.label } : {}),
+    })),
+  };
+}
+
+export function workflowReferencesStepType(
+  raw: unknown,
+  stepTypeId: string,
+): boolean {
+  const workflow = parseWorkflow(raw);
+  if (!workflow) return false;
+  return workflow.nodes.some((node) => node.stepTypeId === stepTypeId);
 }
 
 function parseWorkflow(raw: unknown): BoardWorkflow | null {
@@ -429,6 +517,10 @@ function parseWorkflow(raw: unknown): BoardWorkflow | null {
           : undefined;
     const useLabelAsStep =
       node.useLabelAsStep === true ? true : undefined;
+    const stepTypeId =
+      typeof node.stepTypeId === "string" && node.stepTypeId.length > 0
+        ? node.stepTypeId
+        : undefined;
     nodes.push({
       id: node.id,
       label: node.label,
@@ -439,6 +531,7 @@ function parseWorkflow(raw: unknown): BoardWorkflow | null {
       ...(autoLabelId !== undefined ? { autoLabelId } : {}),
       ...(autoLabelMode !== undefined ? { autoLabelMode } : {}),
       ...(useLabelAsStep ? { useLabelAsStep: true } : {}),
+      ...(stepTypeId ? { stepTypeId } : {}),
       position: { x: pos.x, y: pos.y },
     });
   }

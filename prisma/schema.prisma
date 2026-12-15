@@ -215,6 +215,7 @@ model Board {
   lists         List[]
   cards         Card[]
   labels        Label[]
+  stepTypes     BoardStepType[]
   customFields  CustomField[]
   sprints       Sprint[]
   milestones    Milestone[]
@@ -401,6 +402,22 @@ model CardLabel {
   label Label @relation(fields: [labelId], references: [id], onDelete: Cascade)
 
   @@id([cardId, labelId])
+}
+
+model BoardStepType {
+  id          String   @id @default(cuid())
+  boardId     String
+  name        String
+  description String   @default("")
+  icon        String   @default("circle-dot")
+  color       String   @default("#3B82F6")
+  behaviors   Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@index([boardId])
 }
 
 model CardMember {

@@ -33,6 +33,7 @@ import type { WorkspaceMemberOption } from "@/lib/types";
 import {
   defaultWorkflow,
   normalizeWorkflow,
+  serializeWorkflowForStorage,
   syncWorkflowLabelLinks,
   type BoardWorkflow,
 } from "@/lib/workflow";
@@ -98,6 +99,7 @@ const workflowNodeSchema = z.object({
   autoLabelId: z.string().trim().min(1).max(120).nullable().optional(),
   autoLabelMode: z.enum(["keep", "replace"]).optional(),
   useLabelAsStep: z.boolean().optional(),
+  stepTypeId: z.string().trim().min(1).max(120).optional(),
   position: z.object({
     x: z.number().finite(),
     y: z.number().finite(),
@@ -655,12 +657,24 @@ export async function importTrelloBoard(input: {
           error: "#EF4444",
         } as const;
         for (const node of workflow.nodes) {
+          node.stepTypeId =
+            node.role === "done"
+              ? "done"
+              : node.role === "issue"
+                ? "issue"
+                : node.role === "error"
+                  ? "error"
+                  : "standard";
           if (node.role === "normal") continue;
           node.color = roleColors[node.role];
         }
         await tx.board.update({
           where: { id: board.id },
-          data: { workflow: workflow as unknown as Prisma.InputJsonValue },
+          data: {
+            workflow: serializeWorkflowForStorage(
+              workflow,
+            ) as unknown as Prisma.InputJsonValue,
+          },
         });
 
         const labelIdByTrello = new Map<string, string>();
@@ -988,7 +1002,7 @@ export async function saveBoardWorkflow(input: {
       .parse(input);
     const { user, board } = await requireBoardAccess(data.boardId, "ADMIN");
 
-    const [lists, boardLabels] = await Promise.all([
+    const [lists, boardLabels, stepTypes] = await Promise.all([
       prisma.list.findMany({
         where: { boardId: board.id, archivedAt: null },
         orderBy: { position: "asc" },
@@ -998,15 +1012,51 @@ export async function saveBoardWorkflow(input: {
         where: { boardId: board.id },
         select: { id: true, name: true, color: true },
       }),
+      prisma.boardStepType.findMany({
+        where: { boardId: board.id },
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          icon: true,
+          color: true,
+          behaviors: true,
+        },
+      }),
     ]);
-    const normalizedWorkflow = normalizeWorkflow(data.workflow, lists);
+    const validStepTypeIds = new Set([
+      "standard",
+      "done",
+      "issue",
+      "blocked",
+      "error",
+      ...stepTypes.map((stepType) => stepType.id),
+    ]);
+    const sanitizedWorkflow = {
+      ...data.workflow,
+      nodes: data.workflow.nodes.map((node) => ({
+        ...node,
+        ...(node.stepTypeId && !validStepTypeIds.has(node.stepTypeId)
+          ? { stepTypeId: undefined }
+          : {}),
+      })),
+    };
+    const normalizedWorkflow = normalizeWorkflow(
+      sanitizedWorkflow,
+      lists,
+      stepTypes,
+    );
     const workflow = syncWorkflowLabelLinks(normalizedWorkflow, boardLabels);
 
     await prisma.$transaction(async (tx) => {
       await ensureWorkflowRoleLabels(tx, board.id, workflow);
       await tx.board.update({
         where: { id: board.id },
-        data: { workflow: workflow as unknown as Prisma.InputJsonValue },
+        data: {
+          workflow: serializeWorkflowForStorage(
+            workflow,
+          ) as unknown as Prisma.InputJsonValue,
+        },
       });
     });
     await recordAudit({

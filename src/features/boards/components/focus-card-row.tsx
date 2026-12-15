@@ -1,11 +1,7 @@
 import Link from "next/link";
-import {
-  AlertCircle,
-  AlertOctagon,
-  CheckCircle2,
-  ChevronRight,
-} from "lucide-react";
+import { ChevronRight } from "lucide-react";
 
+import { StepTypeIcon } from "@/components/step-type-icon";
 import { readableOn } from "@/lib/covers";
 import { formatDueDate } from "@/lib/format";
 import { priorityMeta } from "@/lib/priorities";
@@ -23,6 +19,14 @@ type FocusCard = {
     id: string;
     name: string;
     workflow: unknown;
+    stepTypes: Array<{
+      id: string;
+      name: string;
+      description: string;
+      icon: string;
+      color: string;
+      behaviors: unknown;
+    }>;
     lists: Array<{ id: string; title: string; color: string | null }>;
     workspace: { name: string };
   };
@@ -38,7 +42,11 @@ export function FocusCardRow({ card }: { card: FocusCard }) {
   const dueToday = dueAt !== null && dueAt.toDateString() === today.toDateString();
   const overdue = dueAt !== null && !dueToday && dueAt.getTime() < today.getTime();
   const priority = priorityMeta(card.priority);
-  const workflow = normalizeWorkflow(card.board.workflow, card.board.lists);
+  const workflow = normalizeWorkflow(
+    card.board.workflow,
+    card.board.lists,
+    card.board.stepTypes,
+  );
   const status = cardWorkflowNode(workflow, card);
   const visibleLabels = card.labels.slice(0, 3);
   const extraLabels = card.labels.length - visibleLabels.length;
@@ -82,7 +90,7 @@ export function FocusCardRow({ card }: { card: FocusCard }) {
                 {priority.label}
               </span>
             )}
-            {status && (
+            {status && (status.stepType?.behaviors.showBadge ?? true) && (
               <span
                 title={`Status: ${status.label}`}
                 className="inline-flex h-5 max-w-[150px] shrink-0 items-center gap-1 rounded-full border border-border/70 bg-background/60 px-1.5 text-[10px] font-medium text-muted-foreground"
@@ -92,14 +100,13 @@ export function FocusCardRow({ card }: { card: FocusCard }) {
                   style={{ backgroundColor: status.color }}
                 />
                 <span className="truncate">{status.label}</span>
-                {status.role === "done" && (
-                  <CheckCircle2 className="size-3 shrink-0 text-emerald-500" />
-                )}
-                {status.role === "issue" && (
-                  <AlertCircle className="size-3 shrink-0 text-amber-500" />
-                )}
-                {status.role === "error" && (
-                  <AlertOctagon className="size-3 shrink-0 text-destructive" />
+                {status.stepType && status.stepType.id !== "standard" && (
+                  <span style={{ color: status.stepType.color }}>
+                    <StepTypeIcon
+                      icon={status.stepType.icon}
+                      className="size-3"
+                    />
+                  </span>
                 )}
               </span>
             )}

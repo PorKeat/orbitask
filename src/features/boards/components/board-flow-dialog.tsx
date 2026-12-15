@@ -29,14 +29,12 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import {
-  AlertCircle,
-  AlertOctagon,
   ArrowRight,
   Check,
-  CheckCircle2,
   ChevronDown,
   CircleDot,
   Columns3,
+  Layers,
   Maximize2,
   Minus,
   Plus,
@@ -50,6 +48,7 @@ import {
 import { toast } from "sonner";
 
 import { LabelColorDot } from "@/components/label-color-dot";
+import { StepTypeIcon } from "@/components/step-type-icon";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ColorPicker } from "@/components/ui/color-picker";
@@ -88,17 +87,28 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { saveBoardWorkflow } from "@/features/boards/actions";
-import type { BoardLabel } from "@/features/boards/types";
+import type { BoardLabel, BoardStepType } from "@/features/boards/types";
 import {
   createLabel,
   ensureDefaultBoardLabels,
 } from "@/features/labels/actions";
+import {
+  STEP_TYPES_DIALOG_CLASS,
+  StepTypesManager,
+} from "@/features/step-types/components/step-types-dialog";
 import { LABEL_COLORS } from "@/lib/covers";
+import {
+  BUILTIN_STEP_TYPES,
+  compatibilityRoleForStepType,
+  resolveStepTypeDefinition,
+  stepTypeDefaultLabel,
+  toWorkflowStepType,
+  type WorkflowStepType,
+} from "@/lib/step-types";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_BOARD_LABELS,
   defaultWorkflow,
-  defaultWorkflowLabelForRole,
   resolveWorkflowNodeAutoLabel,
   type BoardWorkflow,
   type WorkflowList,
@@ -117,56 +127,20 @@ type FlowNodeData = {
   autoLabelId?: string | null;
   autoLabelMode?: WorkflowNodeAutoLabelMode;
   useLabelAsStep?: boolean;
+  stepTypeId?: string;
 };
 
 type FlowNode = Node<FlowNodeData, "workflow">;
 
-const ROLE_META = {
-  normal: {
-    label: "Standard",
-    description: "A regular hand-off step.",
-    icon: CircleDot,
-    tone: "text-muted-foreground",
-    border: "border-border/80",
-  },
-  done: {
-    label: "Done",
-    description: "Completes the card. Only one step can be done.",
-    icon: CheckCircle2,
-    tone: "text-emerald-500",
-    border: "border-emerald-500/40",
-  },
-  issue: {
-    label: "Issue",
-    description: "Flags a problem without completing.",
-    icon: AlertCircle,
-    tone: "text-amber-500",
-    border: "border-amber-500/40",
-  },
-  error: {
-    label: "Error",
-    description: "Flags a blocked or failed step.",
-    icon: AlertOctagon,
-    tone: "text-destructive",
-    border: "border-destructive/40",
-  },
-} as const;
-
 type FlowActions = {
   select: (id: string) => void;
-  setRole: (id: string, role: WorkflowNodeRole) => void;
+  setStepType: (id: string, stepTypeId: string) => void;
   delete: (id: string) => void;
   labels: BoardLabel[];
+  stepTypes: BoardStepType[];
 };
 
 const FlowActionsContext = createContext<FlowActions | null>(null);
-
-const ROLE_COLORS: Record<WorkflowNodeRole, string> = {
-  normal: "#3B82F6",
-  done: "#22C55E",
-  issue: "#F59E0B",
-  error: "#EF4444",
-};
 
 const NODE_WIDTH = 210;
 const COLUMN_GAP = 236;
@@ -175,13 +149,19 @@ const ROW_GAP = 104;
 const nodeTypes = { workflow: WorkflowFlowNode };
 
 function WorkflowFlowNode({ id, data, selected }: NodeProps<FlowNode>) {
-  const role = ROLE_META[data.role];
-  const RoleIcon = role.icon;
   const actions = useContext(FlowActionsContext);
-  const autoLabel = resolveWorkflowNodeAutoLabel(
+  const stepType = resolveStepTypeDefinition(
     data,
+    actions?.stepTypes ?? [],
+  );
+  const autoLabel = resolveWorkflowNodeAutoLabel(
+    { ...data, stepType },
     actions?.labels ?? [],
   );
+  const allTypes = [
+    ...BUILTIN_STEP_TYPES,
+    ...(actions?.stepTypes ?? []).map(toWorkflowStepType),
+  ];
 
   return (
     <ContextMenu>
@@ -189,10 +169,9 @@ function WorkflowFlowNode({ id, data, selected }: NodeProps<FlowNode>) {
         <div
           className={cn(
             "group relative w-[210px] rounded-xl border bg-card px-3.5 py-3 text-card-foreground shadow-sm transition-[border-color,box-shadow] duration-150",
-            role.border,
             selected
-              ? "shadow-md ring-2 ring-ring/25"
-              : "hover:border-foreground/20 hover:shadow-md",
+              ? "border-foreground/30 shadow-md ring-2 ring-ring/25"
+              : "border-border/80 hover:border-foreground/20 hover:shadow-md",
           )}
         >
           <Handle
@@ -206,8 +185,10 @@ function WorkflowFlowNode({ id, data, selected }: NodeProps<FlowNode>) {
             <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
               {data.label}
             </span>
-            {data.role !== "normal" && (
-              <RoleIcon className={cn("size-3.5 shrink-0", role.tone)} />
+            {stepType.id !== "standard" && (
+              <span style={{ color: stepType.color }}>
+                <StepTypeIcon icon={stepType.icon} />
+              </span>
             )}
           </div>
           <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
@@ -217,9 +198,12 @@ function WorkflowFlowNode({ id, data, selected }: NodeProps<FlowNode>) {
               <CircleDot className="size-3" />
             )}
             {data.kind === "list" ? "Board column" : "Custom status"}
-            {data.role !== "normal" && (
-              <span className={cn("ml-auto font-medium", role.tone)}>
-                {role.label}
+            {(!stepType.builtIn || stepType.id !== "standard") && (
+              <span
+                className="ml-auto font-medium"
+                style={{ color: stepType.color }}
+              >
+                {stepType.name}
               </span>
             )}
           </div>
@@ -227,11 +211,14 @@ function WorkflowFlowNode({ id, data, selected }: NodeProps<FlowNode>) {
             <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
               <LabelColorDot color={autoLabel.color} />
               <span className="truncate">Label: {autoLabel.name}</span>
-              {(data.useLabelAsStep || data.autoLabelMode === "replace") && (
+              {(data.useLabelAsStep ||
+                data.autoLabelMode === "replace" ||
+                stepType.behaviors.lockCards) && (
                 <span className="ml-auto shrink-0 font-medium">
                   {[
                     data.useLabelAsStep ? "linked" : null,
                     data.autoLabelMode === "replace" ? "replace" : null,
+                    stepType.behaviors.lockCards ? "locked" : null,
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -247,23 +234,24 @@ function WorkflowFlowNode({ id, data, selected }: NodeProps<FlowNode>) {
           />
         </div>
       </ContextMenuTrigger>
-      <ContextMenuContent className="w-52">
+      <ContextMenuContent className="max-h-80 w-56 overflow-y-auto">
         <ContextMenuItem onSelect={() => actions?.select(id)}>
           Edit step
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuLabel>Step type</ContextMenuLabel>
-        {(["normal", "done", "issue", "error"] as const).map((roleKey) => {
-          const meta = ROLE_META[roleKey];
-          const Icon = meta.icon;
+        {allTypes.map((type) => {
+          const selectedType = stepType.id === type.id;
           return (
             <ContextMenuItem
-              key={roleKey}
-              onSelect={() => actions?.setRole(id, roleKey)}
+              key={type.id}
+              onSelect={() => actions?.setStepType(id, type.id)}
             >
-              <Icon className={cn("size-4", meta.tone)} />
-              {meta.label}
-              {data.role === roleKey && (
+              <span style={{ color: type.color }}>
+                <StepTypeIcon icon={type.icon} className="size-4" />
+              </span>
+              <span className="truncate">{type.name}</span>
+              {selectedType && (
                 <Check className="ml-auto size-3.5 text-muted-foreground" />
               )}
             </ContextMenuItem>
@@ -325,6 +313,7 @@ function toFlowNodes(workflow: BoardWorkflow): FlowNode[] {
       autoLabelId: node.autoLabelId,
       autoLabelMode: node.autoLabelMode,
       useLabelAsStep: node.useLabelAsStep,
+      stepTypeId: node.stepTypeId ?? node.stepType?.id,
     },
     deletable: node.kind === "status",
   }));
@@ -354,6 +343,7 @@ function serialize(nodes: FlowNode[], edges: Edge[]): BoardWorkflow {
           ? { autoLabelMode: node.data.autoLabelMode }
           : {}),
         ...(node.data.useLabelAsStep ? { useLabelAsStep: true } : {}),
+        ...(node.data.stepTypeId ? { stepTypeId: node.data.stepTypeId } : {}),
         position: node.position,
       }),
     ),
@@ -440,6 +430,7 @@ export function BoardFlowDialog({
   boardId,
   lists,
   labels,
+  stepTypes,
   workflow,
   open,
   onOpenChange,
@@ -447,11 +438,13 @@ export function BoardFlowDialog({
   boardId: string;
   lists: WorkflowList[];
   labels: BoardLabel[];
+  stepTypes: BoardStepType[];
   workflow: BoardWorkflow;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
+  const [managingStepTypes, setManagingStepTypes] = useState(false);
   const [pending, startTransition] = useTransition();
   const [labelPending, startLabelTransition] = useTransition();
   const [addedLabels, setAddedLabels] = useState<BoardLabel[]>([]);
@@ -525,8 +518,22 @@ export function BoardFlowDialog({
     [nodes, selectedNodeId],
   );
 
+  const allStepTypes = useMemo(
+    () => [
+      ...BUILTIN_STEP_TYPES,
+      ...stepTypes.map(toWorkflowStepType),
+    ],
+    [stepTypes],
+  );
+
+  const selectedStepType = selectedNode
+    ? resolveStepTypeDefinition(selectedNode.data, stepTypes)
+    : null;
   const selectedAutoLabel = selectedNode
-    ? resolveWorkflowNodeAutoLabel(selectedNode.data, boardLabels)
+    ? resolveWorkflowNodeAutoLabel(
+        { ...selectedNode.data, stepType: selectedStepType ?? undefined },
+        boardLabels,
+      )
     : null;
   const selectedLabelRecord =
     selectedNode && typeof selectedNode.data.autoLabelId === "string"
@@ -539,8 +546,8 @@ export function BoardFlowDialog({
       selectedNode.data.useLabelAsStep &&
       selectedLabelRecord,
   );
-  const selectedDefaultLabel = selectedNode
-    ? defaultWorkflowLabelForRole(selectedNode.data.role)
+  const selectedDefaultLabel = selectedStepType
+    ? stepTypeDefaultLabel(selectedStepType)
     : null;
   const selectedAutoLabelValue = !selectedNode
     ? "__none__"
@@ -711,6 +718,7 @@ export function BoardFlowDialog({
   }
 
   function handleOpenChange(next: boolean) {
+    if (!next) setManagingStepTypes(false);
     onOpenChange(next);
     if (!next && labelsChangedRef.current) {
       labelsChangedRef.current = false;
@@ -718,35 +726,29 @@ export function BoardFlowDialog({
     }
   }
 
-  function setRole(node: FlowNode, role: WorkflowNodeRole) {
-    const doneCount = nodes.filter(
-      (entry) => entry.data.role === "done",
-    ).length;
-    if (
-      node.data.role === "done" &&
-      role !== "done" &&
-      doneCount <= 1
-    ) {
-      toast.error("Mark another step as Done first.");
-      return;
-    }
-
+  function setStepType(node: FlowNode, stepTypeId: string) {
+    const definition =
+      allStepTypes.find((entry) => entry.id === stepTypeId) ??
+      resolveStepTypeDefinition({ stepTypeId }, stepTypes);
     setNodes((current) =>
-      current.map((entry) => {
-        if (entry.id === node.id) {
-          return { ...entry, data: { ...entry.data, role } };
-        }
-        if (role === "done" && entry.data.role === "done") {
-          return { ...entry, data: { ...entry.data, role: "normal" } };
-        }
-        return entry;
-      }),
+      current.map((entry) =>
+        entry.id === node.id
+          ? {
+              ...entry,
+              data: {
+                ...entry.data,
+                stepTypeId: definition.id,
+                role: compatibilityRoleForStepType(definition),
+              },
+            }
+          : entry,
+      ),
     );
   }
 
-  function setRoleById(id: string, role: WorkflowNodeRole) {
+  function setStepTypeById(id: string, stepTypeId: string) {
     const node = nodes.find((entry) => entry.id === id);
-    if (node) setRole(node, role);
+    if (node) setStepType(node, stepTypeId);
   }
 
   function deleteNodeById(id: string) {
@@ -804,7 +806,10 @@ export function BoardFlowDialog({
     }
   }
 
-  function addStatus(role: WorkflowNodeRole = "normal") {
+  function addStatus(stepType?: WorkflowStepType) {
+    const definition =
+      stepType ??
+      BUILTIN_STEP_TYPES.find((entry) => entry.id === "standard")!;
     const maxX = nodes.reduce(
       (maximum, node) => Math.max(maximum, node.position.x),
       0,
@@ -832,28 +837,17 @@ export function BoardFlowDialog({
       type: "workflow",
       position,
       data: {
-        label: role === "normal" ? "New status" : ROLE_META[role].label,
+        label:
+          definition.id === "standard" ? "New status" : definition.name,
         kind: "status",
         listId: null,
-        color: ROLE_COLORS[role],
-        role,
+        color: definition.color,
+        role: compatibilityRoleForStepType(definition),
+        stepTypeId: definition.id,
       },
       deletable: true,
     };
-    setNodes((current) => {
-      const base =
-        role === "done"
-          ? current.map((entry) =>
-              entry.data.role === "done"
-                ? {
-                    ...entry,
-                    data: { ...entry.data, role: "normal" as const },
-                  }
-                : entry,
-            )
-          : current;
-      return [...base, node];
-    });
+    setNodes((current) => [...current, node]);
     selectNode(id, true);
   }
 
@@ -988,6 +982,16 @@ export function BoardFlowDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
+      {managingStepTypes ? (
+        <DialogContent className={STEP_TYPES_DIALOG_CLASS}>
+          <StepTypesManager
+            boardId={boardId}
+            stepTypes={stepTypes}
+            closeLabel="Back to flow"
+            onClose={() => setManagingStepTypes(false)}
+          />
+        </DialogContent>
+      ) : (
       <DialogContent className="flex h-[min(94dvh,860px)] w-[calc(100vw-1rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[1240px]">
         <DialogHeader className="shrink-0 border-b border-border/70 px-5 py-4 pr-12">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1021,9 +1025,10 @@ export function BoardFlowDialog({
             <FlowActionsContext.Provider
               value={{
                 select: setSelectedNodeId,
-                setRole: setRoleById,
+                setStepType: setStepTypeById,
                 delete: deleteNodeById,
                 labels: boardLabels,
+                stepTypes,
               }}
             >
             <ReactFlow<FlowNode, Edge>
@@ -1153,26 +1158,25 @@ export function BoardFlowDialog({
                     <ChevronDown className="size-3 opacity-60" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-56">
+                <DropdownMenuContent
+                  align="start"
+                  className="max-h-80 w-56 overflow-y-auto"
+                >
                   <DropdownMenuLabel>Add a step</DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  {(["normal", "issue", "error", "done"] as const).map(
-                    (role) => {
-                      const meta = ROLE_META[role];
-                      const Icon = meta.icon;
-                      return (
-                        <DropdownMenuItem
-                          key={role}
-                          onSelect={() => addStatus(role)}
-                        >
-                          <Icon className={cn("size-4", meta.tone)} />
-                          {role === "normal"
-                            ? "Standard step"
-                            : `${meta.label} step`}
-                        </DropdownMenuItem>
-                      );
-                    },
-                  )}
+                  {allStepTypes.map((type) => (
+                    <DropdownMenuItem
+                      key={type.id}
+                      onSelect={() => addStatus(type)}
+                    >
+                      <span style={{ color: type.color }}>
+                        <StepTypeIcon icon={type.icon} className="size-4" />
+                      </span>
+                      {type.id === "standard"
+                        ? "Standard step"
+                        : `${type.name} step`}
+                    </DropdownMenuItem>
+                  ))}
                 </DropdownMenuContent>
               </DropdownMenu>
               <span className="h-4 w-px bg-border" />
@@ -1304,38 +1308,52 @@ export function BoardFlowDialog({
                 <div className="space-y-2">
                   <Label>Step type</Label>
                   <div className="grid grid-cols-2 gap-2">
-                    {(["normal", "done", "issue", "error"] as const).map(
-                      (role) => {
-                        const meta = ROLE_META[role];
-                        const Icon = meta.icon;
-                        const selected = selectedNode.data.role === role;
-                        return (
-                          <button
-                            key={role}
-                            type="button"
-                            aria-pressed={selected}
-                            onClick={() => setRole(selectedNode, role)}
-                            className={cn(
-                              "flex flex-col items-start gap-1 rounded-xl border px-3 py-2.5 text-left transition-colors",
-                              selected
-                                ? "border-foreground/30 bg-foreground/[0.06]"
-                                : "border-border/70 bg-background/40 hover:bg-muted/40",
-                            )}
-                          >
-                            <span className="flex items-center gap-1.5 text-xs font-semibold">
-                              <Icon
-                                className={cn("size-3.5", meta.tone)}
+                    {allStepTypes.map((type) => {
+                      const selected = selectedStepType?.id === type.id;
+                      return (
+                        <button
+                          key={type.id}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => setStepType(selectedNode, type.id)}
+                          className={cn(
+                            "flex flex-col items-start gap-1 rounded-xl border px-3 py-2.5 text-left transition-colors",
+                            selected
+                              ? "border-foreground/30 bg-foreground/[0.06]"
+                              : "border-border/70 bg-background/40 hover:bg-muted/40",
+                          )}
+                        >
+                          <span className="flex w-full items-center gap-1.5 text-xs font-semibold">
+                            <span style={{ color: type.color }}>
+                              <StepTypeIcon
+                                icon={type.icon}
+                                className="size-3.5"
                               />
-                              {meta.label}
                             </span>
-                            <span className="text-[10px] leading-relaxed text-muted-foreground">
-                              {meta.description}
-                            </span>
-                          </button>
-                        );
-                      },
-                    )}
+                            <span className="truncate">{type.name}</span>
+                            {!type.builtIn && (
+                              <span className="ml-auto shrink-0 rounded-full border border-border/70 px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground">
+                                Custom
+                              </span>
+                            )}
+                          </span>
+                          <span className="line-clamp-2 text-[10px] leading-relaxed text-muted-foreground">
+                            {type.description}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="w-full justify-center gap-1.5"
+                    onClick={() => setManagingStepTypes(true)}
+                  >
+                    <Layers className="size-3.5" />
+                    Manage step types
+                  </Button>
                 </div>
 
                 <div className="space-y-3">
@@ -1406,13 +1424,13 @@ export function BoardFlowDialog({
                       </p>
                     )}
                     <p className="text-[11px] leading-relaxed text-muted-foreground">
-                      {selectedNode.data.role === "done"
-                        ? "Moving a card here ticks it complete and applies the label. Moving it out reopens it."
-                        : selectedNode.data.role === "issue"
-                          ? "Moving a card here applies the label without completing it."
-                          : selectedNode.data.role === "error"
-                            ? "Marks a blocked or failed step and applies the label without completing the card."
-                            : "Moving a card here applies the selected label."}
+                      {selectedStepType?.description}
+                      {selectedStepType?.behaviors.completesCard
+                        ? " Moving a card here ticks it complete and applies the label; moving it out reopens it."
+                        : " Moving a card here applies the selected label."}
+                      {selectedStepType?.behaviors.lockCards
+                        ? " Cards in this step are locked from moving out."
+                        : ""}
                     </p>
                     {selectedNode.data.kind === "status" ? (
                       <div className="flex items-start gap-2 rounded-lg border border-border/70 bg-background/40 p-2.5">
@@ -1690,8 +1708,10 @@ export function BoardFlowDialog({
             <div className="flex items-center gap-1.5">
               {orderedNodes.map((node) => {
                 const selected = node.id === selectedNodeId;
-                const meta = ROLE_META[node.data.role];
-                const RoleIcon = meta.icon;
+                const nodeStepType = resolveStepTypeDefinition(
+                  node.data,
+                  stepTypes,
+                );
                 return (
                   <button
                     key={node.id}
@@ -1712,17 +1732,20 @@ export function BoardFlowDialog({
                     <span className="max-w-[140px] truncate">
                       {node.data.label}
                     </span>
-                    {node.data.role !== "normal" && (
-                      <RoleIcon
-                        className={cn("size-3 shrink-0", meta.tone)}
-                      />
+                    {nodeStepType.id !== "standard" && (
+                      <span style={{ color: nodeStepType.color }}>
+                        <StepTypeIcon
+                          icon={nodeStepType.icon}
+                          className="size-3"
+                        />
+                      </span>
                     )}
                   </button>
                 );
               })}
               <button
                 type="button"
-                onClick={() => addStatus("normal")}
+                onClick={() => addStatus()}
                 className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-dashed border-border px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
               >
                 <Plus className="size-3" />
@@ -1743,6 +1766,7 @@ export function BoardFlowDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      )}
     </Dialog>
   );
 }

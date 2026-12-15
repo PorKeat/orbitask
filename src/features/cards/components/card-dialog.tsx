@@ -12,7 +12,6 @@ import { useRouter } from "next/navigation";
 import { useDropzone } from "react-dropzone";
 import Lightbox from "yet-another-react-lightbox";
 import {
-  AlertOctagon,
   Archive,
   ArrowRightLeft,
   CalendarDays,
@@ -119,6 +118,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { CardLabelPicker } from "@/features/labels/components/label-picker";
+import { StepTypeIcon } from "@/components/step-type-icon";
 import { LocationPickerDialog } from "@/features/cards/components/location-picker-dialog";
 import { RichDescription } from "@/features/cards/components/rich-description";
 import type {
@@ -999,6 +999,13 @@ export function CardDialog({
     0,
   );
   const workflowNode = cardWorkflowNode(workflow, card);
+  const workflowStepType = workflowNode?.stepType;
+  const showHeaderStatusBadge = Boolean(
+    workflowNode &&
+      workflowStepType &&
+      workflowStepType.behaviors.showBadge &&
+      workflowStepType.id !== "standard",
+  );
   const propertyChip =
     "inline-flex h-7 items-center gap-1.5 rounded-md border border-border/80 bg-background px-2 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
@@ -1073,21 +1080,18 @@ export function CardDialog({
                     {listName}
                   </span>
                   {workflowNode &&
-                    (workflowNode.role === "issue" ||
-                      workflowNode.role === "error") && (
+                    workflowStepType &&
+                    showHeaderStatusBadge && (
                       <span
-                        className={cn(
-                          "ml-0.5 inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium",
-                          workflowNode.role === "issue"
-                            ? "border-amber-500/30 text-amber-600 dark:text-amber-400"
-                            : "border-destructive/30 text-destructive",
-                        )}
+                        title={workflowStepType.description}
+                        className="ml-0.5 inline-flex shrink-0 items-center gap-1 rounded-md border border-border/70 bg-background/60 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
                       >
-                        {workflowNode.role === "issue" ? (
-                          <CircleAlert className="size-3" />
-                        ) : (
-                          <AlertOctagon className="size-3" />
-                        )}
+                        <span style={{ color: workflowStepType.color }}>
+                          <StepTypeIcon
+                            icon={workflowStepType.icon}
+                            className="size-3"
+                          />
+                        </span>
                         <span className="max-w-24 truncate">
                           {workflowNode.label}
                         </span>

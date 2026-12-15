@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client";
 
 import {
   DEFAULT_BOARD_LABELS,
-  defaultWorkflowLabelForRole,
+  defaultWorkflowLabelForNode,
   type BoardWorkflow,
   type WorkflowNode,
 } from "@/lib/workflow";
@@ -79,7 +79,7 @@ export async function ensureWorkflowRoleLabels(
 ) {
   for (const node of workflow.nodes) {
     if (node.autoLabelId !== undefined) continue;
-    const fallback = defaultWorkflowLabelForRole(node.role);
+    const fallback = defaultWorkflowLabelForNode(node);
     if (!fallback) continue;
     await findOrCreateDefaultLabel(
       tx,
@@ -94,7 +94,9 @@ export async function ensureWorkflowRoleLabels(
 export async function resolveWorkflowNodeAutoLabelId(
   tx: WorkflowLabelTx,
   boardId: string,
-  node: Pick<WorkflowNode, "role" | "autoLabelId"> | null,
+  node:
+    | Pick<WorkflowNode, "role" | "autoLabelId" | "stepTypeId" | "stepType">
+    | null,
   options: { createDefault?: boolean } = {},
 ): Promise<string | null> {
   if (!node) return null;
@@ -106,7 +108,7 @@ export async function resolveWorkflowNodeAutoLabelId(
     });
     return label?.id ?? null;
   }
-  const fallback = defaultWorkflowLabelForRole(node.role);
+  const fallback = defaultWorkflowLabelForNode(node);
   if (!fallback) return null;
   return findOrCreateDefaultLabel(
     tx,

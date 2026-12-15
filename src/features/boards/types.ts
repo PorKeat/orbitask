@@ -4,6 +4,7 @@ export type BoardList = BoardData["lists"][number];
 export type BoardCard = BoardList["cards"][number];
 export type BoardMember = BoardData["workspace"]["members"][number];
 export type BoardLabel = BoardData["labels"][number];
+export type BoardStepType = BoardData["stepTypes"][number];
 export type BoardSprint = BoardData["sprints"][number];
 export type BoardMilestone = BoardData["milestones"][number];
 

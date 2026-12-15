@@ -3,15 +3,15 @@
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
-  AlertCircle,
-  AlertOctagon,
   ArrowRight,
   CheckCircle2,
   ChevronDown,
+  Lock,
   RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { StepTypeIcon } from "@/components/step-type-icon";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { transitionCardWorkflow } from "@/features/cards/actions";
 import type { BoardCard } from "@/features/boards/types";
+import { resolveStepTypeDefinition } from "@/lib/step-types";
 import {
   cardWorkflowNode,
   incomingTransitions,
@@ -61,9 +62,11 @@ export function CardWorkflowActions({
   }
 
   if (!current) return null;
-
-  const markDone = current.role === "done" && !card.completed;
-  const reopen = current.role === "done" && card.completed && incoming.length > 0;
+  const currentType = resolveStepTypeDefinition(current);
+  const completesCard = currentType.behaviors.completesCard;
+  const lockedOut = currentType.behaviors.lockCards;
+  const markDone = completesCard && !card.completed;
+  const reopen = completesCard && card.completed && incoming.length > 0;
   const directTransition = transitions.length === 1 ? transitions[0] : null;
 
   return (
@@ -77,6 +80,17 @@ export function CardWorkflowActions({
         >
           <CheckCircle2 className="size-4" />
           <span className="hidden sm:inline">Mark done</span>
+        </Button>
+      ) : lockedOut && (reopen || transitions.length > 0) ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-1.5"
+          disabled
+          title="Cards in this step are locked from moving out. Update the step type behavior first."
+        >
+          <Lock className="size-4" />
+          <span className="hidden sm:inline">Step locked</span>
         </Button>
       ) : reopen ? (
         incoming.length === 1 ? (
@@ -149,29 +163,31 @@ export function CardWorkflowActions({
           <DropdownMenuContent align="end" className="w-60">
             <DropdownMenuLabel>Move this card to</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            {transitions.map(({ edge, target }) => (
-              <DropdownMenuItem
-                key={edge.id}
-                onSelect={() => move(target.id)}
-              >
-                <span
-                  className="size-2 rounded-full"
-                  style={{ backgroundColor: target.color }}
-                />
-                <span className="min-w-0 flex-1 truncate">
-                  {edge.label ?? target.label}
-                </span>
-                {target.role === "done" && (
-                  <CheckCircle2 className="ml-auto size-3.5 text-emerald-500" />
-                )}
-                {target.role === "issue" && (
-                  <AlertCircle className="ml-auto size-3.5 text-amber-500" />
-                )}
-                {target.role === "error" && (
-                  <AlertOctagon className="ml-auto size-3.5 text-destructive" />
-                )}
-              </DropdownMenuItem>
-            ))}
+            {transitions.map(({ edge, target }) => {
+              const targetType = resolveStepTypeDefinition(target);
+              return (
+                <DropdownMenuItem
+                  key={edge.id}
+                  onSelect={() => move(target.id)}
+                >
+                  <span
+                    className="size-2 rounded-full"
+                    style={{ backgroundColor: target.color }}
+                  />
+                  <span className="min-w-0 flex-1 truncate">
+                    {edge.label ?? target.label}
+                  </span>
+                  {targetType.id !== "standard" && (
+                    <span style={{ color: targetType.color }}>
+                      <StepTypeIcon
+                        icon={targetType.icon}
+                        className="size-3.5"
+                      />
+                    </span>
+                  )}
+                </DropdownMenuItem>
+              );
+            })}
           </DropdownMenuContent>
         </DropdownMenu>
       ) : (

@@ -42,6 +42,7 @@ import { AvatarGroup } from "@/components/ui/avatar";
 import { UserAvatar } from "@/components/user-avatar";
 import { BoardFlowDialog } from "@/features/boards/components/board-flow-dialog";
 import { BoardShareDialog } from "@/features/boards/components/board-share-dialog";
+import { BoardStepTypesDialog } from "@/features/step-types/components/step-types-dialog";
 import type { BoardWorkflow } from "@/lib/workflow";
 import { BoardLogo } from "@/features/boards/components/board-logo";
 import { BoardTelegramDialog } from "@/features/integrations/components/telegram-settings";
@@ -116,6 +117,7 @@ import {
   type BoardLabel,
   type BoardMember,
   type BoardSprint,
+  type BoardStepType,
   type BoardViewMode,
   type PresenceUser,
 } from "@/features/boards/types";
@@ -152,6 +154,7 @@ type HeaderBoard = {
   useCoverBackground: boolean;
   createdById: string | null;
   labels: BoardLabel[];
+  stepTypes: BoardStepType[];
   lists: Array<{ id: string; title: string; color: string | null }>;
   sprints: BoardSprint[];
   customFields: Array<{
@@ -233,6 +236,7 @@ export function BoardHeader({
   const [fieldsOpen, setFieldsOpen] = useState(false);
   const [methodologyOpen, setMethodologyOpen] = useState(false);
   const [flowOpen, setFlowOpen] = useState(false);
+  const [stepTypesOpen, setStepTypesOpen] = useState(false);
   const [visibilityOpen, setVisibilityOpen] = useState(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [archivedListsOpen, setArchivedListsOpen] = useState(false);
@@ -1093,6 +1097,10 @@ export function BoardHeader({
                         <Workflow className="size-4" />
                         Board flow
                       </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => setStepTypesOpen(true)}>
+                        <Layers className="size-4" />
+                        Step types
+                      </DropdownMenuItem>
                       <DropdownMenuItem
                         onSelect={() => setVisibilityOpen(true)}
                       >
@@ -1245,9 +1253,16 @@ export function BoardHeader({
           color: list.color,
         }))}
         labels={board.labels}
+        stepTypes={board.stepTypes}
         workflow={workflow}
         open={flowOpen}
         onOpenChange={setFlowOpen}
+      />
+      <BoardStepTypesDialog
+        boardId={board.id}
+        stepTypes={board.stepTypes}
+        open={stepTypesOpen}
+        onOpenChange={setStepTypesOpen}
       />
       <BoardVisibilityDialog
         boardId={board.id}

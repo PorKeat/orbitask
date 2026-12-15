@@ -248,8 +248,8 @@ export function BoardView({
     [lists],
   );
   const workflow = useMemo(
-    () => normalizeWorkflow(board.workflow, board.lists),
-    [board.workflow, board.lists],
+    () => normalizeWorkflow(board.workflow, board.lists, board.stepTypes),
+    [board.workflow, board.lists, board.stepTypes],
   );
 
   const selectedCard = selectedCardId
