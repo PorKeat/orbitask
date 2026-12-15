@@ -12,6 +12,7 @@ import {
   requireWorkspaceAccess,
 } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { telegramAlertBoards } from "@/lib/telegram-alert-targets";
 import { notifyWorkspace } from "@/lib/realtime";
 import { checkRateLimit } from "@/lib/rate-limit";
 import {
@@ -350,6 +351,8 @@ const alertConfigSchema = z.object({
   minPriority: z
     .enum(["ANY", "LOW", "MEDIUM", "HIGH", "URGENT"])
     .default("ANY"),
+  moveAlertMode: z.enum(["ALL", "SELECTED"]).default("ALL"),
+  moveAlertTargets: z.array(z.string().min(1)).max(500).default([]),
   includeActor: z.boolean().default(true),
   includeMeta: z.boolean().default(true),
   includeComment: z.boolean().default(true),
@@ -952,6 +955,17 @@ export type BoardTelegramSettingsData = {
   workspaceConnections: BoardTelegramConnection[];
   boardConnections: BoardTelegramConnection[];
   boardRoutes: Array<{ boardId: string; enabled: boolean }>;
+  boards: Array<{
+    id: string;
+    name: string;
+    targets: Array<{
+      id: string;
+      label: string;
+      kind: "list" | "status";
+      color: string;
+      role: "normal" | "done" | "issue" | "error";
+    }>;
+  }>;
 };
 
 export async function getBoardTelegramSettings(
@@ -965,6 +979,7 @@ export async function getBoardTelegramSettings(
       workspaceConnections,
       boardConnections,
       boardRoutes,
+      lists,
     ] = await Promise.all([
       prisma.telegramConnection.findMany({
         where: { boardId: board.id },
@@ -1029,6 +1044,11 @@ export async function getBoardTelegramSettings(
         where: { workspaceId: board.workspaceId },
         select: { boardId: true, enabled: true },
       }),
+      prisma.list.findMany({
+        where: { boardId: board.id, archivedAt: null },
+        orderBy: { position: "asc" },
+        select: { id: true, title: true, color: true },
+      }),
     ]);
     return {
       workspaceId: board.workspaceId,
@@ -1039,6 +1059,14 @@ export async function getBoardTelegramSettings(
       workspaceConnections,
       boardConnections,
       boardRoutes,
+      boards: telegramAlertBoards([
+        {
+          id: board.id,
+          name: board.name,
+          workflow: board.workflow,
+          lists,
+        },
+      ]),
     };
   });
 }

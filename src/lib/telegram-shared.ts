@@ -5,14 +5,19 @@ export const TELEGRAM_EVENT_OPTIONS = [
     description: "When someone creates a card.",
   },
   {
+    value: "card.assigned",
+    label: "Task assignments",
+    description: "When someone is assigned to or unassigned from a card.",
+  },
+  {
     value: "card.moved",
     label: "Card moves",
-    description: "When a card moves between lists.",
+    description: "When a card moves between lists or flow statuses.",
   },
   {
     value: "card.completed",
     label: "Completed cards",
-    description: "When a card is completed or reopened.",
+    description: "When a card is completed or reopened, including Done flow steps.",
   },
   {
     value: "comment.created",
@@ -176,9 +181,27 @@ export type TelegramAlertPriority =
 
 export type TelegramAlertFormat = "COMPACT" | "DETAILED";
 
+export type TelegramAlertMoveMode = "ALL" | "SELECTED";
+
+export type TelegramAlertTargetOption = {
+  id: string;
+  label: string;
+  kind: "list" | "status";
+  color: string;
+  role: "normal" | "done" | "issue" | "error";
+};
+
+export type TelegramAlertBoardOption = {
+  id: string;
+  name: string;
+  targets: TelegramAlertTargetOption[];
+};
+
 export type TelegramAlertConfig = {
   excludedBoardIds: string[];
   minPriority: TelegramAlertPriority;
+  moveAlertMode: TelegramAlertMoveMode;
+  moveAlertTargets: string[];
   includeActor: boolean;
   includeMeta: boolean;
   includeComment: boolean;
@@ -194,6 +217,7 @@ export type TelegramAlertConfig = {
 
 export const DEFAULT_TELEGRAM_EVENTS: TelegramEventType[] = [
   "card.created",
+  "card.assigned",
   "card.moved",
   "card.completed",
   "comment.created",
@@ -201,6 +225,7 @@ export const DEFAULT_TELEGRAM_EVENTS: TelegramEventType[] = [
 
 export const TELEGRAM_ESSENTIAL_EVENTS: TelegramEventType[] = [
   "card.created",
+  "card.assigned",
   "card.completed",
   "comment.created",
 ];
@@ -208,6 +233,8 @@ export const TELEGRAM_ESSENTIAL_EVENTS: TelegramEventType[] = [
 export const DEFAULT_TELEGRAM_ALERT_CONFIG: TelegramAlertConfig = {
   excludedBoardIds: [],
   minPriority: "ANY",
+  moveAlertMode: "ALL",
+  moveAlertTargets: [],
   includeActor: true,
   includeMeta: true,
   includeComment: true,
@@ -318,9 +345,24 @@ export function normalizeTelegramAlertConfig(
       ? quietSource.end
       : DEFAULT_TELEGRAM_ALERT_CONFIG.quietHours.end;
 
+  const moveAlertTargets = Array.isArray(source.moveAlertTargets)
+    ? Array.from(
+        new Set(
+          source.moveAlertTargets.filter(
+            (value): value is string =>
+              typeof value === "string" && value.length > 0,
+          ),
+        ),
+      ).slice(0, 500)
+    : [];
+  const moveAlertMode: TelegramAlertMoveMode =
+    source.moveAlertMode === "SELECTED" ? "SELECTED" : "ALL";
+
   return {
     excludedBoardIds,
     minPriority,
+    moveAlertMode,
+    moveAlertTargets,
     includeActor:
       typeof source.includeActor === "boolean"
         ? source.includeActor
@@ -410,3 +452,13 @@ export function telegramAlertPreset(
   }
   return "custom";
 }
+
+export function telegramMoveAlertMatches(
+  config: TelegramAlertConfig,
+  destinationId: string | null | undefined,
+) {
+  if (config.moveAlertMode === "ALL") return true;
+  if (!destinationId) return false;
+  return config.moveAlertTargets.includes(destinationId);
+}
+

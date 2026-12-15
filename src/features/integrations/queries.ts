@@ -1,6 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/db";
+import { telegramAlertBoards } from "@/lib/telegram-alert-targets";
 
 export async function getWorkspaceTelegramSettings(workspaceId: string) {
   const [connections, boardConnections, boardRoutes, boards] =
@@ -48,9 +49,23 @@ export async function getWorkspaceTelegramSettings(workspaceId: string) {
       prisma.board.findMany({
         where: { workspaceId, archivedAt: null },
         orderBy: { name: "asc" },
-        select: { id: true, name: true },
+        select: {
+          id: true,
+          name: true,
+          workflow: true,
+          lists: {
+            where: { archivedAt: null },
+            orderBy: { position: "asc" },
+            select: { id: true, title: true, color: true },
+          },
+        },
       }),
     ]);
 
-  return { connections, boardConnections, boardRoutes, boards };
+  return {
+    connections,
+    boardConnections,
+    boardRoutes,
+    boards: telegramAlertBoards(boards),
+  };
 }

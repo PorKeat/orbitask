@@ -17,8 +17,10 @@ import { notifyBoard } from "@/lib/realtime";
 import { deleteObject } from "@/lib/storage";
 import {
   cardWorkflowNode,
+  listWorkflowNodeId,
   normalizeWorkflow,
   workflowNodeForList,
+  type WorkflowNode,
 } from "@/lib/workflow";
 import type { CardDetails } from "@/features/boards/types";
 
@@ -73,6 +75,43 @@ function nextRecurrence(date: Date, recurrence: "DAILY" | "WEEKLY" | "MONTHLY") 
   if (recurrence === "WEEKLY") next.setDate(next.getDate() + 7);
   if (recurrence === "MONTHLY") next.setMonth(next.getMonth() + 1);
   return next;
+}
+
+function resolveMoveCompletion(
+  card: {
+    completed: boolean;
+    completedAt: Date | null;
+    dueAt: Date | null;
+    recurrence: "NONE" | "DAILY" | "WEEKLY" | "MONTHLY";
+  },
+  targetNode: Pick<WorkflowNode, "role"> | null,
+) {
+  const completing = targetNode?.role === "done" && !card.completed;
+  const reopening = Boolean(
+    targetNode && targetNode.role !== "done" && card.completed,
+  );
+  const recurringCompletion = completing && card.recurrence !== "NONE";
+  const dueAt = recurringCompletion
+    ? nextRecurrence(
+        card.dueAt ?? new Date(),
+        card.recurrence as "DAILY" | "WEEKLY" | "MONTHLY",
+      )
+    : undefined;
+  const completed = recurringCompletion
+    ? false
+    : completing
+      ? true
+      : reopening
+        ? false
+        : card.completed;
+  const completedAt = recurringCompletion
+    ? null
+    : completing
+      ? new Date()
+      : reopening
+        ? null
+        : card.completedAt;
+  return { completing, reopening, completed, completedAt, dueAt };
 }
 
 export async function getCardDetails(
@@ -449,6 +488,16 @@ export async function moveCard(input: {
       targetListId: targetList.id,
     });
 
+    // Reordering inside the same list should never emit move/completion alerts.
+    if (card.listId === targetList.id) {
+      await prisma.card.update({
+        where: { id: card.id },
+        data: { position: data.position },
+      });
+      await notifyBoard(card.boardId, user.id);
+      return undefined;
+    }
+
     const lists = await prisma.list.findMany({
       where: { boardId: card.boardId, archivedAt: null },
       orderBy: { position: "asc" },
@@ -456,6 +505,7 @@ export async function moveCard(input: {
     });
     const workflow = normalizeWorkflow(card.board.workflow, lists);
     const workflowNode = workflowNodeForList(workflow, targetList.id);
+    const outcome = resolveMoveCompletion(card, workflowNode);
 
     await prisma.card.update({
       where: { id: card.id },
@@ -463,17 +513,41 @@ export async function moveCard(input: {
         listId: targetList.id,
         position: data.position,
         workflowNodeId: workflowNode?.id ?? null,
+        completed: outcome.completed,
+        completedAt: outcome.completedAt,
+        ...(outcome.dueAt !== undefined ? { dueAt: outcome.dueAt } : {}),
       },
     });
+    const destinationId = workflowNode?.id ?? listWorkflowNodeId(targetList.id);
+    const destinationLabel = workflowNode?.label ?? targetList.title;
+    const action = outcome.completing
+      ? "card.completed"
+      : outcome.reopening
+        ? "card.reopened"
+        : "card.moved";
     await recordAudit({
       workspaceId: card.board.workspaceId,
       boardId: card.boardId,
       cardId: card.id,
       actorId: user.id,
-      action: "card.moved",
+      action,
       entityType: "card",
       entityId: card.id,
-      summary: `Moved “${card.title}” to “${targetList.title}”`,
+      summary: outcome.completing
+        ? `Completed “${card.title}” in “${targetList.title}”`
+        : outcome.reopening
+          ? `Reopened “${card.title}” in “${targetList.title}”`
+          : `Moved “${card.title}” to “${targetList.title}”`,
+      telegram: {
+        moveTargetId: destinationId,
+        moveTargetLabel: destinationLabel,
+        moveTargetKind: workflowNode?.kind ?? "list",
+        ...(outcome.completing
+          ? { completionChanged: "completed" as const }
+          : outcome.reopening
+            ? { completionChanged: "reopened" as const }
+            : {}),
+      },
     });
     await notifyBoard(card.boardId, user.id);
     return undefined;
@@ -543,13 +617,8 @@ export async function transitionCardWorkflow(input: {
       });
     }
 
-    const completing = target.role === "done" && !card.completed;
-    const reopening = target.role !== "done" && card.completed;
-    let nextDueAt: Date | undefined;
-    if (completing && card.recurrence !== "NONE") {
-      const base = card.dueAt ?? new Date();
-      nextDueAt = nextRecurrence(base, card.recurrence);
-    }
+    const outcome = resolveMoveCompletion(card, target);
+    const { completing, reopening } = outcome;
 
     let position = card.position;
     if (
@@ -572,36 +641,39 @@ export async function transitionCardWorkflow(input: {
         ...(target.kind === "list" && target.listId
           ? { listId: target.listId, position }
           : {}),
-        ...(nextDueAt !== undefined ? { dueAt: nextDueAt } : {}),
-        completed:
-          completing && card.recurrence !== "NONE"
-            ? false
-            : target.role === "done"
-              ? true
-              : reopening
-                ? false
-                : card.completed,
-        completedAt:
-          completing && card.recurrence !== "NONE"
-            ? null
-            : target.role === "done"
-              ? (card.completedAt ?? new Date())
-              : reopening
-                ? null
-                : card.completedAt,
+        ...(outcome.dueAt !== undefined ? { dueAt: outcome.dueAt } : {}),
+        completed: outcome.completed,
+        completedAt: outcome.completedAt,
       },
     });
 
     await recordAudit({
       workspaceId: card.board.workspaceId,
       boardId: card.boardId,
+      cardId: card.id,
       actorId: user.id,
-      action: "card.workflow_transition",
+      action: completing
+        ? "card.completed"
+        : reopening
+          ? "card.reopened"
+          : "card.moved",
       entityType: "card",
       entityId: card.id,
-      summary: target.role === "done"
-        ? `Marked “${card.title}” done`
-        : `Moved “${card.title}” to ${target.label}`,
+      summary: completing
+        ? `Completed “${card.title}” in ${target.label}`
+        : reopening
+          ? `Reopened “${card.title}” in ${target.label}`
+          : `Moved “${card.title}” to ${target.label}`,
+      telegram: {
+        moveTargetId: target.id,
+        moveTargetLabel: target.label,
+        moveTargetKind: target.kind,
+        ...(completing
+          ? { completionChanged: "completed" as const }
+          : reopening
+            ? { completionChanged: "reopened" as const }
+            : {}),
+      },
     });
     await notifyBoard(card.boardId, user.id);
     return {
@@ -841,6 +913,7 @@ export async function toggleCardMember(input: {
       where: {
         workspaceId_userId: { workspaceId: board.workspaceId, userId: data.userId },
       },
+      include: { user: { select: { name: true, email: true } } },
     });
     if (!targetMembership) {
       throw new Error("Only workspace members can be assigned to cards.");
@@ -856,12 +929,30 @@ export async function toggleCardMember(input: {
       throw new Error("This member cannot access this board.");
     }
 
+    const assigneeName =
+      targetMembership.user.name ??
+      targetMembership.user.email ??
+      "a teammate";
     const existing = await prisma.cardMember.findUnique({
       where: { cardId_userId: { cardId: card.id, userId: data.userId } },
     });
     if (existing) {
       await prisma.cardMember.delete({
         where: { cardId_userId: { cardId: card.id, userId: data.userId } },
+      });
+      await recordAudit({
+        workspaceId: card.board.workspaceId,
+        boardId: card.boardId,
+        cardId: card.id,
+        actorId: user.id,
+        action: "card.unassigned",
+        entityType: "card",
+        entityId: data.userId,
+        summary: `Unassigned “${card.title}” from ${assigneeName}`,
+        telegram: {
+          assigneeId: data.userId,
+          assigneeName,
+        },
       });
       await notifyBoard(card.boardId, user.id);
       return { attached: false };
@@ -878,6 +969,20 @@ export async function toggleCardMember(input: {
       url: `/b/${card.boardId}?card=${card.id}`,
       boardId: card.boardId,
       cardId: card.id,
+    });
+    await recordAudit({
+      workspaceId: card.board.workspaceId,
+      boardId: card.boardId,
+      cardId: card.id,
+      actorId: user.id,
+      action: "card.assigned",
+      entityType: "card",
+      entityId: data.userId,
+      summary: `Assigned “${card.title}” to ${assigneeName}`,
+      telegram: {
+        assigneeId: data.userId,
+        assigneeName,
+      },
     });
     await notifyBoard(card.boardId, user.id);
     return { attached: true };
@@ -1095,6 +1200,11 @@ export async function bulkUpdateCards(input: {
         listId: true,
         boardId: true,
         position: true,
+        title: true,
+        completed: true,
+        completedAt: true,
+        dueAt: true,
+        recurrence: true,
         board: { select: { workspaceId: true, workflow: true } },
       },
     });
@@ -1136,12 +1246,23 @@ export async function bulkUpdateCards(input: {
       let position = last?.position ?? null;
       for (const card of cards) {
         position = generateKeyBetween(position, null);
+        if (card.listId === data.listId) {
+          await prisma.card.update({
+            where: { id: card.id },
+            data: { position },
+          });
+          continue;
+        }
+        const outcome = resolveMoveCompletion(card, workflowNode);
         await prisma.card.update({
           where: { id: card.id },
           data: {
             listId: data.listId,
             position,
             workflowNodeId: workflowNode?.id ?? null,
+            completed: outcome.completed,
+            completedAt: outcome.completedAt,
+            ...(outcome.dueAt !== undefined ? { dueAt: outcome.dueAt } : {}),
           },
         });
       }
@@ -1307,7 +1428,7 @@ export async function moveCardToEnd(input: {
     const { user } = await requireBoardAccess(card.boardId);
     const list = await prisma.list.findUnique({
       where: { id: data.listId },
-      select: { boardId: true },
+      select: { id: true, boardId: true, title: true },
     });
     if (!list || list.boardId !== card.boardId) {
       throw new Error("Choose a list on this board.");
@@ -1328,12 +1449,58 @@ export async function moveCardToEnd(input: {
       orderBy: { position: "desc" },
       select: { position: true },
     });
+    const position = generateKeyBetween(last?.position ?? null, null);
+
+    if (card.listId === data.listId) {
+      await prisma.card.update({
+        where: { id: card.id },
+        data: { position },
+      });
+      await notifyBoard(card.boardId, user.id);
+      return undefined;
+    }
+
+    const outcome = resolveMoveCompletion(card, workflowNode);
     await prisma.card.update({
       where: { id: card.id },
       data: {
         listId: data.listId,
-        position: generateKeyBetween(last?.position ?? null, null),
+        position,
         workflowNodeId: workflowNode?.id ?? null,
+        completed: outcome.completed,
+        completedAt: outcome.completedAt,
+        ...(outcome.dueAt !== undefined ? { dueAt: outcome.dueAt } : {}),
+      },
+    });
+    const destinationId = workflowNode?.id ?? listWorkflowNodeId(data.listId);
+    const destinationLabel = workflowNode?.label ?? list.title;
+    const action = outcome.completing
+      ? "card.completed"
+      : outcome.reopening
+        ? "card.reopened"
+        : "card.moved";
+    await recordAudit({
+      workspaceId: card.board.workspaceId,
+      boardId: card.boardId,
+      cardId: card.id,
+      actorId: user.id,
+      action,
+      entityType: "card",
+      entityId: card.id,
+      summary: outcome.completing
+        ? `Completed “${card.title}” in “${list.title}”`
+        : outcome.reopening
+          ? `Reopened “${card.title}” in “${list.title}”`
+          : `Moved “${card.title}” to “${list.title}”`,
+      telegram: {
+        moveTargetId: destinationId,
+        moveTargetLabel: destinationLabel,
+        moveTargetKind: workflowNode?.kind ?? "list",
+        ...(outcome.completing
+          ? { completionChanged: "completed" as const }
+          : outcome.reopening
+            ? { completionChanged: "reopened" as const }
+            : {}),
       },
     });
     await notifyBoard(card.boardId, user.id);

@@ -86,8 +86,10 @@ import {
   TELEGRAM_EVENT_VALUES,
   telegramAlertPreset,
   telegramTopicLabel,
+  type TelegramAlertBoardOption,
   type TelegramAlertConfig,
 } from "@/lib/telegram-shared";
+import { cn } from "@/lib/utils";
 
 type Connection = {
   id: string;
@@ -103,10 +105,7 @@ type Connection = {
   isActive: boolean;
 };
 
-type BoardOption = {
-  id: string;
-  name: string;
-};
+type BoardOption = TelegramAlertBoardOption;
 
 type ConnectInfo = {
   groupUrl: string;
@@ -413,6 +412,128 @@ function EventChecklist({
   );
 }
 
+
+function MoveAlertTargetsPanel({
+  boards,
+  config,
+  onChange,
+  disabled,
+}: {
+  boards: BoardOption[];
+  config: TelegramAlertConfig;
+  onChange: (patch: Partial<TelegramAlertConfig>) => void;
+  disabled: boolean;
+}) {
+  const boardsWithTargets = boards.filter((board) => board.targets.length > 0);
+  if (boardsWithTargets.length === 0) return null;
+  const allTargetIds = boardsWithTargets.flatMap((board) =>
+    board.targets.map((target) => target.id),
+  );
+
+  function changeMode(mode: "ALL" | "SELECTED") {
+    if (mode === "SELECTED" && config.moveAlertTargets.length === 0) {
+      onChange({ moveAlertMode: "SELECTED", moveAlertTargets: allTargetIds });
+      return;
+    }
+    onChange({ moveAlertMode: mode });
+  }
+
+  function toggleTarget(targetId: string, checked: boolean) {
+    onChange({
+      moveAlertTargets: checked
+        ? Array.from(new Set([...config.moveAlertTargets, targetId]))
+        : config.moveAlertTargets.filter((id) => id !== targetId),
+    });
+  }
+
+  return (
+    <div className="mt-3 space-y-3 rounded-lg border border-border/60 bg-background/60 p-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-xs font-medium">Card move alerts</p>
+          <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
+            Alert on every move, or choose specific lists and flow statuses.
+          </p>
+        </div>
+        <Select
+          value={config.moveAlertMode}
+          onValueChange={(value) => changeMode(value as "ALL" | "SELECTED")}
+          disabled={disabled}
+        >
+          <SelectTrigger
+            size="sm"
+            className="h-8 w-44 shrink-0"
+            aria-label="Card move alert scope"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">All moves</SelectItem>
+            <SelectItem value="SELECTED">Selected destinations</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {config.moveAlertMode === "SELECTED" && (
+        <div className="space-y-3">
+          {boardsWithTargets.map((board) => (
+            <div key={board.id} className="space-y-1.5">
+              {boardsWithTargets.length > 1 && (
+                <p className="text-[11px] font-medium text-muted-foreground">
+                  {board.name}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-1.5">
+                {board.targets.map((target) => {
+                  const checked = config.moveAlertTargets.includes(target.id);
+                  return (
+                    <label
+                      key={target.id}
+                      title={`${board.name} · ${target.kind === "status" ? "Flow status" : "List"}${target.role !== "normal" ? ` · ${target.role}` : ""}`}
+                      className={cn(
+                        "flex cursor-pointer items-center gap-1.5 rounded-full border px-2 py-1 text-xs transition-colors",
+                        checked
+                          ? "border-foreground/30 bg-foreground/[0.06] text-foreground"
+                          : "border-border/70 bg-background text-muted-foreground hover:bg-muted/50",
+                      )}
+                    >
+                      <Checkbox
+                        checked={checked}
+                        disabled={disabled}
+                        onCheckedChange={(value) =>
+                          toggleTarget(target.id, Boolean(value))
+                        }
+                        aria-label={`${board.name}: ${target.label}`}
+                        className="size-3.5"
+                      />
+                      <span
+                        className="size-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: target.color }}
+                        aria-hidden="true"
+                      />
+                      <span className="max-w-32 truncate">{target.label}</span>
+                      {target.kind === "status" && (
+                        <span className="text-[10px] text-muted-foreground">
+                          status
+                        </span>
+                      )}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+          {config.moveAlertTargets.length === 0 && (
+            <p className="text-[11px] text-amber-600 dark:text-amber-400">
+              Choose at least one destination, or switch back to All moves.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AlertTypesDialog({
   connection,
   boards = [],
@@ -643,6 +764,14 @@ function AlertTypesDialog({
                     disabled={busy}
                   />
                 </div>
+                {events.includes("card.moved") && (
+                  <MoveAlertTargetsPanel
+                    boards={boards}
+                    config={config}
+                    onChange={updateConfig}
+                    disabled={busy}
+                  />
+                )}
               </div>
             </div>
           </TabsContent>
@@ -665,6 +794,14 @@ function AlertTypesDialog({
                     onToggle={toggleEvent}
                     disabled={busy}
                   />
+                  {events.includes("card.moved") && (
+                    <MoveAlertTargetsPanel
+                      boards={boards}
+                      config={config}
+                      onChange={updateConfig}
+                      disabled={busy}
+                    />
+                  )}
                 </section>
 
                 <section className="space-y-3 rounded-xl border border-border/60 bg-muted/20 p-4">
@@ -2130,6 +2267,7 @@ export function BoardTelegramDialog({
           if (!next) setAlertConnectionId(null);
         }}
         connection={alertConnection}
+        boards={data?.boards ?? []}
         onChanged={refreshAll}
       />
 

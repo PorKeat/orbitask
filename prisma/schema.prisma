@@ -687,7 +687,7 @@ model TelegramConnection {
   isForum         Boolean?
   messageThreadId Int?
   topicName       String?
-  events          String[] @default(["card.created", "card.moved", "card.completed", "comment.created"])
+  events          String[] @default(["card.created", "card.assigned", "card.moved", "card.completed", "comment.created"])
   alertConfig     Json?
   isActive        Boolean  @default(true)
   createdById     String

@@ -104,7 +104,7 @@ test("workspace Telegram settings connect destinations and manage alerts", async
   await newTopicInput.fill("Announcements");
   await topicDialog.getByRole("button", { name: "Add topic" }).click();
   await expect(
-    page.getByText("Group · Announcements · 4 alerts"),
+    page.getByText("Group · Announcements · 5 alerts"),
   ).toBeVisible({ timeout: 15_000 });
 
   // A second /connect is helpful, not an error.
@@ -205,7 +205,7 @@ test("workspace Telegram settings connect destinations and manage alerts", async
   await destinationTopicDialog
     .getByRole("button", { name: "Save topic" })
     .click();
-  await expect(page.getByText("Group · Topic 88 · 4 alerts")).toBeVisible({
+  await expect(page.getByText("Group · Topic 88 · 5 alerts")).toBeVisible({
     timeout: 15_000,
   });
 
@@ -266,6 +266,21 @@ test("workspace Telegram settings connect destinations and manage alerts", async
     name: "New comments",
   });
   await expect(comments).toBeChecked();
+  await expect(
+    alertDialog.getByRole("checkbox", { name: "Task assignments" }),
+  ).toBeVisible();
+  await expect(alertDialog.getByText("Card move alerts")).toBeVisible();
+  const moveScope = alertDialog.getByRole("combobox", {
+    name: "Card move alert scope",
+  });
+  await expect(moveScope).toContainText("All moves");
+  await moveScope.click();
+  await page
+    .getByRole("option", { name: "Selected destinations", exact: true })
+    .click();
+  await expect(
+    alertDialog.getByRole("checkbox", { name: /: Backlog$/ }).first(),
+  ).toBeChecked();
   await alertDialog.getByRole("tab", { name: "Advanced" }).click();
   await expect(
     alertDialog.getByRole("heading", { name: "Quiet hours" }),
@@ -287,6 +302,11 @@ test("workspace Telegram settings connect destinations and manage alerts", async
   await expect(
     reloadedAlertDialog.getByRole("checkbox", { name: "New comments" }),
   ).not.toBeChecked();
+  await expect(
+    reloadedAlertDialog.getByRole("combobox", {
+      name: "Card move alert scope",
+    }),
+  ).toContainText("Selected destinations");
   await reloadedAlertDialog.getByRole("button", { name: "Cancel" }).click();
 
   await page

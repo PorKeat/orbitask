@@ -6,15 +6,30 @@ import { prisma } from "@/lib/db";
 import { escapeTelegramHtml, telegramAppUrl } from "@/lib/telegram";
 import {
   normalizeTelegramAlertConfig,
+  telegramMoveAlertMatches,
   telegramPriorityLabel,
   telegramPriorityRank,
+  type TelegramAlertConfig,
+  type TelegramEventType,
 } from "@/lib/telegram-shared";
 
-const AUDIT_EVENT_TYPES: Record<string, string> = {
+export type TelegramAuditMetadata = {
+  moveTargetId?: string;
+  moveTargetLabel?: string;
+  moveTargetKind?: "list" | "status";
+  completionChanged?: "completed" | "reopened";
+  assigneeId?: string;
+  assigneeName?: string;
+};
+
+const AUDIT_EVENT_TYPES: Record<string, TelegramEventType> = {
   "card.created": "card.created",
+  "card.assigned": "card.assigned",
+  "card.unassigned": "card.assigned",
   "card.moved": "card.moved",
   "card.completed": "card.completed",
   "card.reopened": "card.completed",
+  "card.workflow_transition": "card.moved",
   "comment.created": "comment.created",
   "card.archived": "card.archived",
   "card.deleted": "card.archived",
@@ -31,36 +46,100 @@ type AuditEventInput = Pick<
   | "action"
   | "entityId"
   | "summary"
->;
+> & {
+  telegram?: TelegramAuditMetadata;
+};
 
-function actionTexts(action: string, listTitle: string) {
-  switch (action) {
-    case "card.created":
-      return { withActor: "created this card", withoutActor: "New card created" };
-    case "card.moved":
-      return {
-        withActor: "moved this card",
-        withoutActor: "Card moved",
-      };
-    case "card.completed":
-      return { withActor: "completed this card", withoutActor: "Card completed" };
-    case "card.reopened":
-      return { withActor: "reopened this card", withoutActor: "Card reopened" };
-    case "card.archived":
-      return { withActor: "archived this card", withoutActor: "Card archived" };
-    case "card.deleted":
-      return { withActor: "deleted this card", withoutActor: "Card deleted" };
-    case "card.restored":
-      return { withActor: "restored this card", withoutActor: "Card restored" };
-    default:
-      return { withActor: "commented on this card", withoutActor: "New comment" };
+function actionTexts(
+  action: string,
+  eventType: TelegramEventType,
+  telegram?: TelegramAuditMetadata,
+) {
+  const assignee = telegram?.assigneeName || "a teammate";
+  if (eventType === "card.created") {
+    return { withActor: "created this card", withoutActor: "New card created" };
   }
+  if (eventType === "card.assigned") {
+    return action === "card.unassigned"
+      ? {
+          withActor: `unassigned this card from ${assignee}`,
+          withoutActor: `Unassigned from ${assignee}`,
+        }
+      : {
+          withActor: `assigned this card to ${assignee}`,
+          withoutActor: `Assigned to ${assignee}`,
+        };
+  }
+  if (eventType === "card.moved") {
+    return { withActor: "moved this card", withoutActor: "Card moved" };
+  }
+  if (eventType === "card.completed") {
+    return action === "card.reopened"
+      ? { withActor: "reopened this card", withoutActor: "Card reopened" }
+      : { withActor: "completed this card", withoutActor: "Card completed" };
+  }
+  if (eventType === "card.archived") {
+    if (action === "card.deleted") {
+      return { withActor: "deleted this card", withoutActor: "Card deleted" };
+    }
+    if (action === "card.restored") {
+      return { withActor: "restored this card", withoutActor: "Card restored" };
+    }
+    return { withActor: "archived this card", withoutActor: "Card archived" };
+  }
+  return { withActor: "commented on this card", withoutActor: "New comment" };
+}
+
+function resolveConnectionEventType({
+  action,
+  eventType,
+  events,
+  config,
+  destinationId,
+}: {
+  action: string;
+  eventType: TelegramEventType;
+  events: string[];
+  config: TelegramAlertConfig;
+  destinationId?: string | null;
+}): TelegramEventType | null {
+  if (eventType === "card.completed") {
+    if (events.includes("card.completed")) return "card.completed";
+    // Moving into a Done flow step is also a destination move. Honor the
+    // move alert targets when completed alerts are turned off.
+    if (
+      action !== "card.completed" &&
+      action !== "card.reopened" &&
+      destinationId &&
+      events.includes("card.moved") &&
+      telegramMoveAlertMatches(config, destinationId)
+    ) {
+      return "card.moved";
+    }
+    // A move into a Done flow step is recorded as card.completed with move
+    // metadata. Let move-only destinations opt into it as a fallback.
+    if (
+      action === "card.completed" &&
+      destinationId &&
+      events.includes("card.moved") &&
+      telegramMoveAlertMatches(config, destinationId)
+    ) {
+      return "card.moved";
+    }
+    return null;
+  }
+  if (eventType === "card.moved") {
+    if (!events.includes("card.moved")) return null;
+    if (!telegramMoveAlertMatches(config, destinationId)) return null;
+    return "card.moved";
+  }
+  return events.includes(eventType) ? eventType : null;
 }
 
 export async function enqueueTelegramAuditEvent(event: AuditEventInput) {
   try {
-    const eventType = AUDIT_EVENT_TYPES[event.action];
-    if (!eventType || !event.boardId) return;
+    const baseEventType = AUDIT_EVENT_TYPES[event.action];
+    if (!baseEventType || !event.boardId) return;
 
     const boardRoute = await prisma.telegramBoardRoute.findUnique({
       where: { boardId: event.boardId },
@@ -89,15 +168,25 @@ export async function enqueueTelegramAuditEvent(event: AuditEventInput) {
             },
             select: { id: true, boardId: true, events: true, alertConfig: true },
           });
+    if (connections.length === 0) return;
 
-    const recipients = connections.filter((connection) => {
-      if (!connection.events.includes(eventType)) return false;
+    const destinationId = event.telegram?.moveTargetId ?? null;
+    const recipientPlans = connections.flatMap((connection) => {
       const config = normalizeTelegramAlertConfig(connection.alertConfig);
-      return !config.excludedBoardIds.includes(event.boardId!);
+      if (config.excludedBoardIds.includes(event.boardId!)) return [];
+      const eventType = resolveConnectionEventType({
+        action: event.action,
+        eventType: baseEventType,
+        events: connection.events,
+        config,
+        destinationId,
+      });
+      if (!eventType) return [];
+      return [{ connection, eventType, config }];
     });
-    if (recipients.length === 0) return;
+    if (recipientPlans.length === 0) return;
 
-    const [board, card, actor] = await Promise.all([
+    const [board, card, actor, assignee] = await Promise.all([
       prisma.board.findUnique({
         where: { id: event.boardId },
         select: { name: true },
@@ -120,17 +209,30 @@ export async function enqueueTelegramAuditEvent(event: AuditEventInput) {
             select: { name: true },
           })
         : Promise.resolve(null),
+      event.telegram?.assigneeId
+        ? prisma.user.findUnique({
+            where: { id: event.telegram.assigneeId },
+            select: { name: true, email: true },
+          })
+        : Promise.resolve(null),
     ]);
     if (!board || !card) return;
 
-    const cardPriority = event.action.startsWith("comment.")
-      ? card.priority
-      : card.priority;
-    const eligibleRecipients = recipients.filter((connection) => {
-      const config = normalizeTelegramAlertConfig(connection.alertConfig);
+    const telegram: TelegramAuditMetadata | undefined = event.telegram
+      ? {
+          ...event.telegram,
+          assigneeName:
+            event.telegram.assigneeName ??
+            assignee?.name ??
+            assignee?.email ??
+            undefined,
+        }
+      : undefined;
+
+    const eligibleRecipients = recipientPlans.filter(({ config }) => {
       if (config.minPriority === "ANY") return true;
       return (
-        telegramPriorityRank(cardPriority) >=
+        telegramPriorityRank(card.priority) >=
         telegramPriorityRank(config.minPriority)
       );
     });
@@ -147,7 +249,6 @@ export async function enqueueTelegramAuditEvent(event: AuditEventInput) {
 
     const actorName = actor?.name ?? "A teammate";
     const listTitle = card.list.title;
-    const actionCopy = actionTexts(event.action, listTitle);
     const meta: string[] = [];
     if (card.priority && card.priority !== "NONE") {
       meta.push(`Priority: ${telegramPriorityLabel(card.priority)}`);
@@ -161,18 +262,25 @@ export async function enqueueTelegramAuditEvent(event: AuditEventInput) {
         }).format(card.dueAt)}`,
       );
     }
+    if (
+      telegram?.moveTargetLabel &&
+      (telegram.moveTargetKind === "status" ||
+        telegram.moveTargetLabel !== listTitle)
+    ) {
+      meta.push(`Status: ${telegram.moveTargetLabel}`);
+    }
 
     const appUrl = telegramAppUrl();
     const cardUrl = `${appUrl}/b/${event.boardId}?card=${card.id}`;
     const boardUrl = `${appUrl}/b/${event.boardId}`;
 
     await prisma.telegramOutbox.createMany({
-      data: eligibleRecipients.map((connection) => {
-        const config = normalizeTelegramAlertConfig(connection.alertConfig);
+      data: eligibleRecipients.map(({ connection, eventType, config }) => {
         const titleLine = `<b>${escapeTelegramHtml(card.title)}</b>`;
         const contextLine = escapeTelegramHtml(
           `${board.name} › ${listTitle}`,
         );
+        const actionCopy = actionTexts(event.action, eventType, telegram);
         const actionLine = config.includeActor
           ? `<b>${escapeTelegramHtml(actorName)}</b> ${escapeTelegramHtml(actionCopy.withActor)}`
           : escapeTelegramHtml(actionCopy.withoutActor);
