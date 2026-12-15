@@ -447,40 +447,47 @@ export async function testTelegramAlertSettings(input: {
     const events = normalizeTelegramEvents(data.events);
     const workspaceName = connection.workspace.name;
     const boardName = connection.board?.name ?? "Sample board";
-    const lines: string[] = [];
-    if (config.format === "DETAILED") {
-      lines.push(
-        `<b>${escapeTelegramHtml(`${workspaceName} · ${boardName}`)}</b>`,
-      );
-    }
-    lines.push("<b>Sample card</b>");
-    lines.push(
-      config.includeActor
-        ? "Alice created this card"
-        : "New card created",
-    );
-    if (config.includeMeta) {
-      lines.push("High priority · Due Dec 18");
-    }
-    if (config.includeComment) {
-      lines.push(
-        "<blockquote>Looks good — shipping this today.</blockquote>",
-      );
-    }
-    lines.push(
-      `<i>Preview · ${events.length} alert type${events.length === 1 ? "" : "s"} enabled${config.quietHours.enabled ? ` · quiet hours ${config.quietHours.start}–${config.quietHours.end}` : ""}</i>`,
-    );
+    const contextLine = escapeTelegramHtml(`${workspaceName} › ${boardName}`);
+    const actionLine = config.includeActor
+      ? "<b>Alice</b> created this card"
+      : "New card created";
+    const metaLine = config.includeMeta
+      ? "High priority · Due Dec 18"
+      : null;
+    const commentLine = config.includeComment
+      ? "<blockquote>Looks good — shipping this today.</blockquote>"
+      : null;
+    const previewNote = `<i>Preview · ${events.length} alert type${events.length === 1 ? "" : "s"} enabled${config.quietHours.enabled ? ` · quiet hours ${config.quietHours.start}–${config.quietHours.end}` : ""}</i>`;
+    const text =
+      config.format === "DETAILED"
+        ? [
+            `<b>Sample card</b>\n${contextLine}`,
+            [actionLine, metaLine, commentLine, previewNote]
+              .filter(Boolean)
+              .join("\n"),
+          ]
+            .filter(Boolean)
+            .join("\n\n")
+        : [
+            `<b>Sample card</b>\n${contextLine} · ${actionLine}`,
+            [metaLine, commentLine, previewNote]
+              .filter(Boolean)
+              .join("\n"),
+          ]
+            .filter(Boolean)
+            .join("\n\n");
     const appUrl = telegramAppUrl();
     const result = await sendTelegramMessage({
       chatId: connection.chatId,
       threadId: connection.messageThreadId,
-      text: lines.join("\n"),
+      text,
       replyMarkup: config.includeLinks
         ? {
             inline_keyboard: [
               [
                 {
                   text: "Open board",
+                  style: "primary",
                   url: connection.boardId
                     ? `${appUrl}/b/${connection.boardId}`
                     : `${appUrl}/w/${connection.workspaceId}`,

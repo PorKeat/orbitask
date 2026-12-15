@@ -39,8 +39,8 @@ function actionTexts(action: string, listTitle: string) {
       return { withActor: "created this card", withoutActor: "New card created" };
     case "card.moved":
       return {
-        withActor: `moved this card to “${listTitle}”`,
-        withoutActor: `Card moved to “${listTitle}”`,
+        withActor: "moved this card",
+        withoutActor: "Card moved",
       };
     case "card.completed":
       return { withActor: "completed this card", withoutActor: "Card completed" };
@@ -169,28 +169,43 @@ export async function enqueueTelegramAuditEvent(event: AuditEventInput) {
     await prisma.telegramOutbox.createMany({
       data: eligibleRecipients.map((connection) => {
         const config = normalizeTelegramAlertConfig(connection.alertConfig);
-        const detailed = config.format === "DETAILED";
-        const lines: Array<string | null> = [
-          detailed
-            ? `<b>${escapeTelegramHtml(`${board.name} · ${listTitle}`)}</b>`
-            : null,
-          `<b>${escapeTelegramHtml(card.title)}</b>`,
-          config.includeActor
-            ? `${escapeTelegramHtml(actorName)} ${escapeTelegramHtml(actionCopy.withActor)}`
-            : escapeTelegramHtml(actionCopy.withoutActor),
+        const titleLine = `<b>${escapeTelegramHtml(card.title)}</b>`;
+        const contextLine = escapeTelegramHtml(
+          `${board.name} › ${listTitle}`,
+        );
+        const actionLine = config.includeActor
+          ? `<b>${escapeTelegramHtml(actorName)}</b> ${escapeTelegramHtml(actionCopy.withActor)}`
+          : escapeTelegramHtml(actionCopy.withoutActor);
+        const metaLine =
           config.includeMeta && meta.length > 0
             ? escapeTelegramHtml(meta.join(" · "))
-            : null,
+            : null;
+        const commentLine =
           config.includeComment && commentExcerpt
             ? `<blockquote>${escapeTelegramHtml(commentExcerpt)}</blockquote>`
-            : null,
-        ];
-        const text = lines.filter(Boolean).join("\n");
+            : null;
+
+        const text =
+          config.format === "DETAILED"
+            ? [
+                `${titleLine}\n${contextLine}`,
+                [actionLine, metaLine, commentLine]
+                  .filter(Boolean)
+                  .join("\n"),
+              ]
+                .filter(Boolean)
+                .join("\n\n")
+            : [
+                `${titleLine}\n${contextLine} · ${actionLine}`,
+                [metaLine, commentLine].filter(Boolean).join("\n"),
+              ]
+                .filter(Boolean)
+                .join("\n\n");
         const replyMarkup = config.includeLinks
           ? ({
               inline_keyboard: [
                 [
-                  { text: "Open card", url: cardUrl },
+                  { text: "Open card", url: cardUrl, style: "primary" },
                   { text: "Open board", url: boardUrl },
                 ],
               ],
