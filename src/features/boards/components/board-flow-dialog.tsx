@@ -42,7 +42,6 @@ import {
   Plus,
   RotateCcw,
   Spline,
-  Tag,
   Trash2,
   WandSparkles,
   Workflow,
@@ -50,7 +49,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { LabelColorDot } from "@/components/label-color-dot";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ColorPicker } from "@/components/ui/color-picker";
 import {
   ContextMenu,
@@ -92,7 +93,7 @@ import {
   createLabel,
   ensureDefaultBoardLabels,
 } from "@/features/labels/actions";
-import { LABEL_COLORS, readableOn } from "@/lib/covers";
+import { LABEL_COLORS } from "@/lib/covers";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_BOARD_LABELS,
@@ -115,6 +116,7 @@ type FlowNodeData = {
   role: WorkflowNodeRole;
   autoLabelId?: string | null;
   autoLabelMode?: WorkflowNodeAutoLabelMode;
+  useLabelAsStep?: boolean;
 };
 
 type FlowNode = Node<FlowNodeData, "workflow">;
@@ -200,10 +202,7 @@ function WorkflowFlowNode({ id, data, selected }: NodeProps<FlowNode>) {
             className="workflow-port !size-3 !rounded-full !border-2 !border-background !bg-muted-foreground transition-transform hover:!scale-125 hover:!bg-brand"
           />
           <div className="flex items-center gap-2">
-            <span
-              className="size-2.5 shrink-0 rounded-full"
-              style={{ backgroundColor: data.color }}
-            />
+            <LabelColorDot color={data.color} />
             <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
               {data.label}
             </span>
@@ -226,10 +225,17 @@ function WorkflowFlowNode({ id, data, selected }: NodeProps<FlowNode>) {
           </div>
           {autoLabel && (
             <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
-              <Tag className="size-3 shrink-0" />
+              <LabelColorDot color={autoLabel.color} />
               <span className="truncate">Label: {autoLabel.name}</span>
-              {data.autoLabelMode === "replace" && (
-                <span className="ml-auto shrink-0 font-medium">replace</span>
+              {(data.useLabelAsStep || data.autoLabelMode === "replace") && (
+                <span className="ml-auto shrink-0 font-medium">
+                  {[
+                    data.useLabelAsStep ? "linked" : null,
+                    data.autoLabelMode === "replace" ? "replace" : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
               )}
             </div>
           )}
@@ -318,6 +324,7 @@ function toFlowNodes(workflow: BoardWorkflow): FlowNode[] {
       role: node.role,
       autoLabelId: node.autoLabelId,
       autoLabelMode: node.autoLabelMode,
+      useLabelAsStep: node.useLabelAsStep,
     },
     deletable: node.kind === "status",
   }));
@@ -346,6 +353,7 @@ function serialize(nodes: FlowNode[], edges: Edge[]): BoardWorkflow {
         ...(node.data.autoLabelMode !== undefined
           ? { autoLabelMode: node.data.autoLabelMode }
           : {}),
+        ...(node.data.useLabelAsStep ? { useLabelAsStep: true } : {}),
         position: node.position,
       }),
     ),
@@ -520,6 +528,17 @@ export function BoardFlowDialog({
   const selectedAutoLabel = selectedNode
     ? resolveWorkflowNodeAutoLabel(selectedNode.data, boardLabels)
     : null;
+  const selectedLabelRecord =
+    selectedNode && typeof selectedNode.data.autoLabelId === "string"
+      ? (boardLabels.find(
+          (label) => label.id === selectedNode.data.autoLabelId,
+        ) ?? null)
+      : null;
+  const selectedUsesLabelAsStep = Boolean(
+    selectedNode?.data.kind === "status" &&
+      selectedNode.data.useLabelAsStep &&
+      selectedLabelRecord,
+  );
   const selectedDefaultLabel = selectedNode
     ? defaultWorkflowLabelForRole(selectedNode.data.role)
     : null;
@@ -608,15 +627,48 @@ export function BoardFlowDialog({
   }
 
   function setAutoLabelValue(value: string) {
-    if (value === "__default__") updateSelected({ autoLabelId: undefined });
-    else if (value === "__none__") updateSelected({ autoLabelId: null });
-    else updateSelected({ autoLabelId: value });
+    if (!selectedNode) return;
+    if (value === "__default__") {
+      updateSelected({ autoLabelId: undefined, useLabelAsStep: false });
+      return;
+    }
+    if (value === "__none__") {
+      updateSelected({ autoLabelId: null, useLabelAsStep: false });
+      return;
+    }
+    const label = boardLabels.find((entry) => entry.id === value);
+    if (selectedNode.data.useLabelAsStep && label) {
+      updateSelected({
+        autoLabelId: label.id,
+        label: label.name,
+        color: label.color,
+      });
+      return;
+    }
+    updateSelected({ autoLabelId: value });
+  }
+
+  function setUseLabelAsStep(enabled: boolean) {
+    if (!selectedNode || selectedNode.data.kind !== "status") return;
+    if (!enabled) {
+      updateSelected({ useLabelAsStep: false });
+      return;
+    }
+    if (!selectedLabelRecord) return;
+    updateSelected({
+      label: selectedLabelRecord.name,
+      color: selectedLabelRecord.color,
+      useLabelAsStep: true,
+    });
   }
 
   function submitNewLabel() {
     const trimmed = newLabelName.trim();
     if (!trimmed || !selectedNodeId) return;
     const nodeId = selectedNodeId;
+    const linked = Boolean(
+      nodes.find((node) => node.id === nodeId)?.data.useLabelAsStep,
+    );
     startLabelTransition(async () => {
       const result = await createLabel({
         boardId,
@@ -634,7 +686,10 @@ export function BoardFlowDialog({
       };
       setAddedLabels((current) => [...current, created]);
       labelsChangedRef.current = true;
-      updateNodeData(nodeId, { autoLabelId: created.id });
+      updateNodeData(nodeId, {
+        autoLabelId: created.id,
+        ...(linked ? { label: created.name, color: created.color } : {}),
+      });
       setCreatingLabel(false);
       setNewLabelName("");
       setNewLabelColor(LABEL_COLORS[0].value);
@@ -1210,17 +1265,25 @@ export function BoardFlowDialog({
                     id="workflow-node-label"
                     value={selectedNode.data.label}
                     maxLength={80}
-                    disabled={selectedNode.data.kind === "list"}
+                    disabled={
+                      selectedNode.data.kind === "list" ||
+                      selectedUsesLabelAsStep
+                    }
                     onChange={(event) =>
                       updateSelected({ label: event.target.value })
                     }
                   />
-                  {selectedNode.data.kind === "list" && (
+                  {selectedNode.data.kind === "list" ? (
                     <p className="text-[11px] text-muted-foreground">
                       This label comes from the board column. Rename the column
                       to change it.
                     </p>
-                  )}
+                  ) : selectedUsesLabelAsStep && selectedLabelRecord ? (
+                    <p className="text-[11px] text-muted-foreground">
+                      Driven by the “{selectedLabelRecord.name}” label. Turn
+                      off “Use label as step name &amp; color” to edit manually.
+                    </p>
+                  ) : null}
                 </div>
 
                 <div className="space-y-2">
@@ -1229,7 +1292,13 @@ export function BoardFlowDialog({
                     value={selectedNode.data.color}
                     onChange={(color) => updateSelected({ color })}
                     presets={LABEL_COLORS}
+                    disabled={selectedUsesLabelAsStep}
                   />
+                  {selectedUsesLabelAsStep && selectedLabelRecord && (
+                    <p className="text-[11px] text-muted-foreground">
+                      Color follows the “{selectedLabelRecord.name}” label.
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-2">
@@ -1288,29 +1357,42 @@ export function BoardFlowDialog({
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="__default__">
-                          Default
-                          {selectedDefaultLabel
-                            ? ` · ${selectedDefaultLabel.name}`
-                            : " · no label"}
+                          <span className="inline-flex min-w-0 items-center gap-2">
+                            <LabelColorDot
+                              color={selectedDefaultLabel?.color}
+                              hollow={!selectedDefaultLabel}
+                            />
+                            <span className="truncate">
+                              Default
+                              {selectedDefaultLabel
+                                ? ` · ${selectedDefaultLabel.name}`
+                                : " · no label"}
+                            </span>
+                          </span>
                         </SelectItem>
-                        <SelectItem value="__none__">No label</SelectItem>
+                        <SelectItem value="__none__">
+                          <span className="inline-flex min-w-0 items-center gap-2">
+                            <LabelColorDot hollow />
+                            <span className="truncate">No label</span>
+                          </span>
+                        </SelectItem>
                         {boardLabels.map((label) => (
                           <SelectItem key={label.id} value={label.id}>
-                            {label.name}
+                            <span className="inline-flex min-w-0 items-center gap-2">
+                              <LabelColorDot color={label.color} />
+                              <span className="truncate">{label.name}</span>
+                            </span>
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                     {selectedAutoLabel ? (
                       <div className="flex items-center gap-2">
-                        <span
-                          className="inline-flex max-w-full items-center truncate rounded-md px-2 py-0.5 text-[11px] font-medium shadow-sm ring-1 ring-foreground/10"
-                          style={{
-                            backgroundColor: selectedAutoLabel.color,
-                            color: readableOn(selectedAutoLabel.color),
-                          }}
-                        >
-                          {selectedAutoLabel.name}
+                        <span className="inline-flex max-w-full items-center gap-1.5 truncate rounded-md border border-border/70 bg-background/60 px-2 py-0.5 text-[11px] font-medium">
+                          <LabelColorDot color={selectedAutoLabel.color} />
+                          <span className="truncate">
+                            {selectedAutoLabel.name}
+                          </span>
                         </span>
                         <span className="text-[11px] text-muted-foreground">
                           {selectedAutoLabel.isDefault
@@ -1332,6 +1414,38 @@ export function BoardFlowDialog({
                             ? "Marks a blocked or failed step and applies the label without completing the card."
                             : "Moving a card here applies the selected label."}
                     </p>
+                    {selectedNode.data.kind === "status" ? (
+                      <div className="flex items-start gap-2 rounded-lg border border-border/70 bg-background/40 p-2.5">
+                        <Checkbox
+                          id="workflow-node-use-label"
+                          checked={selectedUsesLabelAsStep}
+                          disabled={!selectedLabelRecord || labelPending}
+                          onCheckedChange={(checked) =>
+                            setUseLabelAsStep(checked === true)
+                          }
+                          aria-label="Use label as step name and color"
+                          className="mt-0.5"
+                        />
+                        <div className="min-w-0 space-y-0.5">
+                          <Label
+                            htmlFor="workflow-node-use-label"
+                            className="text-xs font-medium"
+                          >
+                            Use label as step name &amp; color
+                          </Label>
+                          <p className="text-[11px] leading-relaxed text-muted-foreground">
+                            {selectedLabelRecord
+                              ? "Step name, color, and diagram dot follow this label. Renaming or recoloring the label updates the step."
+                              : "Choose a specific board label above to link the step name and color."}
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-muted-foreground">
+                        List steps keep the board column name. Choose a card
+                        label above.
+                      </p>
+                    )}
                     <div className="space-y-1.5 pt-1.5">
                       <Label htmlFor="workflow-node-auto-label-mode">
                         Existing labels
@@ -1591,9 +1705,9 @@ export function BoardFlowDialog({
                         : "border-border/70 bg-card/70 text-muted-foreground hover:bg-muted hover:text-foreground",
                     )}
                   >
-                    <span
-                      className="size-1.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: node.data.color }}
+                    <LabelColorDot
+                      color={node.data.color}
+                      className="size-1.5"
                     />
                     <span className="max-w-[140px] truncate">
                       {node.data.label}

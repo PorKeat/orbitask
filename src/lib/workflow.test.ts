@@ -3,10 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_BOARD_LABELS,
   cardWorkflowNode,
+  clearWorkflowLabelReference,
   defaultWorkflow,
   normalizeWorkflow,
   outgoingTransitions,
   resolveWorkflowNodeAutoLabel,
+  syncWorkflowLabelLinks,
+  updateLinkedWorkflowLabel,
+  type BoardWorkflow,
 } from "@/lib/workflow";
 
 const lists = [
@@ -190,6 +194,144 @@ describe("board workflow", () => {
     expect(
       workflow.nodes.find((node) => node.id === "list:done")?.autoLabelMode,
     ).toBe("keep");
+  });
+
+  it("syncs linked label identity for statuses and cleans stale links", () => {
+    const workflow: BoardWorkflow = {
+      version: 1,
+      nodes: [
+        {
+          id: "status:info",
+          label: "Old info",
+          kind: "status",
+          listId: null,
+          color: "#000000",
+          role: "normal",
+          autoLabelId: "label-info",
+          useLabelAsStep: true,
+          position: { x: 0, y: 0 },
+        },
+        {
+          id: "list:backlog",
+          label: "Backlog",
+          kind: "list",
+          listId: "backlog",
+          color: "#3B82F6",
+          role: "normal",
+          autoLabelId: "label-info",
+          useLabelAsStep: true,
+          position: { x: 240, y: 0 },
+        },
+        {
+          id: "status:stale",
+          label: "Stale status",
+          kind: "status",
+          listId: null,
+          color: "#111111",
+          role: "normal",
+          autoLabelId: "missing-label",
+          useLabelAsStep: true,
+          position: { x: 0, y: 100 },
+        },
+      ],
+      edges: [],
+    };
+
+    const synced = syncWorkflowLabelLinks(workflow, [
+      { id: "label-info", name: "Info", color: "#0891B2" },
+    ]);
+    const info = synced.nodes.find((node) => node.id === "status:info");
+    expect(info).toMatchObject({
+      label: "Info",
+      color: "#0891B2",
+      autoLabelId: "label-info",
+      useLabelAsStep: true,
+    });
+    const list = synced.nodes.find((node) => node.id === "list:backlog");
+    expect(list).toMatchObject({
+      label: "Backlog",
+      color: "#3B82F6",
+      autoLabelId: "label-info",
+    });
+    expect(list?.useLabelAsStep).toBeUndefined();
+    const stale = synced.nodes.find((node) => node.id === "status:stale");
+    expect(stale?.autoLabelId).toBeNull();
+    expect(stale?.useLabelAsStep).toBeUndefined();
+  });
+
+  it("propagates label renames/recolors and clears deleted references", () => {
+    const raw = {
+      version: 1,
+      nodes: [
+        {
+          id: "status:info",
+          label: "Info",
+          kind: "status",
+          listId: null,
+          color: "#0891B2",
+          role: "normal",
+          autoLabelId: "label-info",
+          useLabelAsStep: true,
+          position: { x: 0, y: 0 },
+        },
+        {
+          id: "status:plain",
+          label: "Plain",
+          kind: "status",
+          listId: null,
+          color: "#000000",
+          role: "normal",
+          autoLabelId: "label-info",
+          position: { x: 0, y: 100 },
+        },
+        {
+          id: "list:backlog",
+          label: "Backlog",
+          kind: "list",
+          listId: "backlog",
+          color: "#3B82F6",
+          role: "normal",
+          autoLabelId: "label-info",
+          position: { x: 240, y: 0 },
+        },
+      ],
+      edges: [],
+    };
+
+    const renamed = updateLinkedWorkflowLabel(raw, "label-info", {
+      name: "Live Info",
+      color: "#A855F7",
+    });
+    expect(renamed?.changed).toBe(true);
+    expect(
+      renamed?.workflow.nodes.find((node) => node.id === "status:info"),
+    ).toMatchObject({ label: "Live Info", color: "#A855F7" });
+    expect(
+      renamed?.workflow.nodes.find((node) => node.id === "status:plain"),
+    ).toMatchObject({ label: "Plain", color: "#000000" });
+    expect(
+      renamed?.workflow.nodes.find((node) => node.id === "list:backlog"),
+    ).toMatchObject({ label: "Backlog", color: "#3B82F6" });
+
+    const unchanged = updateLinkedWorkflowLabel(
+      renamed!.workflow,
+      "label-info",
+      { name: "Live Info", color: "#A855F7" },
+    );
+    expect(unchanged?.changed).toBe(false);
+
+    const cleared = clearWorkflowLabelReference(
+      renamed!.workflow,
+      "label-info",
+    );
+    expect(cleared?.changed).toBe(true);
+    for (const node of cleared!.workflow.nodes) {
+      expect(node.autoLabelId).toBeNull();
+      expect(node.useLabelAsStep).toBeUndefined();
+    }
+    expect(
+      cleared!.workflow.nodes.find((node) => node.id === "status:info"),
+    ).toMatchObject({ label: "Live Info", color: "#A855F7" });
   });
 
   it("uses the saved virtual status before the list fallback", () => {

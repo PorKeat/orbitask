@@ -33,6 +33,7 @@ import type { WorkspaceMemberOption } from "@/lib/types";
 import {
   defaultWorkflow,
   normalizeWorkflow,
+  syncWorkflowLabelLinks,
   type BoardWorkflow,
 } from "@/lib/workflow";
 import {
@@ -96,6 +97,7 @@ const workflowNodeSchema = z.object({
   isDone: z.boolean().optional(),
   autoLabelId: z.string().trim().min(1).max(120).nullable().optional(),
   autoLabelMode: z.enum(["keep", "replace"]).optional(),
+  useLabelAsStep: z.boolean().optional(),
   position: z.object({
     x: z.number().finite(),
     y: z.number().finite(),
@@ -994,21 +996,11 @@ export async function saveBoardWorkflow(input: {
       }),
       prisma.label.findMany({
         where: { boardId: board.id },
-        select: { id: true },
+        select: { id: true, name: true, color: true },
       }),
     ]);
-    const validLabelIds = new Set(boardLabels.map((label) => label.id));
-    const sanitizedWorkflow = {
-      ...data.workflow,
-      nodes: data.workflow.nodes.map((node) => ({
-        ...node,
-        ...(typeof node.autoLabelId === "string" &&
-        !validLabelIds.has(node.autoLabelId)
-          ? { autoLabelId: null }
-          : {}),
-      })),
-    };
-    const workflow = normalizeWorkflow(sanitizedWorkflow, lists);
+    const normalizedWorkflow = normalizeWorkflow(data.workflow, lists);
+    const workflow = syncWorkflowLabelLinks(normalizedWorkflow, boardLabels);
 
     await prisma.$transaction(async (tx) => {
       await ensureWorkflowRoleLabels(tx, board.id, workflow);

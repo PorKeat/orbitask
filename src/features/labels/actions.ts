@@ -1,5 +1,6 @@
 "use server";
 
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 
 import { safeAction } from "@/lib/actions";
@@ -7,6 +8,10 @@ import type { ActionResult } from "@/lib/action-state";
 import { requireBoardAccess } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { notifyBoard } from "@/lib/realtime";
+import {
+  clearWorkflowLabelReference,
+  updateLinkedWorkflowLabel,
+} from "@/lib/workflow";
 import { ensureDefaultLabelsForBoard } from "@/lib/workflow-labels";
 
 const colorSchema = z
@@ -70,9 +75,29 @@ export async function updateLabel(input: {
     });
     if (!label) throw new Error("Label not found.");
     const { user } = await requireBoardAccess(label.boardId);
-    await prisma.label.update({
-      where: { id: data.labelId },
-      data: { name: data.name, color: data.color },
+    await prisma.$transaction(async (tx) => {
+      await tx.label.update({
+        where: { id: data.labelId },
+        data: { name: data.name, color: data.color },
+      });
+      const board = await tx.board.findUnique({
+        where: { id: label.boardId },
+        select: { workflow: true },
+      });
+      if (!board?.workflow) return;
+      const updated = updateLinkedWorkflowLabel(
+        board.workflow,
+        data.labelId,
+        { name: data.name, color: data.color },
+      );
+      if (updated?.changed) {
+        await tx.board.update({
+          where: { id: label.boardId },
+          data: {
+            workflow: updated.workflow as unknown as Prisma.InputJsonValue,
+          },
+        });
+      }
     });
     await notifyBoard(label.boardId, user.id);
     return undefined;
@@ -89,7 +114,23 @@ export async function deleteLabel(
     });
     if (!label) throw new Error("Label not found.");
     const { user } = await requireBoardAccess(label.boardId);
-    await prisma.label.delete({ where: { id: labelId } });
+    await prisma.$transaction(async (tx) => {
+      await tx.label.delete({ where: { id: labelId } });
+      const board = await tx.board.findUnique({
+        where: { id: label.boardId },
+        select: { workflow: true },
+      });
+      if (!board?.workflow) return;
+      const cleared = clearWorkflowLabelReference(board.workflow, labelId);
+      if (cleared?.changed) {
+        await tx.board.update({
+          where: { id: label.boardId },
+          data: {
+            workflow: cleared.workflow as unknown as Prisma.InputJsonValue,
+          },
+        });
+      }
+    });
     await notifyBoard(label.boardId, user.id);
     return undefined;
   });

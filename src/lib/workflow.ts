@@ -26,6 +26,11 @@ export type WorkflowNode = {
    * - replace: remove labels applied by other flow steps first
    */
   autoLabelMode?: WorkflowNodeAutoLabelMode;
+  /**
+   * For custom status steps: mirror the linked auto label's name and color as
+   * the step identity. List steps always stay driven by their board column.
+   */
+  useLabelAsStep?: boolean;
   position: { x: number; y: number };
 };
 
@@ -91,6 +96,108 @@ export function defaultWorkflowLabelForRole(
   role: WorkflowNodeRole,
 ): DefaultWorkflowLabel | null {
   return WORKFLOW_ROLE_DEFAULT_LABELS[role];
+}
+
+/**
+ * Validate flow label references against the board labels and enforce linked
+ * step names/colors for custom statuses that use a label as their identity.
+ */
+export function syncWorkflowLabelLinks(
+  workflow: BoardWorkflow,
+  labels: WorkflowLabelLike[],
+): BoardWorkflow {
+  const labelById = new Map(labels.map((label) => [label.id, label]));
+  let changed = false;
+  const nodes = workflow.nodes.map((node) => {
+    const label =
+      typeof node.autoLabelId === "string"
+        ? (labelById.get(node.autoLabelId) ?? null)
+        : null;
+    const invalidAutoLabelId =
+      typeof node.autoLabelId === "string" && label === null;
+
+    if (node.kind === "status" && node.useLabelAsStep && label) {
+      if (
+        node.autoLabelId === label.id &&
+        node.label === label.name &&
+        node.color === label.color
+      ) {
+        return node;
+      }
+      changed = true;
+      return {
+        ...node,
+        autoLabelId: label.id,
+        label: label.name,
+        color: label.color,
+        useLabelAsStep: true,
+      };
+    }
+
+    if (!invalidAutoLabelId && node.useLabelAsStep === undefined) {
+      return node;
+    }
+    changed = true;
+    const next = { ...node };
+    delete next.useLabelAsStep;
+    if (invalidAutoLabelId) next.autoLabelId = null;
+    return next;
+  });
+  return changed ? { ...workflow, nodes } : workflow;
+}
+
+/**
+ * Propagate a renamed/recolored label into custom status steps that use it as
+ * their identity. Returns null if the persisted workflow cannot be parsed.
+ */
+export function updateLinkedWorkflowLabel(
+  raw: unknown,
+  labelId: string,
+  label: { name: string; color: string },
+): { workflow: BoardWorkflow; changed: boolean } | null {
+  const workflow = parseWorkflow(raw);
+  if (!workflow) return null;
+  let changed = false;
+  const nodes = workflow.nodes.map((node) => {
+    if (
+      node.kind !== "status" ||
+      node.useLabelAsStep !== true ||
+      node.autoLabelId !== labelId
+    ) {
+      return node;
+    }
+    if (node.label === label.name && node.color === label.color) return node;
+    changed = true;
+    return { ...node, label: label.name, color: label.color };
+  });
+  return {
+    workflow: changed ? { ...workflow, nodes } : workflow,
+    changed,
+  };
+}
+
+/**
+ * Remove a deleted label reference from every workflow step on the board while
+ * keeping the step's last known name/color as a safe fallback.
+ */
+export function clearWorkflowLabelReference(
+  raw: unknown,
+  labelId: string,
+): { workflow: BoardWorkflow; changed: boolean } | null {
+  const workflow = parseWorkflow(raw);
+  if (!workflow) return null;
+  let changed = false;
+  const nodes = workflow.nodes.map((node) => {
+    if (node.autoLabelId !== labelId) return node;
+    changed = true;
+    const next = { ...node, autoLabelId: null };
+    delete next.useLabelAsStep;
+    return next;
+  });
+  return {
+    workflow: changed ? { ...workflow, nodes } : workflow,
+    changed,
+  };
 }
 
 export function resolveWorkflowNodeAutoLabel(
@@ -320,6 +427,8 @@ function parseWorkflow(raw: unknown): BoardWorkflow | null {
         : node.autoLabelMode === "keep"
           ? "keep"
           : undefined;
+    const useLabelAsStep =
+      node.useLabelAsStep === true ? true : undefined;
     nodes.push({
       id: node.id,
       label: node.label,
@@ -329,6 +438,7 @@ function parseWorkflow(raw: unknown): BoardWorkflow | null {
       role: normalizeRole(node.role, node.isDone),
       ...(autoLabelId !== undefined ? { autoLabelId } : {}),
       ...(autoLabelMode !== undefined ? { autoLabelMode } : {}),
+      ...(useLabelAsStep ? { useLabelAsStep: true } : {}),
       position: { x: pos.x, y: pos.y },
     });
   }

@@ -69,6 +69,42 @@ test("board flow step types apply dynamic labels and completion", async ({
     await flowDialog
       .getByRole("button", { name: "Ready", exact: true })
       .click();
+    await flowDialog
+      .getByRole("combobox", { name: "Auto label for this step" })
+      .click();
+    await expect(
+      page
+        .getByRole("option", { name: "Done", exact: true })
+        .locator("[data-label-dot]"),
+    ).toHaveAttribute("data-label-color", "#16A34A");
+    await expect(
+      page
+        .getByRole("option", { name: "Issue", exact: true })
+        .locator("[data-label-dot]"),
+    ).toHaveAttribute("data-label-color", "#DC2626");
+    await expect(
+      page
+        .getByRole("option", { name: "Info", exact: true })
+        .locator("[data-label-dot]"),
+    ).toHaveAttribute("data-label-color", "#0891B2");
+    await expect(
+      page
+        .getByRole("option", { name: "Planning", exact: true })
+        .locator("[data-label-dot]"),
+    ).toHaveAttribute("data-label-color", "#2563EB");
+    await expect(
+      page
+        .getByRole("option", { name: "No label", exact: true })
+        .locator("[data-label-dot]"),
+    ).toHaveAttribute("data-label-color", "none");
+    await expect(
+      page
+        .getByRole("option", { name: /^Default · no label$/ })
+        .locator("[data-label-dot]"),
+    ).toHaveAttribute("data-label-color", "none");
+    await flowDialog
+      .getByRole("combobox", { name: "Auto label for this step" })
+      .click();
     await flowDialog.getByRole("button", { name: "New label" }).click();
     await flowDialog.getByLabel("New label name").fill(customLabel);
     await flowDialog.getByRole("button", { name: "Create & apply" }).click();
@@ -198,6 +234,140 @@ test("board flow step types apply dynamic labels and completion", async ({
       completed: false,
       labels: [customLabel],
     });
+
+    // Link a custom status step to the Info label, then verify renaming and
+    // recoloring the label updates the step dynamically and deleting it leaves
+    // the flow healthy.
+    await page.getByRole("button", { name: "Board menu" }).click();
+    await page.getByRole("menuitem", { name: "Board flow" }).click();
+    const linkFlowDialog = page.getByRole("dialog");
+    await expect(linkFlowDialog).toBeVisible();
+    await linkFlowDialog.getByRole("button", { name: "Add step" }).last().click();
+    await expect(linkFlowDialog.locator("#workflow-node-label")).toHaveValue(
+      "New status",
+    );
+    await linkFlowDialog
+      .getByRole("combobox", { name: "Auto label for this step" })
+      .click();
+    await page
+      .getByRole("option", { name: "Info", exact: true })
+      .click();
+    const linkCheckbox = linkFlowDialog.getByRole("checkbox", {
+      name: "Use label as step name and color",
+    });
+    await linkCheckbox.click();
+    await expect(linkCheckbox).toBeChecked();
+    await expect(linkFlowDialog.locator("#workflow-node-label")).toHaveValue(
+      "Info",
+    );
+    await expect(linkFlowDialog.locator("#workflow-node-label")).toBeDisabled();
+    await linkFlowDialog.getByRole("button", { name: "Save flow" }).click();
+    await expect(linkFlowDialog).toBeHidden({ timeout: 15_000 });
+
+    let infoLabelId = "";
+    await expect
+      .poll(async () => {
+        const label = await prisma.label.findFirst({
+          where: { boardId, name: "Info" },
+          select: { id: true },
+        });
+        infoLabelId = label?.id ?? "";
+        const board = await prisma.board.findUniqueOrThrow({
+          where: { id: boardId },
+          select: { workflow: true },
+        });
+        const workflow = normalizeWorkflow(board.workflow, lists);
+        const linked = workflow.nodes.find(
+          (node) =>
+            node.kind === "status" && node.autoLabelId === infoLabelId,
+        );
+        return linked
+          ? {
+              label: linked.label,
+              color: linked.color,
+              linked: linked.useLabelAsStep === true,
+            }
+          : null;
+      })
+      .toEqual({ label: "Info", color: "#0891B2", linked: true });
+
+    await page.getByRole("button", { name: "Board menu" }).click();
+    await page.getByRole("menuitem", { name: "Manage labels" }).click();
+    const labelsDialog = page.getByRole("dialog");
+    await labelsDialog.getByRole("button", { name: "Edit Info" }).click();
+    await page.locator("#label-name").fill("Live Info");
+    await labelsDialog.getByRole("button", { name: "Purple" }).click();
+    await labelsDialog.getByRole("button", { name: "Save label" }).click();
+    await expect(
+      labelsDialog.getByText("Live Info", { exact: true }),
+    ).toBeVisible({ timeout: 15_000 });
+    await labelsDialog.getByRole("button", { name: "Close" }).click();
+
+    await expect
+      .poll(async () => {
+        const board = await prisma.board.findUniqueOrThrow({
+          where: { id: boardId },
+          select: { workflow: true },
+        });
+        const workflow = normalizeWorkflow(board.workflow, lists);
+        const linked = workflow.nodes.find(
+          (node) =>
+            node.kind === "status" && node.autoLabelId === infoLabelId,
+        );
+        return linked ? { label: linked.label, color: linked.color } : null;
+      })
+      .toEqual({ label: "Live Info", color: "#A855F7" });
+
+    await page.getByRole("button", { name: "Board menu" }).click();
+    await page.getByRole("menuitem", { name: "Board flow" }).click();
+    const renamedFlowDialog = page.getByRole("dialog");
+    await renamedFlowDialog
+      .getByRole("button", { name: "Live Info", exact: true })
+      .click();
+    await expect(
+      renamedFlowDialog.locator("#workflow-node-label"),
+    ).toHaveValue("Live Info");
+    await expect(
+      renamedFlowDialog.locator("#workflow-node-label"),
+    ).toBeDisabled();
+    await expect(
+      renamedFlowDialog.getByRole("checkbox", {
+        name: "Use label as step name and color",
+      }),
+    ).toBeChecked();
+    await renamedFlowDialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(renamedFlowDialog).toBeHidden();
+
+    await page.getByRole("button", { name: "Board menu" }).click();
+    await page.getByRole("menuitem", { name: "Manage labels" }).click();
+    const deleteLabelsDialog = page.getByRole("dialog");
+    await deleteLabelsDialog
+      .getByRole("button", { name: "Delete Live Info" })
+      .click();
+    await expect(
+      deleteLabelsDialog.getByText("Live Info", { exact: true }),
+    ).toHaveCount(0, { timeout: 15_000 });
+    await deleteLabelsDialog.getByRole("button", { name: "Close" }).click();
+
+    await expect
+      .poll(async () => {
+        const board = await prisma.board.findUniqueOrThrow({
+          where: { id: boardId },
+          select: { workflow: true },
+        });
+        const workflow = normalizeWorkflow(board.workflow, lists);
+        const linked = workflow.nodes.find(
+          (node) =>
+            node.kind === "status" && node.label === "Live Info",
+        );
+        return linked
+          ? {
+              autoLabelId: linked.autoLabelId,
+              linked: linked.useLabelAsStep === true,
+            }
+          : null;
+      })
+      .toEqual({ autoLabelId: null, linked: false });
   } finally {
     await deleteWorkspace(page, workspaceId);
   }
