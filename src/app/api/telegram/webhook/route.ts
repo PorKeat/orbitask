@@ -3,9 +3,6 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { notifyWorkspace } from "@/lib/realtime";
 import {
-  createTelegramMiniAppCard,
-} from "@/lib/telegram-mini-app";
-import {
   createTelegramForumTopic,
   escapeTelegramHtml,
   getTelegramBotUsername,
@@ -14,10 +11,6 @@ import {
   telegramAppUrl,
   telegramWebhookSecret,
 } from "@/lib/telegram";
-import {
-  applyTelegramDescriptionPattern,
-  applyTelegramTitlePattern,
-} from "@/lib/telegram-shared";
 
 export const runtime = "nodejs";
 
@@ -83,41 +76,6 @@ async function reply(
   await sendTelegramMessage({ chatId, threadId, text, replyMarkup });
 }
 
-async function miniAppReplyMarkup(
-  chat: TelegramChat,
-  startParam = "create",
-): Promise<ReplyMarkup> {
-  const appUrl = (
-    process.env.AUTH_URL ??
-    process.env.NEXTAUTH_URL ??
-    "http://localhost:3000"
-  ).replace(/\/$/, "");
-  const username = await getTelegramBotUsername();
-
-  if (chat.type === "private") {
-    return {
-      inline_keyboard: [
-        [
-          {
-            text: "Create card",
-            web_app: { url: `${appUrl}/telegram/app` },
-          },
-        ],
-      ],
-    };
-  }
-
-  // Inline web_app buttons are private-chat only. In groups and channels,
-  // open the bot's private chat and let its welcome message show the
-  // Mini App button. This works without a BotFather "main Mini App" name.
-  const url = username
-    ? `https://t.me/${username}?start=${encodeURIComponent(startParam)}`
-    : `${appUrl}/telegram/app`;
-  return {
-    inline_keyboard: [[{ text: "Open Orbitask bot", url }]],
-  };
-}
-
 async function findToken(rawToken: string, purpose: string) {
   return prisma.telegramToken.findUnique({
     where: { tokenHash: hashTelegramToken(rawToken) },
@@ -127,39 +85,11 @@ async function findToken(rawToken: string, purpose: string) {
       userId: true,
       workspaceId: true,
       boardId: true,
-      telegramUserId: true,
       expiresAt: true,
       usedAt: true,
     },
   });
 }
-
-async function linkTelegramUser(
-  token: NonNullable<Awaited<ReturnType<typeof findToken>>>,
-  from: TelegramUser,
-) {
-  const telegramUserId = String(from.id);
-  await prisma.$transaction(async (tx) => {
-    await tx.telegramUserLink.deleteMany({
-      where: {
-        OR: [{ userId: token.userId }, { telegramUserId }],
-      },
-    });
-    await tx.telegramUserLink.create({
-      data: {
-        telegramUserId,
-        userId: token.userId,
-        username: from.username ?? null,
-        firstName: from.first_name ?? null,
-      },
-    });
-    await tx.telegramToken.update({
-      where: { id: token.id },
-      data: { usedAt: new Date() },
-    });
-  });
-}
-
 
 type ConnectToken = NonNullable<Awaited<ReturnType<typeof findToken>>>;
 
@@ -296,12 +226,7 @@ async function createConnectionFromToken(
 
   await prisma.telegramToken.update({
     where: { id: token.id },
-    data: {
-      usedAt: new Date(),
-      ...(token.telegramUserId
-        ? { telegramUserId: token.telegramUserId }
-        : {}),
-    },
+    data: { usedAt: new Date() },
   });
 
   await notifyWorkspace(token.workspaceId, token.userId);
@@ -311,7 +236,33 @@ async function createConnectionFromToken(
     boardId: token.boardId,
     workspaceName: workspace.name,
     boardName,
+    messageThreadId: threadId,
   };
+}
+
+async function connectChatFromToken(
+  token: ConnectToken,
+  chat: TelegramChat,
+  rawThreadId: number | null,
+  rawTopicName: string | null,
+) {
+  let threadId = normalizedThreadId(rawThreadId);
+  let topicName = threadId ? rawTopicName : null;
+
+  if (chat.type === "supergroup" && chat.is_forum && !threadId) {
+    const topic = await createTelegramForumTopic(String(chat.id), "Orbitask");
+    if (topic.ok && topic.result?.message_thread_id) {
+      threadId = normalizedThreadId(topic.result.message_thread_id);
+      topicName = topic.result.name ?? "Orbitask";
+    } else {
+      console.error(
+        "Could not create the Orbitask forum topic",
+        topic.description,
+      );
+    }
+  }
+
+  return createConnectionFromToken(token, chat, threadId, topicName);
 }
 
 function connectionLabel(result: {
@@ -328,33 +279,23 @@ async function connectionActionMarkup(result: {
   boardId: string | null;
 }) {
   const appUrl = telegramAppUrl();
-  const username = await getTelegramBotUsername();
-  const createUrl = username
-    ? `https://t.me/${username}?start=new`
-    : `${appUrl}/telegram/app`;
-
-  const rows: Array<Array<{ text: string; url: string }>> = [
-    [
-      { text: "Create card", url: createUrl },
-      { text: "Open Orbitask", url: `${appUrl}/w/${result.workspaceId}` },
-    ],
-  ];
+  const rows: Array<Array<{ text: string; url: string }>> = [];
   if (result.boardId) {
     rows.push([
       { text: "Open board", url: `${appUrl}/b/${result.boardId}` },
-      {
-        text: "Manage alerts",
-        url: `${appUrl}/w/${result.workspaceId}/settings#telegram`,
-      },
+      { text: "Open Orbitask", url: `${appUrl}/w/${result.workspaceId}` },
     ]);
   } else {
     rows.push([
-      {
-        text: "Manage alerts",
-        url: `${appUrl}/w/${result.workspaceId}/settings#telegram`,
-      },
+      { text: "Open Orbitask", url: `${appUrl}/w/${result.workspaceId}` },
     ]);
   }
+  rows.push([
+    {
+      text: "Manage alerts",
+      url: `${appUrl}/w/${result.workspaceId}/settings#telegram`,
+    },
+  ]);
   return { inline_keyboard: rows };
 }
 
@@ -366,12 +307,13 @@ async function replyConnected(
     boardId: string | null;
     workspaceName: string;
     boardName: string | null;
+    messageThreadId?: number | null;
   },
 ) {
   await reply(
     String(chat.id),
-    threadId,
-    `Connected to <b>${escapeTelegramHtml(connectionLabel(result))}</b>.\nBoard alerts will appear here. Send /new to create a card.`,
+    result.messageThreadId ?? threadId,
+    `Connected to <b>${escapeTelegramHtml(connectionLabel(result))}</b>.\nBoard alerts will appear here.`,
     await connectionActionMarkup(result),
   );
 }
@@ -385,43 +327,14 @@ async function handleStart(message: TelegramMessage) {
   const parts = (message.text ?? "").trim().split(/\s+/);
   const payload = parts[1] ?? "";
 
-  if (payload.startsWith("link_")) {
-    const token = await findToken(payload.slice("link_".length), "link");
-    if (!token || token.usedAt || token.expiresAt < new Date()) {
-      await reply(
-        chatId,
-        threadId,
-        "This Telegram link expired. Create a new one in Orbitask under Settings → Telegram.",
-      );
-      return;
-    }
-
-    const user = await prisma.user.findUnique({
-      where: { id: token.userId },
-      select: { name: true },
-    });
-    if (!user) {
-      await reply(chatId, threadId, "That Orbitask account no longer exists.");
-      return;
-    }
-
-    await linkTelegramUser(token, from);
-    await reply(
-      chatId,
-      threadId,
-      `Linked to Orbitask account <b>${escapeTelegramHtml(user.name ?? "your account")}</b>.\n\nUse /new to create a card, or open the menu button below.`,
-      await miniAppReplyMarkup(message.chat),
-    );
-    return;
-  }
-
   if (payload.startsWith("connect_")) {
-    const token = await findToken(payload.slice("connect_".length), "connect");
+    const rawToken = payload.slice("connect_".length);
+    const token = await findToken(rawToken, "connect");
     if (!token) {
       await reply(
         chatId,
         threadId,
-        "This connection link expired. Create a new one in Orbitask under Settings → Telegram.",
+        "This connection link expired. Open Orbitask → Settings → Telegram to try again.",
       );
       return;
     }
@@ -430,7 +343,7 @@ async function handleStart(message: TelegramMessage) {
       const existing = await prisma.telegramConnection.findFirst({
         where: {
           chatId,
-          messageThreadId: threadId,
+          messageThreadId: normalizedThreadId(threadId),
           ...(token.workspaceId ? { workspaceId: token.workspaceId } : {}),
           ...(token.boardId ? { boardId: token.boardId } : { boardId: null }),
           isActive: true,
@@ -441,35 +354,19 @@ async function handleStart(message: TelegramMessage) {
       await reply(
         chatId,
         threadId,
-        "This connection link expired. Create a new one in Orbitask under Settings → Telegram.",
+        "This connection link expired. Open Orbitask → Settings → Telegram to try again.",
       );
       return;
     }
-
-    const telegramUserId = String(from.id);
-    if (token.telegramUserId && token.telegramUserId !== telegramUserId) {
-      await reply(
-        chatId,
-        threadId,
-        "This connection link belongs to another Telegram account.",
-      );
-      return;
-    }
-
-    token.telegramUserId = telegramUserId;
-    await prisma.telegramToken.update({
-      where: { id: token.id },
-      data: { telegramUserId },
-    });
 
     if (message.chat.type !== "private") {
       try {
-        const result = await createConnectionFromToken(
+        const result = await connectChatFromToken(
           token,
           message.chat,
           threadId,
-          message.reply_to_message?.forum_topic_created?.name ??
-            (threadId ? `Topic ${threadId}` : null),
+          topicNameFromMessage(message) ??
+            (normalizedThreadId(threadId) ? `Topic ${threadId}` : null),
         );
         await replyConnected(message.chat, threadId, result);
       } catch (error) {
@@ -484,24 +381,14 @@ async function handleStart(message: TelegramMessage) {
       return;
     }
 
-    if (token.boardId) {
-      await reply(
-        chatId,
-        threadId,
-        "Secure topic link ready.\n\nOpen your workspace group, go to the topic you want this board to use, and send /connect there. This link expires in 15 minutes.",
-      );
-      return;
-    }
-
     const username = await getTelegramBotUsername();
-    const rawToken = payload.slice("connect_".length);
     const keyboard = username
       ? {
           inline_keyboard: [
             [
               {
                 text: "Add to group",
-                url: `https://t.me/${username}?startgroup=connect_${rawToken}`,
+                url: `https://t.me/${username}?startgroup=connect_${rawToken}&admin=manage_topics`,
               },
             ],
             [
@@ -513,11 +400,10 @@ async function handleStart(message: TelegramMessage) {
           ],
         }
       : undefined;
-
     await reply(
       chatId,
       threadId,
-      "Now add me to the group or channel where you want Orbitask alerts.",
+      "Add me to the group or channel where you want Orbitask alerts.",
       keyboard,
     );
     return;
@@ -526,11 +412,9 @@ async function handleStart(message: TelegramMessage) {
   await reply(
     chatId,
     threadId,
-    "Welcome to Orbitask. Use /new to create a card. To connect this chat for alerts, create a link in Orbitask Settings → Telegram.",
-    await miniAppReplyMarkup(message.chat),
+    "Orbitask sends board activity alerts to Telegram.\n\nOpen Orbitask → Settings → Telegram to connect a group, or send /connect inside a topic with a connection code.",
   );
 }
-
 
 type ChatConnection = {
   id: string;
@@ -555,7 +439,11 @@ async function findChatConnection(
   } as const;
   return (
     (await prisma.telegramConnection.findFirst({
-      where: { chatId, messageThreadId: threadId, isActive: true },
+      where: {
+        chatId,
+        messageThreadId: normalizedThreadId(threadId),
+        isActive: true,
+      },
       select,
     })) ??
     (await prisma.telegramConnection.findFirst({
@@ -577,7 +465,7 @@ async function replyAlreadyConnected(
   await reply(
     String(chat.id),
     threadId,
-    `This chat is already connected to <b>${escapeTelegramHtml(destination)}</b>.\nSend /new to create a card, or use the buttons below.`,
+    `This chat is already connected to <b>${escapeTelegramHtml(destination)}</b>.\nBoard alerts will appear here.`,
     await connectionActionMarkup({
       workspaceId: connection.workspaceId,
       boardId: connection.boardId,
@@ -588,43 +476,18 @@ async function replyAlreadyConnected(
 async function handleConnect(message: TelegramMessage, args: string[]) {
   const chatId = String(message.chat.id);
   const threadId = message.message_thread_id ?? null;
-  const from = message.from;
+  const existingConnection = await findChatConnection(chatId, threadId);
 
   if (message.chat.type === "private" && !args[0]) {
     await reply(
       chatId,
       threadId,
-      "Open Orbitask Settings → Telegram to create a connection link, then send /connect inside your target group topic or post /connect with the code in a channel.",
+      "Open Orbitask → Settings → Telegram → Connect destination to connect a group or channel.",
     );
     return;
   }
 
-  const token = args[0]
-    ? await findToken(args[0], "connect")
-    : from
-      ? await prisma.telegramToken.findFirst({
-          where: {
-            purpose: "connect",
-            telegramUserId: String(from.id),
-            usedAt: null,
-            expiresAt: { gt: new Date() },
-          },
-          orderBy: { createdAt: "desc" },
-          select: {
-            id: true,
-            purpose: true,
-            userId: true,
-            workspaceId: true,
-            boardId: true,
-            telegramUserId: true,
-            expiresAt: true,
-            usedAt: true,
-          },
-        })
-      : null;
-
-  const existingConnection = await findChatConnection(chatId, threadId);
-
+  const token = args[0] ? await findToken(args[0], "connect") : null;
   if (!token || token.usedAt || token.expiresAt < new Date()) {
     if (existingConnection) {
       await replyAlreadyConnected(message.chat, threadId, existingConnection);
@@ -633,31 +496,18 @@ async function handleConnect(message: TelegramMessage, args: string[]) {
     await reply(
       chatId,
       threadId,
-      "No active secure link found.\n\nOpen Orbitask → Settings → Telegram, click Add to group, then try again.",
-    );
-    return;
-  }
-
-  if (
-    from &&
-    token.telegramUserId &&
-    token.telegramUserId !== String(from.id)
-  ) {
-    await reply(
-      chatId,
-      threadId,
-      "This connection link belongs to another Telegram account.",
+      "No active connection link found.\n\nOpen Orbitask → Settings → Telegram and click Connect destination.",
     );
     return;
   }
 
   try {
-    const result = await createConnectionFromToken(
+    const result = await connectChatFromToken(
       token,
       message.chat,
       threadId,
-      message.reply_to_message?.forum_topic_created?.name ??
-        (threadId ? `Topic ${threadId}` : null),
+      topicNameFromMessage(message) ??
+        (normalizedThreadId(threadId) ? `Topic ${threadId}` : null),
     );
     await replyConnected(message.chat, threadId, result);
   } catch (error) {
@@ -671,134 +521,23 @@ async function handleConnect(message: TelegramMessage, args: string[]) {
   }
 }
 
-async function handleNew(message: TelegramMessage) {
+async function handleHelp(message: TelegramMessage) {
   const chatId = String(message.chat.id);
   const threadId = message.message_thread_id ?? null;
   const connection = await findChatConnection(chatId, threadId);
-
-  if (connection && message.chat.type !== "private") {
-    await reply(
-      chatId,
-      threadId,
-      `Create a card for <b>${escapeTelegramHtml(connection.workspace.name)}</b>:`,
-      await connectionActionMarkup({
-        workspaceId: connection.workspaceId,
-        boardId: connection.boardId,
-      }),
-    );
-    return;
-  }
-
   await reply(
     chatId,
     threadId,
-    "Create a card in Orbitask:",
-    await miniAppReplyMarkup(message.chat),
+    connection
+      ? `Orbitask help:\n\n/connect — check this connection\n/help — show this message\n\nConnected to <b>${escapeTelegramHtml(connection.workspace.name)}</b>. Board alerts are managed in Orbitask Settings → Telegram.`
+      : "Orbitask sends board activity to Telegram.\n\nOpen Orbitask → Settings → Telegram → Connect destination to connect a group, or send /connect inside a topic with a connection code.",
+    connection
+      ? await connectionActionMarkup({
+          workspaceId: connection.workspaceId,
+          boardId: connection.boardId,
+        })
+      : undefined,
   );
-}
-
-
-async function handleTemplateCommand(
-  message: TelegramMessage,
-  command: string,
-  args: string[],
-) {
-  if (!message.from) return false;
-  const chatId = String(message.chat.id);
-  const threadId = message.message_thread_id ?? null;
-
-  const connections = await prisma.telegramConnection.findMany({
-    where: {
-      chatId,
-      isActive: true,
-      ...(threadId ? { messageThreadId: threadId } : { messageThreadId: null }),
-    },
-    select: { workspaceId: true, boardId: true },
-  });
-  if (connections.length === 0) return false;
-  if (connections.length > 1) {
-    await reply(
-      chatId,
-      threadId,
-      "This chat has more than one Orbitask destination. Use /new to create the card from the Mini App instead.",
-    );
-    return true;
-  }
-
-  const connection = connections[0];
-  const template = await prisma.telegramTemplate.findFirst({
-    where: {
-      workspaceId: connection.workspaceId,
-      command,
-      ...(connection.boardId ? { boardId: connection.boardId } : {}),
-    },
-    select: {
-      titlePattern: true,
-      descriptionPattern: true,
-      listId: true,
-      defaultPriority: true,
-    },
-  });
-  if (!template) return false;
-
-  const link = await prisma.telegramUserLink.findUnique({
-    where: { telegramUserId: String(message.from.id) },
-    select: { userId: true },
-  });
-  if (!link) {
-    await reply(
-      chatId,
-      threadId,
-      "Link your Telegram account to Orbitask first. Open Orbitask Settings → Telegram and click Link Telegram account.",
-    );
-    return true;
-  }
-
-  const raw = args.join(" ").trim();
-  if (!raw) {
-    await reply(
-      chatId,
-      threadId,
-      `Send /${command} with a title, for example: /${command} Checkout button fails`,
-    );
-    return true;
-  }
-
-  const [firstLine, ...rest] = raw.split(/\r?\n/);
-  const title = applyTelegramTitlePattern(template.titlePattern, firstLine.trim());
-  const description = applyTelegramDescriptionPattern(
-    template.descriptionPattern,
-    rest.join("\n").trim(),
-  );
-
-  try {
-    const card = await createTelegramMiniAppCard(
-      { id: link.userId },
-      {
-        listId: template.listId,
-        title,
-        description,
-        priority: template.defaultPriority,
-      },
-    );
-    await reply(
-      chatId,
-      threadId,
-      `Card created: <b>${escapeTelegramHtml(title)}</b>`,
-      {
-        inline_keyboard: [[{ text: "Open card", url: card.url }]],
-      },
-    );
-  } catch (error) {
-    await reply(
-      chatId,
-      threadId,
-      error instanceof Error
-        ? escapeTelegramHtml(error.message)
-        : "Could not create the card.",
-    );
-  }
-  return true;
 }
 
 async function handleCommand(message: TelegramMessage) {
@@ -811,42 +550,27 @@ async function handleCommand(message: TelegramMessage) {
 
   if (command === "/start") return handleStart(message);
   if (command === "/connect") return handleConnect(message, args);
-  if (command === "/new") return handleNew(message);
-  if (command === "/help") {
-    const connection = await findChatConnection(
-      String(message.chat.id),
-      message.message_thread_id ?? null,
-    );
+  if (command === "/help") return handleHelp(message);
+  if (command === "/new") {
     await reply(
       String(message.chat.id),
       message.message_thread_id ?? null,
-      connection
-        ? `Orbitask commands:\n\n/new — create a card\n/connect — reconnect this chat\n/help — show this message\n\nConnected to <b>${escapeTelegramHtml(connection.workspace.name)}</b>.`
-        : "Orbitask commands:\n\n/new — create a card\n/connect — connect this chat\n/help — show this message\n\nConnect this chat from Orbitask → Settings → Telegram.",
-      connection
-        ? await connectionActionMarkup({
-            workspaceId: connection.workspaceId,
-            boardId: connection.boardId,
-          })
-        : undefined,
+      "Creating cards from Telegram is no longer available. Use Orbitask directly.",
     );
-    return;
-  }
-
-  if (await handleTemplateCommand(message, command.slice(1), args)) {
     return;
   }
 
   await reply(
     String(message.chat.id),
     message.message_thread_id ?? null,
-    "Use /new to create a card, /connect to connect this chat, or /help for commands.",
+    "Use /connect to connect this chat or /help for help.",
   );
 }
 
-
-async function handleMyChatMember(update: NonNullable<TelegramUpdate["my_chat_member"]>) {
-  const { chat, from, old_chat_member, new_chat_member } = update;
+async function handleMyChatMember(
+  update: NonNullable<TelegramUpdate["my_chat_member"]>,
+) {
+  const { chat, old_chat_member, new_chat_member } = update;
   const chatId = String(chat.id);
   const status = new_chat_member.status;
   const previous = old_chat_member.status;
@@ -856,8 +580,14 @@ async function handleMyChatMember(update: NonNullable<TelegramUpdate["my_chat_me
     previous !== "member" &&
     previous !== "administrator"
   ) {
+    // Groups connect through the /start connect_<token> message delivered by
+    // Telegram's startgroup deep link, which carries the one-time token.
+    // Channels don't support start parameters, so match the latest pending
+    // workspace connection token.
+    if (chat.type !== "channel") return;
+
     const existing = await prisma.telegramConnection.findFirst({
-      where: { chatId, messageThreadId: null, isActive: true },
+      where: { chatId, isActive: true },
       select: { id: true },
     });
     if (existing) return;
@@ -865,10 +595,9 @@ async function handleMyChatMember(update: NonNullable<TelegramUpdate["my_chat_me
     const token = await prisma.telegramToken.findFirst({
       where: {
         purpose: "connect",
-        telegramUserId: String(from.id),
+        workspaceId: { not: null },
         usedAt: null,
         expiresAt: { gt: new Date() },
-        workspaceId: { not: null },
       },
       orderBy: { createdAt: "desc" },
       select: {
@@ -877,7 +606,6 @@ async function handleMyChatMember(update: NonNullable<TelegramUpdate["my_chat_me
         userId: true,
         workspaceId: true,
         boardId: true,
-        telegramUserId: true,
         expiresAt: true,
         usedAt: true,
       },
@@ -887,35 +615,14 @@ async function handleMyChatMember(update: NonNullable<TelegramUpdate["my_chat_me
       await reply(
         chatId,
         null,
-        "To connect this chat to Orbitask, open Orbitask → Settings → Telegram and click Add to group or Add to channel.",
+        "To connect this channel to Orbitask, open Orbitask → Settings → Telegram and click Connect destination.",
       );
       return;
     }
 
     try {
-      let threadId: number | null = null;
-      let topicName: string | null = null;
-
-      if (chat.type === "supergroup" && chat.is_forum) {
-        const topic = await createTelegramForumTopic(chatId, "Orbitask");
-        if (topic.ok && topic.result?.message_thread_id) {
-          threadId = topic.result.message_thread_id;
-          topicName = topic.result.name ?? "Orbitask";
-        } else {
-          console.error(
-            "Could not create the Orbitask forum topic",
-            topic.description,
-          );
-        }
-      }
-
-      const result = await createConnectionFromToken(
-        token,
-        chat,
-        threadId,
-        topicName,
-      );
-      await replyConnected(chat, threadId, result);
+      const result = await createConnectionFromToken(token, chat, null, null);
+      await replyConnected(chat, null, result);
     } catch (error) {
       await reply(
         chatId,
@@ -988,22 +695,6 @@ export async function POST(request: Request) {
     if (!message) return NextResponse.json({ ok: true });
 
     await rememberTopicFromMessage(message);
-
-    if (update.channel_post) {
-      // Channel posts cannot use the private-chat pending-token flow, so they
-      // must include the connect token directly.
-      const parts = (message.text ?? "").trim().split(/\s+/);
-      const command = parts[0]?.split("@")[0].toLowerCase();
-      if (command === "/connect") {
-        await handleConnect(message, parts.slice(1));
-      } else if (command === "/new") {
-        await handleNew(message);
-      } else if (command === "/start") {
-        await handleStart(message);
-      }
-      return NextResponse.json({ ok: true });
-    }
-
     await handleCommand(message);
   } catch (error) {
     console.error("Telegram webhook failed", error);

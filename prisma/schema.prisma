@@ -35,7 +35,6 @@ model User {
   notifications          Notification[]          @relation("NotificationRecipient")
   notificationActor      Notification[]          @relation("NotificationActor")
   notificationPreference NotificationPreference?
-  telegramLink           TelegramUserLink?
   telegramConnections    TelegramConnection[]    @relation("TelegramConnectionsCreated")
   telegramTokens         TelegramToken[]
 }
@@ -104,7 +103,6 @@ model Workspace {
   auditEvents AuditEvent[]
 
   telegramConnections TelegramConnection[]
-  telegramTemplates   TelegramTemplate[]
   telegramTokens      TelegramToken[]
   telegramBoardRoutes TelegramBoardRoute[]
 }
@@ -228,7 +226,6 @@ model Board {
   notifications Notification[]
 
   telegramConnections TelegramConnection[]
-  telegramTemplates   TelegramTemplate[]
   telegramTokens      TelegramToken[]
   telegramBoardRoute  TelegramBoardRoute?
 
@@ -321,8 +318,6 @@ model List {
 
   board Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
   cards Card[]
-
-  telegramTemplates TelegramTemplate[]
 
   @@index([boardId, position])
   @@index([boardId, archivedAt])
@@ -707,27 +702,6 @@ model TelegramConnection {
   @@index([workspaceId, isActive])
 }
 
-model TelegramTemplate {
-  id                 String   @id @default(cuid())
-  workspaceId        String
-  name               String
-  command            String?
-  boardId            String
-  listId             String
-  titlePattern       String   @default("{title}")
-  descriptionPattern String?
-  defaultPriority    Priority @default(NONE)
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
-
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  board     Board     @relation(fields: [boardId], references: [id], onDelete: Cascade)
-  list      List      @relation(fields: [listId], references: [id], onDelete: Cascade)
-
-  @@index([workspaceId])
-  @@index([boardId])
-}
-
 model TelegramToken {
   id             String    @id @default(cuid())
   tokenHash      String    @unique
@@ -735,7 +709,6 @@ model TelegramToken {
   userId         String
   workspaceId    String?
   boardId        String?
-  telegramUserId String?
   expiresAt      DateTime
   usedAt         DateTime?
   createdAt      DateTime  @default(now())
@@ -745,18 +718,8 @@ model TelegramToken {
   board     Board?     @relation(fields: [boardId], references: [id], onDelete: Cascade)
 
   @@index([userId, purpose, usedAt])
-  @@index([telegramUserId, purpose, usedAt])
+  @@index([purpose, usedAt, expiresAt])
   @@index([workspaceId])
-}
-
-model TelegramUserLink {
-  telegramUserId String   @id
-  userId         String   @unique
-  username       String?
-  firstName      String?
-  createdAt      DateTime @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model TelegramOutbox {

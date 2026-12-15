@@ -4,14 +4,12 @@ import { telegramConfigured } from "@/lib/telegram";
 
 export async function WorkspaceTelegramSection({
   workspaceId,
-  userId,
   canManage,
 }: {
   workspaceId: string;
-  userId: string;
   canManage: boolean;
 }) {
-  const data = await getWorkspaceTelegramSettings(workspaceId, userId);
+  const data = await getWorkspaceTelegramSettings(workspaceId);
 
   return (
     <WorkspaceTelegramPanel
@@ -21,9 +19,7 @@ export async function WorkspaceTelegramSection({
       connections={data.connections}
       boardConnections={data.boardConnections}
       boardRoutes={data.boardRoutes}
-      templates={data.templates}
       boards={data.boards}
-      link={data.link}
     />
   );
 }

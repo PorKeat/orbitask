@@ -46,7 +46,6 @@ export default async function WorkspaceSettingsPage({
       />
       <WorkspaceTelegramSection
         workspaceId={workspace.id}
-        userId={user.id}
         canManage={membership.role !== "MEMBER"}
       />
       <ArchivedBoards

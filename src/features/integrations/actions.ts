@@ -30,14 +30,7 @@ import {
   normalizeTelegramEvents,
   parseTelegramTopicLink,
   telegramChatIdWithoutPrefix,
-  validateTelegramPattern,
 } from "@/lib/telegram-shared";
-
-const prioritySchema = z.enum(["NONE", "LOW", "MEDIUM", "HIGH", "URGENT"]);
-const commandSchema = z
-  .string()
-  .trim()
-  .regex(/^[a-z0-9_]{1,32}$/, "Use lowercase letters, numbers, and underscores.");
 
 async function assertBoardAppearanceAccess(boardId: string, workspaceId?: string) {
   const { user, board, accessLevel } = await requireBoardAccess(boardId, "EDIT");
@@ -244,66 +237,6 @@ async function resolveTelegramTopicSelection(input: {
   };
 }
 
-export async function createTelegramConnectToken(input: {
-  workspaceId: string;
-  boardId?: string | null;
-}): Promise<ActionResult<{ token: string; deepLink: string; botUsername: string }>> {
-  return safeAction(async () => {
-    const data = z
-      .object({
-        workspaceId: z.string().min(1),
-        boardId: z.string().min(1).nullable().optional(),
-      })
-      .parse(input);
-
-    if (!telegramConfigured()) {
-      throw new Error(
-        "Telegram is not configured. Add TELEGRAM_BOT_TOKEN on the server first.",
-      );
-    }
-
-    let workspaceId = data.workspaceId;
-    if (data.boardId) {
-      const { board } = await assertBoardAppearanceAccess(
-        data.boardId,
-        data.workspaceId,
-      );
-      workspaceId = board.workspaceId;
-    } else {
-      await requireWorkspaceAccess(data.workspaceId, "ADMIN");
-    }
-
-    await ensureTelegramWebhook();
-    const botUsername = await getTelegramBotUsername();
-    if (!botUsername) {
-      throw new Error("Could not resolve the Telegram bot username.");
-    }
-
-    const user = await requireUser();
-    if (!checkRateLimit(`telegram-token:${user.id}`, 10, 10 * 60 * 1000)) {
-      throw new Error("Too many Telegram connection attempts. Try again in a few minutes.");
-    }
-    const token = createTelegramTokenValue();
-    await prisma.telegramToken.create({
-      data: {
-        tokenHash: hashTelegramToken(token),
-        purpose: "connect",
-        userId: user.id,
-        workspaceId,
-        boardId: data.boardId ?? null,
-        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
-      },
-    });
-
-    return {
-      token,
-      botUsername,
-      deepLink: `https://t.me/${botUsername}?start=connect_${token}`,
-    };
-  });
-}
-
-
 export async function createTelegramAddLinks(input: {
   workspaceId: string;
   boardId?: string | null;
@@ -340,15 +273,6 @@ export async function createTelegramAddLinks(input: {
     }
 
     const user = await requireUser();
-    const link = await prisma.telegramUserLink.findUnique({
-      where: { userId: user.id },
-      select: { telegramUserId: true },
-    });
-    if (!link) {
-      throw new Error(
-        "Link your Telegram account first, then add the bot to a group or channel.",
-      );
-    }
     if (!checkRateLimit(`telegram-token:${user.id}`, 10, 10 * 60 * 1000)) {
       throw new Error(
         "Too many Telegram connection attempts. Try again in a few minutes.",
@@ -369,14 +293,13 @@ export async function createTelegramAddLinks(input: {
         userId: user.id,
         workspaceId,
         boardId: data.boardId ?? null,
-        telegramUserId: link.telegramUserId,
         expiresAt: new Date(Date.now() + 15 * 60 * 1000),
       },
     });
 
     return {
       botUsername,
-      groupUrl: `https://t.me/${botUsername}?startgroup&admin=manage_topics`,
+      groupUrl: `https://t.me/${botUsername}?startgroup=connect_${token}&admin=manage_topics`,
       channelUrl: `https://t.me/${botUsername}?startchannel&admin=post_messages+edit_messages+delete_messages`,
     };
   });
@@ -414,49 +337,6 @@ export async function setTelegramBoardEnabled(input: {
     });
     revalidatePath(`/w/${data.workspaceId}/settings`);
     revalidatePath(`/b/${board.id}`);
-    return undefined;
-  });
-}
-
-export async function createTelegramLinkToken(): Promise<
-  ActionResult<{ token: string; deepLink: string; botUsername: string }>
-> {
-  return safeAction(async () => {
-    const user = await requireUser();
-    if (!telegramConfigured()) {
-      throw new Error(
-        "Telegram is not configured. Add TELEGRAM_BOT_TOKEN on the server first.",
-      );
-    }
-    await ensureTelegramWebhook();
-    const botUsername = await getTelegramBotUsername();
-    if (!botUsername) {
-      throw new Error("Could not resolve the Telegram bot username.");
-    }
-    if (!checkRateLimit(`telegram-token:${user.id}`, 10, 10 * 60 * 1000)) {
-      throw new Error("Too many Telegram link attempts. Try again in a few minutes.");
-    }
-    const token = createTelegramTokenValue();
-    await prisma.telegramToken.create({
-      data: {
-        tokenHash: hashTelegramToken(token),
-        purpose: "link",
-        userId: user.id,
-        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
-      },
-    });
-    return {
-      token,
-      botUsername,
-      deepLink: `https://t.me/${botUsername}?start=link_${token}`,
-    };
-  });
-}
-
-export async function unlinkTelegramAccount(): Promise<ActionResult<undefined>> {
-  return safeAction(async () => {
-    const user = await requireUser();
-    await prisma.telegramUserLink.deleteMany({ where: { userId: user.id } });
     return undefined;
   });
 }
@@ -913,158 +793,6 @@ export async function testTelegramConnection(
   });
 }
 
-const templateSchema = z.object({
-  name: z.string().trim().min(1, "Name is required").max(80),
-  command: z.string().trim().optional(),
-  boardId: z.string().min(1),
-  listId: z.string().min(1),
-  titlePattern: z.string().trim().min(1).max(250),
-  descriptionPattern: z.string().trim().max(4000).optional().nullable(),
-  defaultPriority: prioritySchema,
-});
-
-async function validateTemplateInput(
-  workspaceId: string,
-  input: z.infer<typeof templateSchema>,
-  excludeId?: string,
-) {
-  const titleError = validateTelegramPattern(input.titlePattern, ["title"]);
-  if (titleError) throw new Error(titleError);
-  if (!input.titlePattern.includes("{title}")) {
-    throw new Error("Title pattern must include {title}.");
-  }
-  const descriptionError = validateTelegramPattern(
-    input.descriptionPattern,
-    ["description"],
-  );
-  if (descriptionError) throw new Error(descriptionError);
-
-  let command: string | null = null;
-  if (input.command) {
-    command = commandSchema.parse(input.command);
-    const conflict = await prisma.telegramTemplate.findFirst({
-      where: {
-        workspaceId,
-        command,
-        ...(excludeId ? { NOT: { id: excludeId } } : {}),
-      },
-      select: { id: true },
-    });
-    if (conflict) {
-      throw new Error(`The /${command} command is already used by another template.`);
-    }
-  }
-
-  const board = await prisma.board.findFirst({
-    where: { id: input.boardId, workspaceId, archivedAt: null },
-    select: { id: true },
-  });
-  if (!board) throw new Error("Board not found in this workspace.");
-
-  const list = await prisma.list.findFirst({
-    where: {
-      id: input.listId,
-      boardId: input.boardId,
-      archivedAt: null,
-    },
-    select: { id: true },
-  });
-  if (!list) throw new Error("List not found on that board.");
-
-  return command;
-}
-
-export async function createTelegramTemplate(input: {
-  workspaceId: string;
-  name: string;
-  command?: string;
-  boardId: string;
-  listId: string;
-  titlePattern: string;
-  descriptionPattern?: string | null;
-  defaultPriority: z.infer<typeof prioritySchema>;
-}): Promise<ActionResult<{ id: string }>> {
-  return safeAction(async () => {
-    const workspaceId = z.string().min(1).parse(input.workspaceId);
-    await requireWorkspaceAccess(workspaceId, "ADMIN");
-    const data = templateSchema.parse(input);
-    const command = await validateTemplateInput(workspaceId, data);
-    const template = await prisma.telegramTemplate.create({
-      data: {
-        workspaceId,
-        name: data.name,
-        command,
-        boardId: data.boardId,
-        listId: data.listId,
-        titlePattern: data.titlePattern,
-        descriptionPattern: data.descriptionPattern?.trim() || null,
-        defaultPriority: data.defaultPriority,
-      },
-      select: { id: true },
-    });
-    revalidatePath(`/w/${workspaceId}/settings`);
-    return { id: template.id };
-  });
-}
-
-export async function updateTelegramTemplate(input: {
-  templateId: string;
-  name: string;
-  command?: string;
-  boardId: string;
-  listId: string;
-  titlePattern: string;
-  descriptionPattern?: string | null;
-  defaultPriority: z.infer<typeof prioritySchema>;
-}): Promise<ActionResult<undefined>> {
-  return safeAction(async () => {
-    const templateId = z.string().min(1).parse(input.templateId);
-    const existing = await prisma.telegramTemplate.findUnique({
-      where: { id: templateId },
-      select: { id: true, workspaceId: true },
-    });
-    if (!existing) throw new Error("Template not found.");
-    await requireWorkspaceAccess(existing.workspaceId, "ADMIN");
-    const data = templateSchema.parse(input);
-    const command = await validateTemplateInput(
-      existing.workspaceId,
-      data,
-      existing.id,
-    );
-    await prisma.telegramTemplate.update({
-      where: { id: existing.id },
-      data: {
-        name: data.name,
-        command,
-        boardId: data.boardId,
-        listId: data.listId,
-        titlePattern: data.titlePattern,
-        descriptionPattern: data.descriptionPattern?.trim() || null,
-        defaultPriority: data.defaultPriority,
-      },
-    });
-    revalidatePath(`/w/${existing.workspaceId}/settings`);
-    return undefined;
-  });
-}
-
-export async function deleteTelegramTemplate(
-  templateId: string,
-): Promise<ActionResult<undefined>> {
-  return safeAction(async () => {
-    const id = z.string().min(1).parse(templateId);
-    const existing = await prisma.telegramTemplate.findUnique({
-      where: { id },
-      select: { id: true, workspaceId: true },
-    });
-    if (!existing) return undefined;
-    await requireWorkspaceAccess(existing.workspaceId, "ADMIN");
-    await prisma.telegramTemplate.delete({ where: { id: existing.id } });
-    revalidatePath(`/w/${existing.workspaceId}/settings`);
-    return undefined;
-  });
-}
-
 export type BoardTelegramConnection = {
   id: string;
   boardId?: string | null;
@@ -1085,8 +813,6 @@ export type BoardTelegramSettingsData = {
   telegramConfigured: boolean;
   connections: BoardTelegramConnection[];
   workspaceConnections: BoardTelegramConnection[];
-  workspaceDefaultConnections: number;
-  telegramLinked: boolean;
   boardConnections: BoardTelegramConnection[];
   boardRoutes: Array<{ boardId: string; enabled: boolean }>;
 };
@@ -1102,8 +828,6 @@ export async function getBoardTelegramSettings(
       workspaceConnections,
       boardConnections,
       boardRoutes,
-      workspaceDefaultConnections,
-      telegramLink,
     ] = await Promise.all([
       prisma.telegramConnection.findMany({
         where: { boardId: board.id },
@@ -1165,17 +889,6 @@ export async function getBoardTelegramSettings(
         where: { workspaceId: board.workspaceId },
         select: { boardId: true, enabled: true },
       }),
-      prisma.telegramConnection.count({
-        where: {
-          workspaceId: board.workspaceId,
-          boardId: null,
-          isActive: true,
-        },
-      }),
-      prisma.telegramUserLink.findUnique({
-        where: { userId: user.id },
-        select: { telegramUserId: true },
-      }),
     ]);
     return {
       workspaceId: board.workspaceId,
@@ -1186,8 +899,6 @@ export async function getBoardTelegramSettings(
       workspaceConnections,
       boardConnections,
       boardRoutes,
-      workspaceDefaultConnections,
-      telegramLinked: Boolean(telegramLink),
     };
   });
 }

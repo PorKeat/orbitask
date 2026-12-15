@@ -53,32 +53,23 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import {
   clearTelegramBoardDestination,
   createTelegramAddLinks,
-  createTelegramLinkToken,
-  createTelegramTemplate,
   deleteTelegramConnection,
-  deleteTelegramTemplate,
   getBoardTelegramSettings,
   getTelegramTopicPicker,
   saveTelegramBoardTopic,
   setTelegramBoardEnabled,
   setTelegramDestinationTopic,
   testTelegramConnection,
-  unlinkTelegramAccount,
   updateTelegramConnection,
-  updateTelegramTemplate,
   type BoardTelegramSettingsData,
   type TelegramTopicPickerData,
   type TelegramTopicSelection,
 } from "@/features/integrations/actions";
 import {
-  applyTelegramDescriptionPattern,
-  applyTelegramTitlePattern,
   TELEGRAM_EVENT_OPTIONS,
-  telegramPriorityLabel,
   telegramTopicLabel,
 } from "@/lib/telegram-shared";
 
@@ -95,40 +86,14 @@ type Connection = {
   isActive: boolean;
 };
 
-type TemplateItem = {
-  id: string;
-  name: string;
-  command: string | null;
-  boardId: string;
-  listId: string;
-  titlePattern: string;
-  descriptionPattern: string | null;
-  defaultPriority: string;
-  boardName: string;
-  listName: string;
-};
-
 type BoardOption = {
   id: string;
   name: string;
-  lists: Array<{ id: string; title: string }>;
 };
-
-type LinkInfo = {
-  telegramUserId: string;
-  username: string | null;
-  firstName: string | null;
-} | null;
 
 type ConnectInfo = {
   groupUrl: string;
   channelUrl: string;
-  botUsername: string;
-};
-
-type LinkTokenInfo = {
-  token: string;
-  deepLink: string;
   botUsername: string;
 };
 
@@ -907,258 +872,6 @@ function TopicPickerDialog({
   );
 }
 
-function TemplateDialog({
-  open,
-  onOpenChange,
-  workspaceId,
-  boards,
-  template,
-  onSaved,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  workspaceId: string;
-  boards: BoardOption[];
-  template: TemplateItem | null;
-  onSaved: () => void;
-}) {
-  const [name, setName] = useState(template?.name ?? "");
-  const [command, setCommand] = useState(template?.command ?? "");
-  const [boardId, setBoardId] = useState(
-    template?.boardId ?? boards[0]?.id ?? "",
-  );
-  const [listId, setListId] = useState(
-    template?.listId ?? boards[0]?.lists[0]?.id ?? "",
-  );
-  const [titlePattern, setTitlePattern] = useState(
-    template?.titlePattern ?? "{title}",
-  );
-  const [descriptionPattern, setDescriptionPattern] = useState(
-    template?.descriptionPattern ?? "",
-  );
-  const [priority, setPriority] = useState(
-    template?.defaultPriority ?? "NONE",
-  );
-  const [pending, startTransition] = useTransition();
-
-  useEffect(() => {
-    if (!open) return;
-    setName(template?.name ?? "");
-    setCommand(template?.command ?? "");
-    const initialBoard = template?.boardId ?? boards[0]?.id ?? "";
-    const board = boards.find((entry) => entry.id === initialBoard);
-    setBoardId(initialBoard);
-    setListId(template?.listId ?? board?.lists[0]?.id ?? "");
-    setTitlePattern(template?.titlePattern ?? "{title}");
-    setDescriptionPattern(template?.descriptionPattern ?? "");
-    setPriority(template?.defaultPriority ?? "NONE");
-  }, [open, template, boards]);
-
-  const selectedBoard = boards.find((board) => board.id === boardId);
-
-  function save() {
-    startTransition(async () => {
-      const payload = {
-        name,
-        command,
-        boardId,
-        listId,
-        titlePattern,
-        descriptionPattern: descriptionPattern || null,
-        defaultPriority: priority as
-          | "NONE"
-          | "LOW"
-          | "MEDIUM"
-          | "HIGH"
-          | "URGENT",
-      };
-      const result = template
-        ? await attempt(() =>
-            updateTelegramTemplate({ templateId: template.id, ...payload }),
-          )
-        : await attempt(() =>
-            createTelegramTemplate({ workspaceId, ...payload }),
-          );
-      if (!result) return;
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      toast.success(template ? "Template updated." : "Template created.");
-      onOpenChange(false);
-      onSaved();
-    });
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>
-            {template ? "Edit template" : "New card template"}
-          </DialogTitle>
-          <DialogDescription>
-            Presets appear as chips in the Telegram Mini App and prefill the
-            card form.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="telegram-template-name">Name</Label>
-              <Input
-                id="telegram-template-name"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                placeholder="Bug report"
-                maxLength={80}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="telegram-template-command">
-                Command (optional)
-              </Label>
-              <Input
-                id="telegram-template-command"
-                value={command}
-                onChange={(event) =>
-                  setCommand(
-                    event.target.value.replace(/^\//, "").toLowerCase(),
-                  )
-                }
-                placeholder="bug"
-                maxLength={32}
-              />
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label>Board</Label>
-              <Select
-                value={boardId}
-                onValueChange={(value) => {
-                  setBoardId(value);
-                  const nextBoard = boards.find((board) => board.id === value);
-                  setListId(nextBoard?.lists[0]?.id ?? "");
-                }}
-              >
-                <SelectTrigger aria-label="Template board">
-                  <SelectValue placeholder="Select a board" />
-                </SelectTrigger>
-                <SelectContent>
-                  {boards.map((board) => (
-                    <SelectItem key={board.id} value={board.id}>
-                      {board.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>List</Label>
-              <Select value={listId} onValueChange={setListId}>
-                <SelectTrigger aria-label="Template list">
-                  <SelectValue placeholder="Select a list" />
-                </SelectTrigger>
-                <SelectContent>
-                  {(selectedBoard?.lists ?? []).map((list) => (
-                    <SelectItem key={list.id} value={list.id}>
-                      {list.title}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="telegram-template-title">Title pattern</Label>
-            <Input
-              id="telegram-template-title"
-              value={titlePattern}
-              onChange={(event) => setTitlePattern(event.target.value)}
-              placeholder="[Bug] {title}"
-              maxLength={250}
-            />
-            <p className="text-[11px] text-muted-foreground">
-              Must include <code>{"{title}"}</code>. Example:{" "}
-              <code>[Bug] {"{title}"}</code>
-            </p>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="telegram-template-description">
-              Description pattern (optional)
-            </Label>
-            <Textarea
-              id="telegram-template-description"
-              value={descriptionPattern}
-              onChange={(event) => setDescriptionPattern(event.target.value)}
-              placeholder={"Reported via Telegram\n\n{description}"}
-              rows={3}
-              maxLength={4000}
-            />
-            <p className="text-[11px] text-muted-foreground">
-              Use <code>{"{description}"}</code> where the typed description
-              should go.
-            </p>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>Default priority</Label>
-            <Select value={priority} onValueChange={setPriority}>
-              <SelectTrigger aria-label="Template priority">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(["NONE", "LOW", "MEDIUM", "HIGH", "URGENT"] as const).map(
-                  (value) => (
-                    <SelectItem key={value} value={value}>
-                      {telegramPriorityLabel(value)}
-                    </SelectItem>
-                  ),
-                )}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="rounded-lg border border-border/60 bg-muted/30 p-3 text-xs">
-            <p className="font-medium">Mini App preview</p>
-            <p className="mt-1 font-semibold">
-              {applyTelegramTitlePattern(titlePattern, "")}
-              <span className="text-muted-foreground">Card title</span>
-            </p>
-            {descriptionPattern && (
-              <p className="mt-1 whitespace-pre-line text-muted-foreground">
-                {applyTelegramDescriptionPattern(
-                  descriptionPattern,
-                  "Details…",
-                )}
-              </p>
-            )}
-          </div>
-        </div>
-
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button
-            disabled={pending || !name.trim() || !boardId || !listId}
-            onClick={save}
-            className="gap-1.5"
-          >
-            {pending && <Loader2 className="size-3.5 animate-spin" />}
-            {template ? "Save template" : "Create template"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 function BoardRow({
   board,
   workspaceId,
@@ -1311,9 +1024,7 @@ export function WorkspaceTelegramPanel({
   connections,
   boardConnections,
   boardRoutes,
-  templates,
   boards,
-  link,
 }: {
   workspaceId: string;
   canManage: boolean;
@@ -1321,22 +1032,13 @@ export function WorkspaceTelegramPanel({
   connections: Connection[];
   boardConnections: Connection[];
   boardRoutes: Array<{ boardId: string; enabled: boolean }>;
-  templates: TemplateItem[];
   boards: BoardOption[];
-  link: LinkInfo;
 }) {
   const router = useRouter();
   const [connectOpen, setConnectOpen] = useState(false);
   const [connectInfo, setConnectInfo] = useState<ConnectInfo | null>(null);
   const [connectBaselineIds, setConnectBaselineIds] = useState<string[]>([]);
   const [connecting, startConnect] = useTransition();
-  const [linkInfo, setLinkInfo] = useState<LinkTokenInfo | null>(null);
-  const [linking, startLink] = useTransition();
-  const [templateOpen, setTemplateOpen] = useState(false);
-  const [editingTemplate, setEditingTemplate] = useState<TemplateItem | null>(
-    null,
-  );
-  const [deleteTemplateId, setDeleteTemplateId] = useState<string | null>(null);
   const [deleteConnectionId, setDeleteConnectionId] = useState<string | null>(
     null,
   );
@@ -1391,36 +1093,6 @@ export function WorkspaceTelegramPanel({
     }
   }
 
-  function beginLink() {
-    startLink(async () => {
-      const result = await attempt(() => createTelegramLinkToken());
-      if (!result) return;
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      setLinkInfo({
-        token: result.data.token,
-        deepLink: result.data.deepLink,
-        botUsername: result.data.botUsername,
-      });
-    });
-  }
-
-  function unlink() {
-    startLink(async () => {
-      const result = await attempt(() => unlinkTelegramAccount());
-      if (!result) return;
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      setLinkInfo(null);
-      toast.success("Telegram account unlinked.");
-      refresh();
-    });
-  }
-
   function confirmDeleteConnection() {
     if (!deleteConnectionId) return;
     const id = deleteConnectionId;
@@ -1437,22 +1109,6 @@ export function WorkspaceTelegramPanel({
     });
   }
 
-  function confirmDeleteTemplate() {
-    if (!deleteTemplateId) return;
-    const id = deleteTemplateId;
-    startDelete(async () => {
-      const result = await attempt(() => deleteTelegramTemplate(id));
-      if (!result) return;
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      setDeleteTemplateId(null);
-      toast.success("Template deleted.");
-      refresh();
-    });
-  }
-
   return (
     <div className="space-y-5">
       <section
@@ -1463,8 +1119,7 @@ export function WorkspaceTelegramPanel({
           <div>
             <h2 className="text-base font-semibold">Telegram</h2>
             <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              Publish board activity to Telegram and create cards from the
-              Telegram Mini App.
+              Publish board activity to Telegram groups and channels.
             </p>
           </div>
           {telegramConfigured ? (
@@ -1483,81 +1138,6 @@ export function WorkspaceTelegramPanel({
         )}
 
         <div className="mt-4 border-t border-border/60 pt-4">
-          {link ? (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-muted-foreground">
-                Linked as{" "}
-                <span className="font-medium text-foreground">
-                  {link.username
-                    ? `@${link.username}`
-                    : link.firstName ?? "Telegram user"}
-                </span>
-              </p>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-                disabled={linking}
-                onClick={unlink}
-              >
-                Unlink
-              </Button>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5">
-              <div className="min-w-0">
-                <p className="text-sm font-medium">Link your Telegram account</p>
-                <p className="text-xs text-muted-foreground">
-                  Needed to add destinations and create cards from the Mini App.
-                </p>
-                {linkInfo && (
-                  <div className="mt-2 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button asChild size="sm" className="gap-1.5">
-                        <a
-                          href={linkInfo.deepLink}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Open Telegram
-                          <ExternalLink className="size-3" />
-                        </a>
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={refresh}
-                        className="gap-1.5"
-                      >
-                        <RefreshCw className="size-3" />
-                        Refresh
-                      </Button>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      Or paste this code into the Mini App link screen:{" "}
-                      <code className="rounded bg-muted px-1">
-                        {linkInfo.token}
-                      </code>
-                    </p>
-                  </div>
-                )}
-              </div>
-              {!linkInfo && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!telegramConfigured || linking}
-                  onClick={beginLink}
-                >
-                  {linking && <Loader2 className="size-3.5 animate-spin" />}
-                  Link account
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="mt-5 border-t border-border/60 pt-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold">Destinations</h3>
@@ -1569,7 +1149,7 @@ export function WorkspaceTelegramPanel({
               <Button
                 size="sm"
                 className="gap-1.5"
-                disabled={!telegramConfigured || connecting || !link}
+                disabled={!telegramConfigured || connecting}
                 onClick={beginConnect}
               >
                 {connecting ? (
@@ -1646,89 +1226,6 @@ export function WorkspaceTelegramPanel({
           </div>
         )}
 
-        <div className="mt-5 border-t border-border/60 pt-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-semibold">Card templates</h3>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Quick presets for creating cards in the Telegram Mini App.
-              </p>
-            </div>
-            {canManage && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="gap-1.5"
-                disabled={boards.length === 0}
-                onClick={() => {
-                  setEditingTemplate(null);
-                  setTemplateOpen(true);
-                }}
-              >
-                <Plus className="size-3.5" />
-                New template
-              </Button>
-            )}
-          </div>
-
-          <div className="mt-3">
-            {templates.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                No templates yet. Add one like “Bug report” to prefill cards in
-                the Mini App.
-              </p>
-            ) : (
-              <div className="divide-y divide-border/50 overflow-hidden rounded-lg border border-border/60 bg-background/50">
-                {templates.map((template) => (
-                  <div
-                    key={template.id}
-                    className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-medium">{template.name}</p>
-                        {template.command && (
-                          <Badge variant="secondary" className="text-[10px]">
-                            /{template.command}
-                          </Badge>
-                        )}
-                        <Badge variant="outline" className="text-[10px]">
-                          {telegramPriorityLabel(template.defaultPriority)}
-                        </Badge>
-                      </div>
-                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                        {template.boardName} · {template.listName} ·{" "}
-                        {template.titlePattern}
-                      </p>
-                    </div>
-                    {canManage && (
-                      <div className="flex items-center gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            setEditingTemplate(template);
-                            setTemplateOpen(true);
-                          }}
-                        >
-                          Edit
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Delete ${template.name}`}
-                          onClick={() => setDeleteTemplateId(template.id)}
-                        >
-                          <Trash2 className="size-3.5" />
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
       </section>
 
       <ConnectDialog
@@ -1759,15 +1256,6 @@ export function WorkspaceTelegramPanel({
         onChanged={refresh}
       />
 
-      <TemplateDialog
-        open={templateOpen}
-        onOpenChange={setTemplateOpen}
-        workspaceId={workspaceId}
-        boards={boards}
-        template={editingTemplate}
-        onSaved={refresh}
-      />
-
       <AlertDialog
         open={Boolean(deleteConnectionId)}
         onOpenChange={(open) => {
@@ -1796,31 +1284,6 @@ export function WorkspaceTelegramPanel({
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog
-        open={Boolean(deleteTemplateId)}
-        onOpenChange={(open) => {
-          if (!open) setDeleteTemplateId(null);
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete template?</AlertDialogTitle>
-            <AlertDialogDescription>
-              It will disappear from the Telegram Mini App. Existing cards are
-              not affected.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={confirmDeleteTemplate}
-              disabled={deleting}
-            >
-              Delete template
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }
@@ -2016,13 +1479,6 @@ export function BoardTelegramDialog({
                 </div>
               )}
 
-              {!data.telegramLinked && (
-                <p className="rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-                  Link your Telegram account in Workspace Settings → Telegram
-                  before adding a board destination.
-                </p>
-              )}
-
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-muted-foreground">
                   {connections.length > 0
@@ -2056,11 +1512,7 @@ export function BoardTelegramDialog({
                     <Button
                       size="sm"
                       className="gap-1.5"
-                      disabled={
-                        !data.telegramConfigured ||
-                        !data.telegramLinked ||
-                        connecting
-                      }
+                      disabled={!data.telegramConfigured || connecting}
                       onClick={beginConnect}
                     >
                       {connecting ? (

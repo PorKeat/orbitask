@@ -1,11 +1,6 @@
 import "server-only";
 
-import {
-  createHash,
-  createHmac,
-  randomBytes,
-  timingSafeEqual,
-} from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 
 const DEFAULT_TELEGRAM_API = "https://api.telegram.org";
 
@@ -163,8 +158,8 @@ export async function getTelegramBotId(): Promise<number | null> {
 let webhookConfigured = false;
 
 /**
- * Best-effort self-configuration: register the webhook and the private-chat
- * "New card" Mini App menu button. Safe to call on every connect action.
+ * Best-effort self-configuration: register the webhook and clear any legacy
+ * bot menu button. Safe to call on every connect action.
  */
 export async function ensureTelegramWebhook() {
   if (!telegramConfigured() || webhookConfigured) return;
@@ -184,11 +179,7 @@ export async function ensureTelegramWebhook() {
     }
 
     const menu = await telegramApi("setChatMenuButton", {
-      menu_button: {
-        type: "web_app",
-        text: "New card",
-        web_app: { url: `${appUrl}/telegram/app` },
-      },
+      menu_button: { type: "default" },
     });
     if (!menu.ok) {
       console.error("Telegram setChatMenuButton failed", menu.description);
@@ -196,83 +187,5 @@ export async function ensureTelegramWebhook() {
   } catch (error) {
     webhookConfigured = false;
     console.error("Could not configure Telegram bot", error);
-  }
-}
-
-export type TelegramWebAppUser = {
-  id: string;
-  username?: string;
-  firstName?: string;
-  lastName?: string;
-};
-
-export function verifyTelegramInitData(initData: string):
-  | { ok: true; user: TelegramWebAppUser; authDate: number }
-  | { ok: false; error: string } {
-  const token = telegramBotToken();
-  if (!token) return { ok: false, error: "Telegram is not configured." };
-  if (!initData) return { ok: false, error: "Missing Telegram init data." };
-
-  const params = new URLSearchParams(initData);
-  const hash = params.get("hash");
-  if (!hash) return { ok: false, error: "Missing Telegram signature." };
-  params.delete("hash");
-
-  const entries = Array.from(params.entries()).sort(([a], [b]) =>
-    a < b ? -1 : a > b ? 1 : 0,
-  );
-  const dataCheckString = entries
-    .map(([key, value]) => `${key}=${value}`)
-    .join("\n");
-
-  const secretKey = createHmac("sha256", "WebAppData")
-    .update(token)
-    .digest();
-  const calculated = createHmac("sha256", secretKey)
-    .update(dataCheckString)
-    .digest("hex");
-
-  const expected = Buffer.from(hash, "hex");
-  const actual = Buffer.from(calculated, "hex");
-  if (
-    expected.length !== actual.length ||
-    !timingSafeEqual(expected, actual)
-  ) {
-    return { ok: false, error: "Invalid Telegram signature." };
-  }
-
-  const authDate = Number(params.get("auth_date") ?? 0);
-  const maxAgeSeconds = Number(process.env.TELEGRAM_INIT_DATA_MAX_AGE ?? 86_400);
-  if (!Number.isFinite(authDate) || authDate <= 0) {
-    return { ok: false, error: "Missing Telegram auth date." };
-  }
-  if (Date.now() / 1000 - authDate > maxAgeSeconds) {
-    return { ok: false, error: "Telegram session expired. Reopen the app." };
-  }
-
-  try {
-    const rawUser = params.get("user");
-    if (!rawUser) return { ok: false, error: "Missing Telegram user." };
-    const user = JSON.parse(rawUser) as {
-      id?: number | string;
-      username?: string;
-      first_name?: string;
-      last_name?: string;
-    };
-    if (user.id === undefined || user.id === null) {
-      return { ok: false, error: "Missing Telegram user." };
-    }
-    return {
-      ok: true,
-      authDate: authDate,
-      user: {
-        id: String(user.id),
-        username: user.username,
-        firstName: user.first_name,
-        lastName: user.last_name,
-      },
-    };
-  } catch {
-    return { ok: false, error: "Invalid Telegram user payload." };
   }
 }
