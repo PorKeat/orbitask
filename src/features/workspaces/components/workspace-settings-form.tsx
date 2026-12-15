@@ -53,7 +53,6 @@ export function WorkspaceSettingsForm({
   membersCanCreateBoards,
   membersCanInvite,
   canManage,
-  isOwner,
 }: {
   workspaceId: string;
   name: string;
@@ -71,7 +70,6 @@ export function WorkspaceSettingsForm({
   membersCanCreateBoards: boolean;
   membersCanInvite: boolean;
   canManage: boolean;
-  isOwner: boolean;
 }) {
   const router = useRouter();
   const [nextName, setNextName] = useState(name);
@@ -84,7 +82,6 @@ export function WorkspaceSettingsForm({
   );
   const [canInvite, setCanInvite] = useState(membersCanInvite);
   const [pending, startTransition] = useTransition();
-  const [deleting, startDelete] = useTransition();
   const [logoUploading, setLogoUploading] = useState(false);
   const [removingLogo, startRemoveLogo] = useTransition();
   const logoInputRef = useRef<HTMLInputElement>(null);
@@ -150,19 +147,6 @@ export function WorkspaceSettingsForm({
         return;
       }
       toast.success("Workspace updated.");
-      router.refresh();
-    });
-  }
-
-  function remove() {
-    startDelete(async () => {
-      const result = await deleteWorkspace(workspaceId);
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      toast.success("Workspace deleted.");
-      router.push("/");
       router.refresh();
     });
   }
@@ -416,56 +400,85 @@ export function WorkspaceSettingsForm({
         )}
       </section>
 
-      <section className="rounded-xl border border-destructive/25 bg-destructive/5 p-5">
-        <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-destructive">
-          <AlertTriangle className="size-4" />
-          Danger zone
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Deleting this workspace permanently removes all of its boards, cards,
-          attachments, and invites.
-        </p>
 
-        <AlertDialog>
-          <AlertDialogTrigger asChild>
-            <Button
-              variant="destructive"
-              className="mt-4"
-              disabled={!isOwner || deleting}
+    </div>
+  );
+}
+
+
+export function WorkspaceDangerZone({
+  workspaceId,
+  isOwner,
+}: {
+  workspaceId: string;
+  isOwner: boolean;
+}) {
+  const router = useRouter();
+  const [deleting, startDelete] = useTransition();
+
+  function remove() {
+    startDelete(async () => {
+      const result = await deleteWorkspace(workspaceId);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Workspace deleted.");
+      router.push("/");
+      router.refresh();
+    });
+  }
+
+  return (
+    <section className="rounded-xl border border-destructive/25 bg-destructive/5 p-5">
+      <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-destructive">
+        <AlertTriangle className="size-4" />
+        Danger zone
+      </h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Deleting this workspace permanently removes all of its boards, cards,
+        attachments, and invites.
+      </p>
+
+      <AlertDialog>
+        <AlertDialogTrigger asChild>
+          <Button
+            variant="destructive"
+            className="mt-4"
+            disabled={!isOwner || deleting}
+          >
+            {deleting && <Loader2 className="size-4 animate-spin" />}
+            Delete workspace
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this workspace?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This cannot be undone. Every board, list, card, checklist, and
+              attachment will be deleted permanently.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deleting}
+              onClick={(event) => {
+                event.preventDefault();
+                remove();
+              }}
             >
               {deleting && <Loader2 className="size-4 animate-spin" />}
               Delete workspace
-            </Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Delete this workspace?</AlertDialogTitle>
-              <AlertDialogDescription>
-                This cannot be undone. Every board, list, card, checklist, and
-                attachment will be deleted permanently.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                disabled={deleting}
-                onClick={(event) => {
-                  event.preventDefault();
-                  remove();
-                }}
-              >
-                {deleting && <Loader2 className="size-4 animate-spin" />}
-                Delete workspace
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-        {!isOwner && (
-          <p className="mt-2 text-[11px] text-muted-foreground">
-            Only the workspace owner can delete it.
-          </p>
-        )}
-      </section>
-    </div>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      {!isOwner && (
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          Only the workspace owner can delete it.
+        </p>
+      )}
+    </section>
   );
 }

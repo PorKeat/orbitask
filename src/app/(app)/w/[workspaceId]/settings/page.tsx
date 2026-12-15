@@ -3,7 +3,10 @@ import { notFound } from "next/navigation";
 import { SectionHeader } from "@/components/section-header";
 import { ArchivedBoards } from "@/features/workspaces/components/archived-boards";
 import { WorkspaceTelegramSection } from "@/features/integrations/components/workspace-telegram-section";
-import { WorkspaceSettingsForm } from "@/features/workspaces/components/workspace-settings-form";
+import {
+  WorkspaceDangerZone,
+  WorkspaceSettingsForm,
+} from "@/features/workspaces/components/workspace-settings-form";
 import { requireUser } from "@/lib/auth";
 import { getArchivedBoards, getWorkspaceDetail } from "@/lib/queries";
 import { getMembership } from "@/lib/workspace-access";
@@ -40,7 +43,6 @@ export default async function WorkspaceSettingsPage({
         membersCanCreateBoards={workspace.membersCanCreateBoards}
         membersCanInvite={workspace.membersCanInvite}
         canManage={membership.role !== "MEMBER"}
-        isOwner={membership.role === "OWNER"}
       />
       <WorkspaceTelegramSection
         workspaceId={workspace.id}
@@ -50,6 +52,10 @@ export default async function WorkspaceSettingsPage({
       <ArchivedBoards
         boards={archivedBoards}
         canManage={membership.role !== "MEMBER"}
+      />
+      <WorkspaceDangerZone
+        workspaceId={workspace.id}
+        isOwner={membership.role === "OWNER"}
       />
     </div>
   );
