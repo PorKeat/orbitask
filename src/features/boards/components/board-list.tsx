@@ -1000,15 +1000,19 @@ function SortableCard({
       data-dragging={isDragging ? "" : undefined}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        "group relative",
-        isDragging && "opacity-0",
-        selecting && selected && "rounded-xl ring-2 ring-brand ring-offset-2 ring-offset-muted/25",
+        "group relative rounded-xl",
+        isDragging &&
+          "bg-brand/5 outline-1 outline-dashed outline-brand/50 -outline-offset-1 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200",
+        selecting &&
+          selected &&
+          "rounded-xl ring-2 ring-brand ring-offset-2 ring-offset-muted/25",
       )}
       onPointerDown={(event) => {
         if (!canEdit || event.button !== 0) return;
         listeners?.onPointerDown?.(event);
       }}
     >
+      <div className={cn(isDragging && "invisible")}>
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <button
@@ -1227,6 +1231,7 @@ function SortableCard({
           )}
         </ContextMenuContent>
       </ContextMenu>
+      </div>
 
       {!selecting && canEdit && (
         <button
@@ -1243,6 +1248,7 @@ function SortableCard({
           title={completed ? "Mark incomplete" : "Mark complete"}
           className={cn(
             "absolute top-1.5 right-1.5 z-10 grid size-6 place-items-center rounded-full border shadow-sm transition-[opacity,transform,background-color,border-color,color] duration-200 ease-out focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+            isDragging && "invisible",
             completed
               ? "scale-100 border-emerald-500 bg-emerald-500 text-white opacity-100"
               : "scale-75 border-border/80 bg-background/85 text-emerald-600 opacity-0 group-hover:scale-100 group-hover:opacity-100 group-focus-within:scale-100 group-focus-within:opacity-100 hover:border-emerald-500/70 max-sm:scale-100 max-sm:opacity-100",
@@ -1264,7 +1270,10 @@ function SortableCard({
           variant="secondary"
           size="icon-xs"
           data-drag-keyboard
-          className="pointer-events-none absolute top-1.5 left-1.5 z-10 h-5 w-auto rounded border border-border bg-background px-1 text-[10px] font-medium text-foreground opacity-0 shadow-sm focus-visible:pointer-events-auto focus-visible:opacity-100"
+          className={cn(
+            "pointer-events-none absolute top-1.5 left-1.5 z-10 h-5 w-auto rounded border border-border bg-background px-1 text-[10px] font-medium text-foreground opacity-0 shadow-sm focus-visible:pointer-events-auto focus-visible:opacity-100",
+            isDragging && "invisible",
+          )}
           aria-label={`Move ${card.title}`}
           {...attributes}
           {...listeners}

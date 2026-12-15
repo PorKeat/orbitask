@@ -13,6 +13,7 @@ import {
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DragMoveEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
 import {
@@ -180,6 +181,12 @@ export function BoardView({
     useState<BoardCard | null>(null);
   const [activeList, setActiveList] = useState<BoardList | null>(null);
   const [activeCard, setActiveCard] = useState<BoardCard | null>(null);
+  const [dragPreview, setDragPreview] = useState<{
+    cardId: string;
+    sourceListId: string;
+    targetListId: string;
+    index: number;
+  } | null>(null);
   const [addingList, setAddingList] = useState(false);
   const [listTitle, setListTitle] = useState("");
   const [creatingList, setCreatingList] = useState(false);
@@ -270,6 +277,38 @@ export function BoardView({
     ? (filtered.get(activeList.id) ?? activeList.cards)
     : [];
 
+  const renderedCards = useMemo(() => {
+    const map = new Map<string, BoardCard[]>();
+    const draggedCard = dragPreview
+      ? allCards.find((card) => card.id === dragPreview.cardId)
+      : null;
+
+    for (const list of lists) {
+      const base = filtered.get(list.id) ?? list.cards;
+      if (!dragPreview) {
+        map.set(list.id, base);
+        continue;
+      }
+
+      const withoutDragged = base.filter(
+        (card) => card.id !== dragPreview.cardId,
+      );
+      if (list.id === dragPreview.targetListId && draggedCard) {
+        const inserted = [...withoutDragged];
+        const insertAt = Math.max(
+          0,
+          Math.min(dragPreview.index, inserted.length),
+        );
+        inserted.splice(insertAt, 0, draggedCard);
+        map.set(list.id, inserted);
+      } else {
+        map.set(list.id, withoutDragged);
+      }
+    }
+
+    return map;
+  }, [allCards, dragPreview, filtered, lists]);
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, {
@@ -281,15 +320,32 @@ export function BoardView({
     document.body.style.cursor = "grabbing";
     const data = event.active.data.current;
     if (data?.type === "card") {
-      setActiveCard(
-        allCards.find((card) => card.id === event.active.id) ?? null,
-      );
+      const card =
+        allCards.find((item) => item.id === event.active.id) ?? null;
+      setActiveCard(card);
       setActiveList(null);
+      if (card) {
+        const visible =
+          filtered.get(card.listId) ??
+          lists.find((list) => list.id === card.listId)?.cards ??
+          [];
+        const index = Math.max(
+          0,
+          visible.findIndex((item) => item.id === card.id),
+        );
+        setDragPreview({
+          cardId: card.id,
+          sourceListId: card.listId,
+          targetListId: card.listId,
+          index,
+        });
+      }
     } else if (data?.type === "list") {
       setActiveList(
         lists.find((list) => list.id === event.active.id) ?? null,
       );
       setActiveCard(null);
+      setDragPreview(null);
     }
   }
 
@@ -297,6 +353,72 @@ export function BoardView({
     document.body.style.cursor = "";
     setActiveCard(null);
     setActiveList(null);
+    setDragPreview(null);
+  }
+
+  function updateCardPreview(event: DragMoveEvent) {
+    const { active, over } = event;
+    if (!over) return;
+    const activeData = active.data.current;
+    if (activeData?.type !== "card") return;
+
+    const activeId = String(active.id);
+    if (String(over.id) === activeId) return;
+
+    const overData = over.data.current;
+    let targetListId: string | null = null;
+    let overCardId: string | null = null;
+    if (overData?.type === "card") {
+      targetListId = overData.listId;
+      overCardId = String(over.id);
+    } else if (overData?.type === "list-end" || overData?.type === "list") {
+      targetListId = overData.listId;
+    }
+    if (!targetListId) return;
+
+    const targetBase = (
+      filtered.get(targetListId) ??
+      lists.find((list) => list.id === targetListId)?.cards ??
+      []
+    ).filter((card) => card.id !== activeId);
+
+    let insertIndex = targetBase.length;
+    if (overCardId) {
+      const overIndex = targetBase.findIndex((card) => card.id === overCardId);
+      if (overIndex >= 0) {
+        const overMiddle = over.rect.top + over.rect.height / 2;
+        const activator = event.activatorEvent;
+        const pointerY =
+          activator && "clientY" in activator
+            ? (activator as PointerEvent).clientY + event.delta.y
+            : (() => {
+                const activeRect =
+                  active.rect.current.translated ??
+                  active.rect.current.initial;
+                return activeRect
+                  ? activeRect.top + activeRect.height / 2
+                  : overMiddle;
+              })();
+        insertIndex = overIndex + (pointerY > overMiddle ? 1 : 0);
+      }
+    }
+
+    setDragPreview((current) => {
+      if (
+        current &&
+        current.cardId === activeId &&
+        current.targetListId === targetListId &&
+        current.index === insertIndex
+      ) {
+        return current;
+      }
+      return {
+        cardId: activeId,
+        sourceListId: activeData.listId as string,
+        targetListId,
+        index: insertIndex,
+      };
+    });
   }
 
   function moveListTo(oldIndex: number, newIndex: number) {
@@ -335,6 +457,7 @@ export function BoardView({
 
   function onDragEnd(event: DragEndEvent) {
     const { active, over } = event;
+    const preview = dragPreview;
     finishDrag();
     if (!over) return;
 
@@ -342,19 +465,15 @@ export function BoardView({
     const overData = over.data.current;
 
     if (activeData?.type === "card") {
+      if (!preview) return;
       const sourceList = lists.find(
-        (list) => list.id === activeData.listId,
+        (list) => list.id === preview.sourceListId,
       );
-      if (!sourceList) return;
+      const targetList = lists.find(
+        (list) => list.id === preview.targetListId,
+      );
+      if (!sourceList || !targetList) return;
 
-      let targetListId: string | null = null;
-      if (overData?.type === "card") targetListId = overData.listId;
-      if (overData?.type === "list-end") targetListId = overData.listId;
-      if (overData?.type === "list") targetListId = overData.listId;
-      if (!targetListId) return;
-
-      const targetList = lists.find((list) => list.id === targetListId);
-      if (!targetList) return;
       const card = sourceList.cards.find((item) => item.id === active.id);
       if (!card) return;
 
@@ -370,75 +489,51 @@ export function BoardView({
         return;
       }
 
-      if (sourceList.id === targetList.id) {
-        const oldIndex = sourceList.cards.findIndex(
-          (item) => item.id === active.id,
-        );
-        const newIndex =
-          overData?.type === "card"
-            ? sourceList.cards.findIndex((item) => item.id === over.id)
-            : sourceList.cards.length - 1;
-        if (oldIndex === newIndex || newIndex < 0) return;
-
-        const reordered = arrayMove(sourceList.cards, oldIndex, newIndex);
-        const previous = reordered[newIndex - 1]?.position ?? null;
-        const next = reordered[newIndex + 1]?.position ?? null;
-        const position = generateKeyBetween(previous, next);
-        const updated = reordered.map((item) =>
-          item.id === active.id ? { ...item, position } : item,
-        );
-        setLists((current) =>
-          current.map((list) =>
-            list.id === sourceList.id ? { ...list, cards: updated } : list,
-          ),
-        );
-        if (!navigator.onLine) {
-          void enqueueOfflineMutation(currentUser.id, {
-            type: "move-card",
-            payload: { cardId: card.id, listId: targetList.id, position },
-          });
-          toast.success("Card move queued for sync.");
-          return;
-        }
-        void moveCard({
-          cardId: card.id,
-          listId: targetList.id,
-          position,
-        }).then((result) => {
-          if (!result.ok) toast.error(result.error);
-          router.refresh();
-        });
-        return;
-      }
-
-      const targetCards = [...targetList.cards];
-      const insertAt =
-        overData?.type === "card"
-          ? Math.max(
-              0,
-              targetCards.findIndex((item) => item.id === over.id),
-            )
-          : targetCards.length;
+      const targetCards = targetList.cards.filter(
+        (item) => item.id !== card.id,
+      );
+      const insertAt = Math.max(
+        0,
+        Math.min(preview.index, targetCards.length),
+      );
       const previous = targetCards[insertAt - 1]?.position ?? null;
       const next = targetCards[insertAt]?.position ?? null;
       const position = generateKeyBetween(previous, next);
       const movedCard = { ...card, listId: targetList.id, position };
-      targetCards.splice(insertAt, 0, movedCard);
+      const updatedTargetCards = [...targetCards];
+      updatedTargetCards.splice(insertAt, 0, movedCard);
 
-      setLists((current) =>
-        current.map((list) => {
-          if (list.id === sourceList.id) {
-            return {
-              ...list,
-              cards: list.cards.filter((item) => item.id !== card.id),
-            };
-          }
-          if (list.id === targetList.id) {
-            return { ...list, cards: targetCards };
-          }
-          return list;
-        }),
-      );
+      if (sourceList.id === targetList.id) {
+        const originalIds = sourceList.cards.map((item) => item.id);
+        if (
+          updatedTargetCards.length === originalIds.length &&
+          updatedTargetCards.every((item, index) => item.id === originalIds[index])
+        ) {
+          return;
+        }
+        setLists((current) =>
+          current.map((list) =>
+            list.id === targetList.id
+              ? { ...list, cards: updatedTargetCards }
+              : list,
+          ),
+        );
+      } else {
+        setLists((current) =>
+          current.map((list) => {
+            if (list.id === sourceList.id) {
+              return {
+                ...list,
+                cards: list.cards.filter((item) => item.id !== card.id),
+              };
+            }
+            if (list.id === targetList.id) {
+              return { ...list, cards: updatedTargetCards };
+            }
+            return list;
+          }),
+        );
+      }
 
       if (!navigator.onLine) {
         void enqueueOfflineMutation(currentUser.id, {
@@ -664,6 +759,8 @@ export function BoardView({
         sensors={sensors}
         collisionDetection={closestCorners}
         onDragStart={onDragStart}
+        onDragOver={updateCardPreview}
+        onDragMove={updateCardPreview}
         onDragEnd={onDragEnd}
         onDragCancel={finishDrag}
       >
@@ -676,7 +773,7 @@ export function BoardView({
               <SortableList
                 key={list.id}
                 list={list}
-                cards={filtered.get(list.id) ?? list.cards}
+                cards={renderedCards.get(list.id) ?? list.cards}
                 index={index}
                 total={lists.length}
                 boardId={board.id}
