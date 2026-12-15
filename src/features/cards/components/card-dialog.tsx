@@ -151,6 +151,7 @@ import {
   toggleChecklistItem,
   updateCard,
 } from "@/features/cards/actions";
+import { CardCover } from "@/features/cards/components/card-cover";
 import { CardWorkflowActions } from "@/features/cards/components/card-workflow-actions";
 import { UserAvatar } from "@/components/user-avatar";
 import {
@@ -911,21 +912,19 @@ export function CardDialog({
             {cover && (
               <button
                 type="button"
+                aria-label="Open cover image"
                 onClick={() => {
                   const index = imageAttachments.findIndex((item) => item.id === cover.id);
                   if (index >= 0) setLightboxIndex(index);
                 }}
-                className="relative block h-36 w-full shrink-0 bg-black/30 sm:h-44"
+                className="relative block h-36 w-full shrink-0 overflow-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:h-44"
               >
-                <Image
-                  src={`/api/files/${cover.id}`}
-                  alt=""
-                  fill
+                <CardCover
+                  attachmentId={cover.id}
+                  className="h-full w-full"
                   sizes="(max-width: 768px) 100vw, 768px"
-                  unoptimized
-                  className="object-cover"
+                  thumb={false}
                 />
-                <span className="absolute inset-0 bg-gradient-to-t from-black/45 to-transparent" />
               </button>
             )}
 

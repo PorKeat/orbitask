@@ -8,7 +8,6 @@ import {
   useTransition,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -92,6 +91,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
 import { UserAvatar } from "@/components/user-avatar";
 import { archiveCard, createCard, updateCard } from "@/features/cards/actions";
+import { CardCover } from "@/features/cards/components/card-cover";
 import {
   archiveList,
   clearCompletedCards,
@@ -1029,16 +1029,11 @@ function SortableCard({
           </span>
         )}
         {previewImage && (
-          <span className="relative block h-32 w-full bg-black/20">
-            <Image
-              src={`/api/files/${previewImage.id}?thumb=1`}
-              alt=""
-              fill
-              sizes="286px"
-              unoptimized
-              className="object-cover"
-            />
-          </span>
+          <CardCover
+            attachmentId={previewImage.id}
+            className="h-32 w-full"
+            sizes="286px"
+          />
         )}
 
         <span className="block p-3.5" data-card-body>
