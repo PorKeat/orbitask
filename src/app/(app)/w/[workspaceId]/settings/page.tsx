@@ -27,7 +27,7 @@ export default async function WorkspaceSettingsPage({
   if (!workspace) notFound();
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-24">
       <SectionHeader
         title="Settings"
         description="Manage how this workspace looks and who controls it."

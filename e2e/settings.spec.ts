@@ -100,6 +100,17 @@ test("settings control appearance and workspace defaults", async ({ page }) => {
   await page
     .locator("#workspace-description")
     .fill("A workspace configured by the settings test.");
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  const leaveDialog = page.getByRole("alertdialog");
+  await expect(
+    leaveDialog.getByRole("heading", { name: "Leave without saving?" }),
+  ).toBeVisible();
+  await leaveDialog.getByRole("button", { name: "Stay here" }).click();
+  await expect(page).toHaveURL(new RegExp(`/w/${workspaceId}/settings`));
+  await expect(page.locator("#workspace-description")).toHaveValue(
+    "A workspace configured by the settings test.",
+  );
   await page.getByRole("combobox", { name: "Default visibility" }).click();
   await page.getByRole("option", { name: "Private" }).click();
   await page
@@ -111,9 +122,7 @@ test("settings control appearance and workspace defaults", async ({ page }) => {
   await page
     .getByRole("switch", { name: "Members can create boards" })
     .click();
-  await page
-    .getByRole("button", { name: "Save workspace settings" })
-    .click();
+  await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Workspace updated.")).toBeVisible({
     timeout: 10_000,
   });

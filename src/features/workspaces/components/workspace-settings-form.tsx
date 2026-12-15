@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  CheckCircle2,
   ImagePlus,
   Loader2,
   Save,
@@ -41,6 +42,23 @@ import { BoardVisibilitySelect } from "@/features/boards/components/board-visibi
 import { deleteWorkspace, removeWorkspaceLogo, updateWorkspace } from "@/features/workspaces/actions";
 import { WORKSPACE_COLORS } from "@/lib/covers";
 import { workspaceLogoUrl } from "@/lib/workspace-logo";
+import { cn } from "@/lib/utils";
+
+type WorkspaceSettingsSnapshot = {
+  name: string;
+  color: string;
+  description: string;
+  defaultBoardVisibility: "PRIVATE" | "WORKSPACE" | "PUBLIC";
+  defaultMethodology:
+    | "KANBAN"
+    | "SCRUM"
+    | "SCRUMBAN"
+    | "AGILE"
+    | "WATERFALL"
+    | "HYBRID";
+  membersCanCreateBoards: boolean;
+  membersCanInvite: boolean;
+};
 
 export function WorkspaceSettingsForm({
   workspaceId,
@@ -81,11 +99,92 @@ export function WorkspaceSettingsForm({
     membersCanCreateBoards,
   );
   const [canInvite, setCanInvite] = useState(membersCanInvite);
+  const [saved, setSaved] = useState<WorkspaceSettingsSnapshot>(() => ({
+    name,
+    color,
+    description: description ?? "",
+    defaultBoardVisibility,
+    defaultMethodology,
+    membersCanCreateBoards,
+    membersCanInvite,
+  }));
   const [pending, startTransition] = useTransition();
   const [logoUploading, setLogoUploading] = useState(false);
   const [removingLogo, startRemoveLogo] = useTransition();
   const logoInputRef = useRef<HTMLInputElement>(null);
+  const allowLeaveRef = useRef(false);
+  const [pendingNavigation, setPendingNavigation] = useState<string | null>(
+    null,
+  );
   const logoImage = workspaceLogoUrl({ id: workspaceId, logoImagePath });
+
+  const dirty = useMemo(
+    () =>
+      nextName.trim() !== saved.name.trim() ||
+      nextColor.toLowerCase() !== saved.color.toLowerCase() ||
+      (nextDescription.trim() || "") !== saved.description.trim() ||
+      nextVisibility !== saved.defaultBoardVisibility ||
+      nextMethodology !== saved.defaultMethodology ||
+      canCreateBoards !== saved.membersCanCreateBoards ||
+      canInvite !== saved.membersCanInvite,
+    [
+      canCreateBoards,
+      canInvite,
+      nextColor,
+      nextDescription,
+      nextMethodology,
+      nextName,
+      nextVisibility,
+      saved,
+    ],
+  );
+
+  useEffect(() => {
+    if (!dirty) return;
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+      if (allowLeaveRef.current) return;
+      event.preventDefault();
+      event.returnValue = "";
+    }
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    function onDocumentClick(event: MouseEvent) {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const anchor = target.closest("a[href]");
+      if (!(anchor instanceof HTMLAnchorElement)) return;
+      if (anchor.target && anchor.target !== "_self") return;
+      if (anchor.hasAttribute("download")) return;
+      const url = new URL(anchor.href, window.location.href);
+      if (url.origin !== window.location.origin) return;
+      if (
+        url.pathname === window.location.pathname &&
+        url.search === window.location.search
+      ) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      setPendingNavigation(`${url.pathname}${url.search}${url.hash}`);
+    }
+    document.addEventListener("click", onDocumentClick, true);
+    return () =>
+      document.removeEventListener("click", onDocumentClick, true);
+  }, [dirty]);
 
   async function uploadLogo(file: File) {
     setLogoUploading(true);
@@ -127,16 +226,18 @@ export function WorkspaceSettingsForm({
   }
 
   function save() {
-    if (!nextName.trim()) {
+    const trimmedName = nextName.trim();
+    if (!trimmedName) {
       toast.error("Workspace name cannot be empty.");
       return;
     }
+    const trimmedDescription = nextDescription.trim();
     startTransition(async () => {
       const result = await updateWorkspace({
         workspaceId,
-        name: nextName,
+        name: trimmedName,
         color: nextColor,
-        description: nextDescription.trim() || null,
+        description: trimmedDescription || null,
         defaultBoardVisibility: nextVisibility,
         defaultMethodology: nextMethodology,
         membersCanCreateBoards: canCreateBoards,
@@ -146,9 +247,38 @@ export function WorkspaceSettingsForm({
         toast.error(result.error);
         return;
       }
+      setNextName(trimmedName);
+      setNextDescription(trimmedDescription);
+      setSaved({
+        name: trimmedName,
+        color: nextColor,
+        description: trimmedDescription,
+        defaultBoardVisibility: nextVisibility,
+        defaultMethodology: nextMethodology,
+        membersCanCreateBoards: canCreateBoards,
+        membersCanInvite: canInvite,
+      });
       toast.success("Workspace updated.");
       router.refresh();
     });
+  }
+
+  function discard() {
+    setNextName(saved.name);
+    setNextColor(saved.color);
+    setNextDescription(saved.description);
+    setNextVisibility(saved.defaultBoardVisibility);
+    setNextMethodology(saved.defaultMethodology);
+    setCanCreateBoards(saved.membersCanCreateBoards);
+    setCanInvite(saved.membersCanInvite);
+  }
+
+  function leaveWithoutSaving() {
+    const href = pendingNavigation;
+    setPendingNavigation(null);
+    if (!href) return;
+    allowLeaveRef.current = true;
+    window.location.assign(href);
   }
 
   return (
@@ -265,18 +395,6 @@ export function WorkspaceSettingsForm({
           </p>
         </div>
 
-        {canManage && (
-          <div className="mt-5 flex justify-end">
-            <Button onClick={save} disabled={pending} className="gap-1.5">
-              {pending ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Save className="size-4" />
-              )}
-              Save changes
-            </Button>
-          </div>
-        )}
       </section>
 
       <section className="rounded-xl border border-border/70 bg-card p-5">
@@ -386,21 +504,98 @@ export function WorkspaceSettingsForm({
           </label>
         </div>
 
-        {canManage && (
-          <div className="mt-5 flex justify-end">
-            <Button onClick={save} disabled={pending} className="gap-1.5">
-              {pending ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Save className="size-4" />
-              )}
-              Save workspace settings
-            </Button>
-          </div>
-        )}
       </section>
 
+      {canManage && (
+        <>
+          <div className="fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 lg:left-[240px] lg:px-8 2xl:px-10">
+            <div
+              className={cn(
+                "glass-overlay mx-auto flex w-full flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2.5 sm:flex-nowrap",
+                dirty && "ring-1 ring-amber-500/30",
+              )}
+            >
+              <div className="flex min-w-0 items-center gap-2 text-xs">
+                {dirty ? (
+                  <span className="flex min-w-0 items-center gap-1.5 font-medium text-amber-700 dark:text-amber-300">
+                    <span
+                      aria-hidden
+                      className="size-1.5 shrink-0 rounded-full bg-amber-500"
+                    />
+                    <span className="truncate">Unsaved changes</span>
+                    <span className="hidden truncate font-normal text-muted-foreground sm:inline">
+                      · Save before leaving this page
+                    </span>
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-1.5 text-muted-foreground">
+                    <CheckCircle2
+                      aria-hidden
+                      className="size-3.5 text-emerald-600 dark:text-emerald-400"
+                    />
+                    All changes saved
+                  </span>
+                )}
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {dirty && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={discard}
+                    disabled={pending}
+                  >
+                    Discard
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={save}
+                  disabled={!dirty || pending}
+                  className="gap-1.5"
+                >
+                  {pending ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <Save className="size-3.5" />
+                  )}
+                  Save changes
+                </Button>
+              </div>
+            </div>
+          </div>
 
+          <AlertDialog
+            open={Boolean(pendingNavigation)}
+            onOpenChange={(open) => {
+              if (!open) setPendingNavigation(null);
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  You have unsaved workspace changes. If you leave now, they
+                  will be lost.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Stay here</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={(event) => {
+                    event.preventDefault();
+                    leaveWithoutSaving();
+                  }}
+                >
+                  Leave without saving
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </>
+      )}
     </div>
   );
 }
