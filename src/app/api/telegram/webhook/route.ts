@@ -373,6 +373,15 @@ async function handleStart(message: TelegramMessage) {
       return;
     }
 
+    if (token.boardId) {
+      await reply(
+        chatId,
+        threadId,
+        "Secure topic link ready.\n\nOpen your workspace group, go to the topic you want this board to use, and send /connect there. This link expires in 15 minutes.",
+      );
+      return;
+    }
+
     const username = await getTelegramBotUsername();
     const rawToken = payload.slice("connect_".length);
     const keyboard = username

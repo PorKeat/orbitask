@@ -19,6 +19,8 @@ export async function WorkspaceTelegramSection({
       canManage={canManage}
       telegramConfigured={telegramConfigured()}
       connections={data.connections}
+      boardConnections={data.boardConnections}
+      boardRoutes={data.boardRoutes}
       templates={data.templates}
       boards={data.boards}
       link={data.link}

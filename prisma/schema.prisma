@@ -106,6 +106,7 @@ model Workspace {
   telegramConnections TelegramConnection[]
   telegramTemplates   TelegramTemplate[]
   telegramTokens      TelegramToken[]
+  telegramBoardRoutes TelegramBoardRoute[]
 }
 
 model WorkspaceMember {
@@ -229,6 +230,7 @@ model Board {
   telegramConnections TelegramConnection[]
   telegramTemplates   TelegramTemplate[]
   telegramTokens      TelegramToken[]
+  telegramBoardRoute  TelegramBoardRoute?
 
   @@index([workspaceId])
   @@index([workspaceId, archivedAt])
@@ -780,4 +782,19 @@ model TelegramOutbox {
 model TelegramUpdate {
   updateId   String   @id
   receivedAt DateTime @default(now())
+}
+
+model TelegramBoardRoute {
+  id          String   @id @default(cuid())
+  workspaceId String
+  boardId     String   @unique
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  board     Board     @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, boardId])
+  @@index([workspaceId])
 }

@@ -259,5 +259,8 @@ export async function createTelegramMiniAppCard(
     cardId: card.id,
     boardId: card.boardId,
     url: `${telegramAppUrl()}/b/${card.boardId}?card=${card.id}`,
+    title: data.title,
+    listName: list.title,
+    priority: data.priority ?? "NONE",
   };
 }

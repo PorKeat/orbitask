@@ -31,6 +31,12 @@ export async function enqueueTelegramAuditEvent(event: AuditEventInput) {
     const eventType = AUDIT_EVENT_TYPES[event.action];
     if (!eventType || !event.boardId) return;
 
+    const boardRoute = await prisma.telegramBoardRoute.findUnique({
+      where: { boardId: event.boardId },
+      select: { enabled: true, workspaceId: true },
+    });
+    if (boardRoute && !boardRoute.enabled) return;
+
     const boardConnections = await prisma.telegramConnection.findMany({
       where: {
         workspaceId: event.workspaceId,

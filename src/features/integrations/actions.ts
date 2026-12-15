@@ -198,6 +198,99 @@ export async function createTelegramAddLinks(input: {
   });
 }
 
+
+export async function setTelegramBoardEnabled(input: {
+  workspaceId: string;
+  boardId: string;
+  enabled: boolean;
+}): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const data = z
+      .object({
+        workspaceId: z.string().min(1),
+        boardId: z.string().min(1),
+        enabled: z.boolean(),
+      })
+      .parse(input);
+    await requireWorkspaceAccess(data.workspaceId, "ADMIN");
+    const board = await prisma.board.findFirst({
+      where: { id: data.boardId, workspaceId: data.workspaceId },
+      select: { id: true },
+    });
+    if (!board) throw new Error("Board not found in this workspace.");
+
+    await prisma.telegramBoardRoute.upsert({
+      where: { boardId: board.id },
+      create: {
+        workspaceId: data.workspaceId,
+        boardId: board.id,
+        enabled: data.enabled,
+      },
+      update: { enabled: data.enabled },
+    });
+    revalidatePath(`/w/${data.workspaceId}/settings`);
+    revalidatePath(`/b/${board.id}`);
+    return undefined;
+  });
+}
+
+export async function createTelegramBoardTopicLink(input: {
+  workspaceId: string;
+  boardId: string;
+}): Promise<ActionResult<{ deepLink: string; boardName: string }>> {
+  return safeAction(async () => {
+    const data = z
+      .object({
+        workspaceId: z.string().min(1),
+        boardId: z.string().min(1),
+      })
+      .parse(input);
+    const { user, board, accessLevel } = await requireBoardAccess(
+      data.boardId,
+      "EDIT",
+    );
+    if (board.workspaceId !== data.workspaceId) {
+      throw new Error("Board does not belong to this workspace.");
+    }
+    if (board.createdById !== user.id && accessLevel !== "MANAGE") {
+      throw new Error("You cannot manage Telegram alerts for this board.");
+    }
+    if (!telegramConfigured()) {
+      throw new Error("Telegram is not configured on this server.");
+    }
+    const link = await prisma.telegramUserLink.findUnique({
+      where: { userId: user.id },
+      select: { telegramUserId: true },
+    });
+    if (!link) {
+      throw new Error("Link your Telegram account first.");
+    }
+    if (!checkRateLimit(`telegram-token:${user.id}`, 10, 10 * 60 * 1000)) {
+      throw new Error("Too many Telegram connection attempts. Try again later.");
+    }
+    await ensureTelegramWebhook();
+    const botUsername = await getTelegramBotUsername();
+    if (!botUsername) throw new Error("Could not resolve the Telegram bot.");
+
+    const token = createTelegramTokenValue();
+    await prisma.telegramToken.create({
+      data: {
+        tokenHash: hashTelegramToken(token),
+        purpose: "connect",
+        userId: user.id,
+        workspaceId: board.workspaceId,
+        boardId: board.id,
+        telegramUserId: link.telegramUserId,
+        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+      },
+    });
+    return {
+      deepLink: `https://t.me/${botUsername}?start=connect_${token}`,
+      boardName: board.name,
+    };
+  });
+}
+
 export async function createTelegramLinkToken(): Promise<
   ActionResult<{ token: string; deepLink: string; botUsername: string }>
 > {
@@ -503,6 +596,17 @@ export type BoardTelegramSettingsData = {
   }>;
   workspaceDefaultConnections: number;
   telegramLinked: boolean;
+  boardConnections: Array<{
+    id: string;
+    boardId: string | null;
+    chatTitle: string | null;
+    topicName: string | null;
+    chatType: string;
+    messageThreadId: number | null;
+    events: string[];
+    isActive: boolean;
+  }>;
+  boardRoutes: Array<{ boardId: string; enabled: boolean }>;
 };
 
 export async function getBoardTelegramSettings(
@@ -511,9 +615,14 @@ export async function getBoardTelegramSettings(
   return safeAction(async () => {
     const id = z.string().min(1).parse(boardId);
     const { user, board, accessLevel } = await requireBoardAccess(id, "EDIT");
-    const [connections, workspaceDefaultConnections, telegramLink] =
-      await Promise.all([
-        prisma.telegramConnection.findMany({
+    const [
+      connections,
+      boardConnections,
+      boardRoutes,
+      workspaceDefaultConnections,
+      telegramLink,
+    ] = await Promise.all([
+      prisma.telegramConnection.findMany({
         where: { boardId: board.id },
         orderBy: { createdAt: "asc" },
         select: {
@@ -526,6 +635,28 @@ export async function getBoardTelegramSettings(
           isActive: true,
         },
       }),
+        prisma.telegramConnection.findMany({
+          where: {
+            workspaceId: board.workspaceId,
+            boardId: { not: null },
+            isActive: true,
+          },
+          orderBy: { createdAt: "asc" },
+          select: {
+            id: true,
+            boardId: true,
+            chatTitle: true,
+            topicName: true,
+            chatType: true,
+            messageThreadId: true,
+            events: true,
+            isActive: true,
+          },
+        }),
+        prisma.telegramBoardRoute.findMany({
+          where: { workspaceId: board.workspaceId },
+          select: { boardId: true, enabled: true },
+        }),
         prisma.telegramConnection.count({
           where: {
             workspaceId: board.workspaceId,
@@ -544,6 +675,8 @@ export async function getBoardTelegramSettings(
       canManage: board.createdById === user.id || accessLevel === "MANAGE",
       telegramConfigured: telegramConfigured(),
       connections,
+      boardConnections,
+      boardRoutes,
       workspaceDefaultConnections,
       telegramLinked: Boolean(telegramLink),
     };

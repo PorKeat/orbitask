@@ -49,8 +49,10 @@ import {
   createTelegramLinkToken,
   createTelegramTemplate,
   deleteTelegramConnection,
+  createTelegramBoardTopicLink,
   deleteTelegramTemplate,
   getBoardTelegramSettings,
+  setTelegramBoardEnabled,
   testTelegramConnection,
   unlinkTelegramAccount,
   updateTelegramConnection,
@@ -66,6 +68,7 @@ import {
 
 type Connection = {
   id: string;
+  boardId?: string | null;
   chatTitle: string | null;
   topicName: string | null;
   chatType: string;
@@ -359,6 +362,77 @@ function ConnectDialog({
   );
 }
 
+type TopicLinkInfo = {
+  deepLink: string;
+  boardName: string;
+};
+
+function TopicLinkDialog({
+  open,
+  onOpenChange,
+  info,
+  onRefresh,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  info: TopicLinkInfo | null;
+  onRefresh: () => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Route {info?.boardName ?? "board"} to a topic</DialogTitle>
+          <DialogDescription>
+            Each board can post to its own forum topic inside your workspace
+            group.
+          </DialogDescription>
+        </DialogHeader>
+
+        <ol className="space-y-2 text-sm text-muted-foreground">
+          <li>1. Open the Orbitask bot in Telegram.</li>
+          <li>2. Go to the topic in your workspace group.</li>
+          <li>
+            3. Send{" "}
+            <code className="rounded bg-muted px-1">/connect</code> in that
+            topic.
+          </li>
+        </ol>
+
+        {info && (
+          <Button asChild className="w-full gap-1.5" size="lg">
+            <a href={info.deepLink} target="_blank" rel="noreferrer">
+              Open Telegram
+              <ExternalLink className="size-3.5" />
+            </a>
+          </Button>
+        )}
+
+        <p className="text-xs text-muted-foreground">
+          The secure link expires in 15 minutes and only works for your linked
+          Telegram account.
+        </p>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
+          <Button
+            className="gap-1.5"
+            onClick={() => {
+              onRefresh();
+              onOpenChange(false);
+            }}
+          >
+            <RefreshCw className="size-3.5" />
+            Refresh
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function TemplateDialog({
   open,
   onOpenChange,
@@ -604,6 +678,8 @@ export function WorkspaceTelegramPanel({
   canManage,
   telegramConfigured,
   connections,
+  boardConnections,
+  boardRoutes,
   templates,
   boards,
   link,
@@ -612,6 +688,8 @@ export function WorkspaceTelegramPanel({
   canManage: boolean;
   telegramConfigured: boolean;
   connections: Connection[];
+  boardConnections: Connection[];
+  boardRoutes: Array<{ boardId: string; enabled: boolean }>;
   templates: TemplateItem[];
   boards: BoardOption[];
   link: LinkInfo;
@@ -631,6 +709,9 @@ export function WorkspaceTelegramPanel({
     null,
   );
   const [deleting, startDelete] = useTransition();
+  const [topicInfo, setTopicInfo] = useState<TopicLinkInfo | null>(null);
+  const [topicOpen, setTopicOpen] = useState(false);
+  const [boardBusy, startBoard] = useTransition();
 
   function refresh() {
     router.refresh();
@@ -706,6 +787,48 @@ export function WorkspaceTelegramPanel({
       }
       setDeleteTemplateId(null);
       toast.success("Template deleted.");
+      refresh();
+    });
+  }
+
+  function toggleBoardEnabled(boardId: string, enabled: boolean) {
+    startBoard(async () => {
+      const result = await setTelegramBoardEnabled({
+        workspaceId,
+        boardId,
+        enabled,
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      refresh();
+    });
+  }
+
+  function openTopicLink(boardId: string, boardName: string) {
+    startBoard(async () => {
+      const result = await createTelegramBoardTopicLink({
+        workspaceId,
+        boardId,
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      setTopicInfo({ deepLink: result.data.deepLink, boardName });
+      setTopicOpen(true);
+    });
+  }
+
+  function removeBoardConnection(connectionId: string) {
+    startBoard(async () => {
+      const result = await deleteTelegramConnection(connectionId);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Board will use the workspace destination.");
       refresh();
     });
   }
@@ -858,6 +981,80 @@ export function WorkspaceTelegramPanel({
         </div>
       </section>
 
+      {connections.length > 0 && (
+        <section className="rounded-xl border border-border/70 bg-card/80 p-5">
+          <div>
+            <h2 className="text-base font-semibold">Boards</h2>
+            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+              Every board uses the workspace group by default. Mute a board or
+              give it a dedicated topic.
+            </p>
+          </div>
+
+          <div className="mt-4 space-y-2">
+            {boards.map((board) => {
+              const route = boardRoutes.find(
+                (entry) => entry.boardId === board.id,
+              );
+              const enabled = route?.enabled ?? true;
+              const boardConnection = boardConnections.find(
+                (connection) => connection.boardId === board.id,
+              );
+
+              return (
+                <div
+                  key={board.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/60 px-3 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{board.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {!enabled
+                        ? "Muted"
+                        : boardConnection
+                          ? `Custom: ${connectionLabel(boardConnection)}`
+                          : "Workspace destination"}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {enabled &&
+                      (boardConnection ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 text-xs"
+                          disabled={!canManage || boardBusy}
+                          onClick={() => removeBoardConnection(boardConnection.id)}
+                        >
+                          Use workspace topic
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 text-xs"
+                          disabled={!canManage || boardBusy}
+                          onClick={() => openTopicLink(board.id, board.name)}
+                        >
+                          Choose topic
+                        </Button>
+                      ))}
+                    <Switch
+                      aria-label={`Telegram alerts for ${board.name}`}
+                      checked={enabled}
+                      disabled={!canManage || boardBusy}
+                      onCheckedChange={(value) =>
+                        toggleBoardEnabled(board.id, value)
+                      }
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       <section className="rounded-xl border border-border/70 bg-card/80 p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -951,6 +1148,13 @@ export function WorkspaceTelegramPanel({
         onRefresh={refresh}
       />
 
+      <TopicLinkDialog
+        open={topicOpen}
+        onOpenChange={setTopicOpen}
+        info={topicInfo}
+        onRefresh={refresh}
+      />
+
       <TemplateDialog
         open={templateOpen}
         onOpenChange={setTemplateOpen}
@@ -1036,6 +1240,9 @@ export function BoardTelegramDialog({
     null,
   );
   const [deleting, startDelete] = useTransition();
+  const [topicInfo, setTopicInfo] = useState<TopicLinkInfo | null>(null);
+  const [topicOpen, setTopicOpen] = useState(false);
+  const [boardBusy, startBoard] = useTransition();
 
   function load() {
     setLoading(true);

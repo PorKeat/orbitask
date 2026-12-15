@@ -1,12 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import Image from "next/image";
 import {
   AlertCircle,
   CheckCircle2,
   ExternalLink,
   Loader2,
+  LockKeyhole,
   Plus,
+  Sparkles,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -20,7 +23,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useTheme } from "@/components/theme-provider";
 import { DateField } from "@/features/boards/components/date-field";
+import { cn } from "@/lib/utils";
 import {
   applyTelegramDescriptionPattern,
   applyTelegramTitlePattern,
@@ -89,6 +94,9 @@ type CardResult = {
   cardId: string;
   boardId: string;
   url: string;
+  title?: string;
+  listName?: string;
+  priority?: string;
 };
 
 type ViewState =
@@ -99,7 +107,43 @@ type ViewState =
   | { kind: "form"; data: BootstrapData }
   | { kind: "success"; data: BootstrapData; card: CardResult };
 
+function MiniAppShell({ children }: { children: ReactNode }) {
+  return (
+    <div className="relative flex min-h-dvh flex-col overflow-hidden bg-background">
+      <div
+        aria-hidden
+        className="app-ambient pointer-events-none absolute inset-0"
+      />
+      <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-md flex-col">
+        <header className="flex items-center gap-2.5 border-b border-border/50 bg-background/65 px-4 py-3 backdrop-blur-xl">
+          <span className="grid size-8 shrink-0 place-items-center rounded-xl border border-border/60 bg-card/80 shadow-sm">
+            <Image
+              src="/brand/orbitask-mark.svg"
+              alt=""
+              width={20}
+              height={20}
+              className="size-5"
+            />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm leading-none font-semibold">Orbitask</p>
+            <p className="mt-1 text-[10px] text-muted-foreground">
+              Telegram Mini App
+            </p>
+          </div>
+          <span className="flex items-center gap-1 rounded-full border border-border/60 bg-card/70 px-2 py-1 text-[10px] font-medium text-muted-foreground">
+            <LockKeyhole className="size-2.5" />
+            Secure
+          </span>
+        </header>
+        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+      </div>
+    </div>
+  );
+}
+
 export function TelegramMiniApp() {
+  const { setTheme } = useTheme();
   const [view, setView] = useState<ViewState>({ kind: "loading" });
   const [initData, setInitData] = useState("");
   const [linkCode, setLinkCode] = useState("");
@@ -158,16 +202,12 @@ export function TelegramMiniApp() {
     webAppRef.current = webApp;
     webApp.ready();
     webApp.expand();
-    if (webApp.colorScheme === "dark") {
-      document.documentElement.classList.add("dark");
-      document.documentElement.style.colorScheme = "dark";
-    } else if (webApp.colorScheme === "light") {
-      document.documentElement.classList.remove("dark");
-      document.documentElement.style.colorScheme = "light";
+    if (webApp.colorScheme === "dark" || webApp.colorScheme === "light") {
+      setTheme(webApp.colorScheme);
     }
     setInitData(webApp.initData);
     void loadBootstrap(webApp.initData);
-  }, [loadBootstrap]);
+  }, [loadBootstrap, setTheme]);
 
   useEffect(() => {
     const mainButton = webAppRef.current?.MainButton;
@@ -217,78 +257,126 @@ export function TelegramMiniApp() {
 
   if (view.kind === "loading") {
     return (
-      <main className="grid min-h-dvh place-items-center px-4">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" />
-          Opening Orbitask…
+      <MiniAppShell>
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+          <span className="grid size-14 place-items-center rounded-2xl border border-border/60 bg-card shadow-sm">
+            <Image
+              src="/brand/orbitask-mark.svg"
+              alt=""
+              width={28}
+              height={28}
+              className="size-7 motion-safe:animate-pulse"
+            />
+          </span>
+          <p className="text-sm font-medium">Opening Orbitask…</p>
+          <Loader2 className="size-4 animate-spin text-muted-foreground" />
         </div>
-      </main>
+      </MiniAppShell>
     );
   }
 
   if (view.kind === "no-telegram") {
     return (
-      <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-3 px-5 text-center">
-        <h1 className="text-xl font-semibold">Open from Telegram</h1>
-        <p className="text-sm text-muted-foreground">
-          This page is the Orbitask Telegram Mini App. Open it from the Orbitask
-          bot&apos;s “New card” button.
-        </p>
-      </main>
+      <MiniAppShell>
+        <div className="flex flex-1 items-center px-4 py-10">
+          <div className="w-full rounded-3xl border border-border/60 bg-card p-6 text-center shadow-[0_24px_60px_-40px_rgba(15,23,42,0.4)]">
+            <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-muted">
+              <LockKeyhole className="size-5 text-muted-foreground" />
+            </span>
+            <h1 className="mt-4 text-xl font-semibold tracking-tight">
+              Open from Telegram
+            </h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              This is the Orbitask Telegram Mini App. Open it from the Orbitask
+              bot’s “New card” button.
+            </p>
+          </div>
+        </div>
+      </MiniAppShell>
     );
   }
 
   if (view.kind === "error") {
     return (
-      <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-3 px-5 text-center">
-        <AlertCircle className="size-6 text-destructive" />
-        <h1 className="text-lg font-semibold">Could not open Orbitask</h1>
-        <p className="text-sm text-muted-foreground">{view.message}</p>
-        <Button onClick={() => loadBootstrap(initData)}>Try again</Button>
-      </main>
+      <MiniAppShell>
+        <div className="flex flex-1 items-center px-4 py-10">
+          <div className="w-full rounded-3xl border border-border/60 bg-card p-6 text-center shadow-[0_24px_60px_-40px_rgba(15,23,42,0.4)]">
+            <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-destructive/10 text-destructive">
+              <AlertCircle className="size-5" />
+            </span>
+            <h1 className="mt-4 text-lg font-semibold">
+              Could not open Orbitask
+            </h1>
+            <p className="mt-2 text-sm text-muted-foreground">{view.message}</p>
+            <Button className="mt-5 w-full" onClick={() => loadBootstrap(initData)}>
+              Try again
+            </Button>
+          </div>
+        </div>
+      </MiniAppShell>
     );
   }
 
   if (view.kind === "link") {
     return (
-      <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 px-4 py-8">
-        <div className="rounded-2xl border border-border/70 bg-card p-5 shadow-sm">
-          <h1 className="text-lg font-semibold">Link your Orbitask account</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{view.message}</p>
-          <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
-            <li>Open Orbitask in your browser.</li>
-            <li>
-              Go to <b>Workspace Settings → Telegram</b> and click{" "}
-              <b>Link Telegram account</b>.
-            </li>
-            <li>Paste the code below.</li>
-          </ol>
-          <div className="mt-4 space-y-2">
-            <Label htmlFor="telegram-link-code">Link code</Label>
-            <Input
-              id="telegram-link-code"
-              value={linkCode}
-              onChange={(event) => setLinkCode(event.target.value)}
-              placeholder="Paste your link code"
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-            />
-            {linkError && (
-              <p className="text-xs text-destructive">{linkError}</p>
-            )}
-            <Button
-              className="w-full"
-              size="lg"
-              disabled={linking || !linkCode.trim()}
-              onClick={linkAccount}
-            >
-              {linking && <Loader2 className="size-4 animate-spin" />}
-              Link account
-            </Button>
+      <MiniAppShell>
+        <div className="flex flex-1 items-center px-4 py-8">
+          <div className="w-full rounded-3xl border border-border/60 bg-card p-5 shadow-[0_24px_60px_-40px_rgba(15,23,42,0.4)]">
+            <span className="grid size-11 place-items-center rounded-2xl bg-muted">
+              <LockKeyhole className="size-5 text-muted-foreground" />
+            </span>
+            <h1 className="mt-4 text-xl font-semibold tracking-tight">
+              Link your Orbitask account
+            </h1>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              {view.message}
+            </p>
+
+            <ol className="mt-5 space-y-3">
+              {[
+                "Open Orbitask in your browser.",
+                "Go to Workspace Settings → Telegram and click Link Telegram account.",
+                "Paste the code below.",
+              ].map((step, index) => (
+                <li key={step} className="flex gap-3">
+                  <span className="grid size-6 shrink-0 place-items-center rounded-full border border-border/60 bg-background text-[11px] font-semibold">
+                    {index + 1}
+                  </span>
+                  <span className="text-sm leading-relaxed text-muted-foreground">
+                    {step}
+                  </span>
+                </li>
+              ))}
+            </ol>
+
+            <div className="mt-5 space-y-2">
+              <Label htmlFor="telegram-link-code">Link code</Label>
+              <Input
+                id="telegram-link-code"
+                value={linkCode}
+                onChange={(event) => setLinkCode(event.target.value)}
+                placeholder="Paste your link code"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                className="h-11 rounded-xl"
+              />
+              {linkError && (
+                <p className="text-xs text-destructive">{linkError}</p>
+              )}
+              <Button
+                className="h-11 w-full rounded-xl"
+                size="lg"
+                disabled={linking || !linkCode.trim()}
+                onClick={linkAccount}
+              >
+                {linking && <Loader2 className="size-4 animate-spin" />}
+                Link account
+              </Button>
+            </div>
           </div>
         </div>
-      </main>
+      </MiniAppShell>
     );
   }
 
@@ -299,32 +387,53 @@ export function TelegramMiniApp() {
       else window.open(view.card.url, "_blank", "noopener,noreferrer");
     };
     return (
-      <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 px-4 py-8">
-        <div className="rounded-2xl border border-border/70 bg-card p-6 text-center shadow-sm">
-          <span className="mx-auto grid size-12 place-items-center rounded-full bg-primary/10 text-primary">
-            <CheckCircle2 className="size-6" />
-          </span>
-          <h1 className="mt-4 text-lg font-semibold">Card created</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Your card is ready on the board.
-          </p>
-          <div className="mt-5 flex flex-col gap-2">
-            <Button className="w-full gap-1.5" size="lg" onClick={openCard}>
-              Open card
-              <ExternalLink className="size-4" />
-            </Button>
-            <Button
-              variant="outline"
-              className="w-full gap-1.5"
-              size="lg"
-              onClick={() => setView({ kind: "form", data: view.data })}
-            >
-              <Plus className="size-4" />
-              Create another
-            </Button>
+      <MiniAppShell>
+        <div className="flex flex-1 items-center px-4 py-8">
+          <div className="w-full rounded-3xl border border-border/60 bg-card p-6 text-center shadow-[0_28px_70px_-42px_rgba(15,23,42,0.45)] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95 motion-safe:duration-300">
+            <span className="relative mx-auto grid size-16 place-items-center rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+              <span className="absolute inset-0 rounded-full ring-1 ring-emerald-500/20" />
+              <CheckCircle2 className="size-8" />
+            </span>
+            <h1 className="mt-5 text-xl font-semibold tracking-tight">
+              Card created
+            </h1>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              It’s ready in Orbitask.
+            </p>
+
+            <div className="mt-5 rounded-2xl border border-border/60 bg-muted/30 p-4 text-left">
+              <p className="text-sm font-semibold">
+                {view.card.title ?? "New card"}
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                <span>{view.card.listName ?? "Board"}</span>
+                <span aria-hidden>·</span>
+                <span>{telegramPriorityLabel(view.card.priority)}</span>
+              </div>
+            </div>
+
+            <div className="mt-5 flex flex-col gap-2">
+              <Button
+                className="h-11 w-full gap-1.5 rounded-xl"
+                size="lg"
+                onClick={openCard}
+              >
+                Open card
+                <ExternalLink className="size-4" />
+              </Button>
+              <Button
+                variant="outline"
+                className="h-11 w-full gap-1.5 rounded-xl"
+                size="lg"
+                onClick={() => setView({ kind: "form", data: view.data })}
+              >
+                <Plus className="size-4" />
+                Create another
+              </Button>
+            </div>
           </div>
         </div>
-      </main>
+      </MiniAppShell>
     );
   }
 
@@ -371,6 +480,7 @@ function CardForm({
   const [assigneeId, setAssigneeId] = useState("none");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [hasNativeButton, setHasNativeButton] = useState<boolean | null>(null);
 
   const board = data.boards.find((entry) => entry.id === boardId);
   const templates = data.templates.filter(
@@ -445,10 +555,14 @@ function CardForm({
         return;
       }
       webAppRef.current?.HapticFeedback?.notificationOccurred?.("success");
+      const result = payload as CardResult;
       onCreated({
-        cardId: (payload as CardResult).cardId,
-        boardId: (payload as CardResult).boardId,
-        url: (payload as CardResult).url,
+        cardId: result.cardId,
+        boardId: result.boardId,
+        url: result.url,
+        title: result.title,
+        listName: result.listName,
+        priority: result.priority,
       });
     } catch {
       setError("Could not reach Orbitask. Try again.");
@@ -479,186 +593,212 @@ function CardForm({
     };
   }, [submit, submitRef]);
 
+  useEffect(() => {
+    setHasNativeButton(Boolean(webAppRef.current?.MainButton));
+  }, [webAppRef]);
+
   if (data.boards.length === 0) {
     return (
-      <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-3 px-5 text-center">
-        <AlertCircle className="size-6 text-muted-foreground" />
-        <h1 className="text-lg font-semibold">No editable boards</h1>
-        <p className="text-sm text-muted-foreground">
-          Ask a workspace admin to give you edit access to a board, then reopen
-          this app.
-        </p>
-      </main>
+      <MiniAppShell>
+        <div className="flex flex-1 items-center px-4 py-10">
+          <div className="w-full rounded-3xl border border-border/60 bg-card p-6 text-center shadow-[0_24px_60px_-40px_rgba(15,23,42,0.4)]">
+            <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-muted">
+              <AlertCircle className="size-5 text-muted-foreground" />
+            </span>
+            <h1 className="mt-4 text-lg font-semibold">No editable boards</h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Ask a workspace admin to give you edit access to a board, then
+              reopen this app.
+            </p>
+          </div>
+        </div>
+      </MiniAppShell>
     );
   }
 
   return (
-    <main className="mx-auto w-full max-w-md px-4 py-5 pb-24">
-      <header className="mb-4">
-        <p className="text-[11px] font-medium text-muted-foreground">
-          Orbitask · Telegram
-        </p>
-        <h1 className="mt-0.5 text-xl font-semibold tracking-tight">
-          New card
-        </h1>
-      </header>
-
-      <div className="space-y-4 rounded-2xl border border-border/70 bg-card p-4 shadow-sm">
-        {templates.length > 0 && (
-          <div>
-            <p className="text-xs font-medium text-muted-foreground">
-              Templates
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {templates.map((template) => (
-                <button
-                  key={template.id}
-                  type="button"
-                  onClick={() => applyTemplate(template)}
-                  className={
-                    selectedTemplateId === template.id
-                      ? "rounded-full border border-primary bg-primary px-3 py-1 text-xs font-medium text-primary-foreground"
-                      : "rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-                  }
-                >
-                  {template.name}
-                </button>
-              ))}
+    <MiniAppShell>
+      <div className="flex flex-1 flex-col">
+        <div className="flex-1 px-4 pt-5 pb-6">
+          <div className="mb-5">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+              <Sparkles className="size-3.5" />
+              Quick capture
             </div>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight">
+              New card
+            </h1>
+            <p className="mt-1 truncate text-xs text-muted-foreground">
+              {board?.workspaceName} · {board?.name}
+            </p>
           </div>
-        )}
 
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label>Board</Label>
-            <Select
-              value={boardId}
-              onValueChange={(value) => {
-                setBoardId(value);
-                const nextBoard = data.boards.find(
-                  (entry) => entry.id === value,
-                );
-                setListId(nextBoard?.lists[0]?.id ?? "");
-                setSelectedTemplateId(null);
-                setAssigneeId("none");
-              }}
-            >
-              <SelectTrigger aria-label="Board">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {data.boards.map((entry) => (
-                  <SelectItem key={entry.id} value={entry.id}>
-                    {entry.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label>List</Label>
-            <Select value={listId} onValueChange={setListId}>
-              <SelectTrigger aria-label="List">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(board?.lists ?? []).map((list) => (
-                  <SelectItem key={list.id} value={list.id}>
-                    {list.title}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
+          {templates.length > 0 && (
+            <div className="-mx-4 mb-4 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="flex w-max gap-2">
+                {templates.map((template) => {
+                  const selected = selectedTemplateId === template.id;
+                  return (
+                    <button
+                      key={template.id}
+                      type="button"
+                      onClick={() => applyTemplate(template)}
+                      className={cn(
+                        "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring/70 focus-visible:outline-none",
+                        selected
+                          ? "border-foreground bg-foreground text-background"
+                          : "border-border/70 bg-card/85 text-foreground hover:bg-muted",
+                      )}
+                    >
+                      <Sparkles className="size-3.5" />
+                      {template.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
-        <div className="space-y-1.5">
-          <Label htmlFor="mini-card-title">Title</Label>
-          <Input
-            id="mini-card-title"
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder="What needs to be done?"
-            maxLength={250}
-            autoFocus={!templates.length}
-          />
-        </div>
+          <div className="space-y-4 rounded-3xl border border-border/60 bg-card p-4 shadow-[0_24px_70px_-46px_rgba(15,23,42,0.5)]">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Board</Label>
+                <Select
+                  value={boardId}
+                  onValueChange={(value) => {
+                    setBoardId(value);
+                    const nextBoard = data.boards.find(
+                      (entry) => entry.id === value,
+                    );
+                    setListId(nextBoard?.lists[0]?.id ?? "");
+                    setSelectedTemplateId(null);
+                    setAssigneeId("none");
+                  }}
+                >
+                  <SelectTrigger aria-label="Board" className="h-10 w-full rounded-xl">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {data.boards.map((entry) => (
+                      <SelectItem key={entry.id} value={entry.id}>
+                        {entry.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>List</Label>
+                <Select value={listId} onValueChange={setListId}>
+                  <SelectTrigger aria-label="List" className="h-10 w-full rounded-xl">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(board?.lists ?? []).map((list) => (
+                      <SelectItem key={list.id} value={list.id}>
+                        {list.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="mini-card-description">Description</Label>
-          <Textarea
-            id="mini-card-description"
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            placeholder="Add details…"
-            rows={4}
-            maxLength={5000}
-          />
-        </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="mini-card-title">Title</Label>
+              <Input
+                id="mini-card-title"
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                placeholder="What needs to be done?"
+                maxLength={250}
+                autoFocus={!templates.length}
+                className="h-12 rounded-xl text-base"
+              />
+            </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label>Priority</Label>
-            <Select value={priority} onValueChange={setPriority}>
-              <SelectTrigger aria-label="Priority">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(["NONE", "LOW", "MEDIUM", "HIGH", "URGENT"] as const).map(
-                  (value) => (
-                    <SelectItem key={value} value={value}>
-                      {telegramPriorityLabel(value)}
+            <div className="space-y-1.5">
+              <Label htmlFor="mini-card-description">Description</Label>
+              <Textarea
+                id="mini-card-description"
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                placeholder="Add context, links, or acceptance notes…"
+                rows={4}
+                maxLength={5000}
+                className="min-h-24 rounded-xl"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Priority</Label>
+                <Select value={priority} onValueChange={setPriority}>
+                  <SelectTrigger aria-label="Priority" className="h-10 w-full rounded-xl">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(["NONE", "LOW", "MEDIUM", "HIGH", "URGENT"] as const).map(
+                      (value) => (
+                        <SelectItem key={value} value={value}>
+                          {telegramPriorityLabel(value)}
+                        </SelectItem>
+                      ),
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Due date</Label>
+                <DateField
+                  value={dueDate}
+                  onChange={setDueDate}
+                  placeholder="No due date"
+                  ariaLabel="Due date"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Assignee</Label>
+              <Select value={assigneeId} onValueChange={setAssigneeId}>
+                <SelectTrigger aria-label="Assignee" className="h-10 w-full rounded-xl">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Unassigned</SelectItem>
+                  {(board?.members ?? []).map((member) => (
+                    <SelectItem key={member.id} value={member.id}>
+                      {member.name}
                     </SelectItem>
-                  ),
-                )}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label>Due date</Label>
-            <DateField
-              value={dueDate}
-              onChange={setDueDate}
-              placeholder="No due date"
-              ariaLabel="Due date"
-            />
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {error && (
+              <p className="flex items-start gap-1.5 rounded-xl bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+                {error}
+              </p>
+            )}
           </div>
         </div>
 
-        <div className="space-y-1.5">
-          <Label>Assignee</Label>
-          <Select value={assigneeId} onValueChange={setAssigneeId}>
-            <SelectTrigger aria-label="Assignee">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">Unassigned</SelectItem>
-              {(board?.members ?? []).map((member) => (
-                <SelectItem key={member.id} value={member.id}>
-                  {member.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        {error && (
-          <p className="flex items-start gap-1.5 rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">
-            <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
-            {error}
-          </p>
+        {hasNativeButton === false && (
+          <div className="sticky bottom-0 z-10 border-t border-border/50 bg-background/80 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] backdrop-blur-xl">
+            <Button
+              size="lg"
+              className="h-11 w-full rounded-xl"
+              disabled={submitting || !title.trim()}
+              onClick={() => void submit()}
+            >
+              {submitting && <Loader2 className="size-4 animate-spin" />}
+              Create card
+            </Button>
+          </div>
         )}
-
-        <Button
-          size="lg"
-          className="w-full"
-          disabled={submitting || !title.trim()}
-          onClick={() => void submit()}
-        >
-          {submitting && <Loader2 className="size-4 animate-spin" />}
-          Create card
-        </Button>
       </div>
-    </main>
+    </MiniAppShell>
   );
 }

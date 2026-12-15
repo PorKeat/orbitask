@@ -58,6 +58,7 @@ test("workspace Telegram settings connect a topic and manage templates", async (
   await page.locator("#board-name").fill(boardName);
   await page.getByRole("button", { name: "Create board" }).click();
   await page.waitForURL(/\/b\//, { timeout: 30_000 });
+  const boardId = new URL(page.url()).pathname.split("/")[2];
 
   const alice = await prisma.user.findUniqueOrThrow({
     where: { email: "alice@example.com" },
@@ -142,6 +143,68 @@ test("workspace Telegram settings connect a topic and manage templates", async (
   await expect(page.getByText("Settings Test Channel")).toBeVisible({
     timeout: 15_000,
   });
+
+  // Per-board controls and a secure topic link.
+  const boardSwitch = page.getByRole("switch", {
+    name: `Telegram alerts for ${boardName}`,
+  });
+  await expect(boardSwitch).toBeChecked();
+  await boardSwitch.click();
+  await expect(page.getByText("Muted")).toBeVisible();
+  await boardSwitch.click();
+  await expect(page.getByText("Workspace destination").first()).toBeVisible();
+
+  await page.getByRole("button", { name: "Choose topic" }).click();
+  const topicDialog = page.getByRole("dialog").filter({
+    hasText: `Route ${boardName} to a topic`,
+  });
+  const topicHref = await topicDialog
+    .getByRole("link", { name: /Open Telegram/ })
+    .getAttribute("href");
+  const topicToken = topicHref?.match(/start=connect_([^&]+)/)?.[1];
+  expect(topicToken).toBeTruthy();
+
+  await webhook({
+    update_id: updateBase + 3,
+    message: {
+      message_id: 503,
+      from: { id: 888, first_name: "Alice", username: "alice_settings" },
+      chat: { id: 888, type: "private" },
+      text: `/start connect_${topicToken}`,
+    },
+  });
+  await webhook({
+    update_id: updateBase + 4,
+    message: {
+      message_id: 504,
+      message_thread_id: 77,
+      is_topic_message: true,
+      from: { id: 888, first_name: "Alice", username: "alice_settings" },
+      chat: {
+        id: groupChatId,
+        type: "supergroup",
+        title: "Settings Test Group",
+        is_forum: true,
+      },
+      text: "/connect",
+    },
+  });
+  await topicDialog.getByRole("button", { name: "Refresh" }).click();
+  await expect(
+    page.getByText("Custom: Settings Test Group · Topic 77"),
+  ).toBeVisible({ timeout: 15_000 });
+
+  await page
+    .getByRole("button", { name: "Use workspace topic" })
+    .click();
+  await expect(
+    page.getByText("Workspace destination").first(),
+  ).toBeVisible({ timeout: 15_000 });
+  expect(
+    await prisma.telegramConnection.count({
+      where: { boardId },
+    }),
+  ).toBe(0);
 
   const comments = page
     .getByRole("checkbox", { name: "New comments" })
@@ -288,17 +351,6 @@ test("Telegram Mini App creates a card from a template and alerts the topic", as
         colorScheme: "light",
         ready() {},
         expand() {},
-        MainButton: {
-          setText() {},
-          show() {},
-          hide() {},
-          showProgress() {},
-          hideProgress() {},
-          enable() {},
-          disable() {},
-          onClick() {},
-          offClick() {},
-        },
       },
     };
   }, initData);

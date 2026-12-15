@@ -6,7 +6,8 @@ export async function getWorkspaceTelegramSettings(
   workspaceId: string,
   userId: string,
 ) {
-  const [connections, templates, boards, link] = await Promise.all([
+  const [connections, boardConnections, boardRoutes, templates, boards, link] =
+    await Promise.all([
     prisma.telegramConnection.findMany({
       where: { workspaceId, boardId: null },
       orderBy: { createdAt: "asc" },
@@ -19,6 +20,27 @@ export async function getWorkspaceTelegramSettings(
         events: true,
         isActive: true,
       },
+    }),
+    prisma.telegramConnection.findMany({
+      where: {
+        workspaceId,
+        boardId: { not: null },
+        isActive: true,
+      },
+      select: {
+        id: true,
+        boardId: true,
+        chatTitle: true,
+        topicName: true,
+        chatType: true,
+        messageThreadId: true,
+        events: true,
+        isActive: true,
+      },
+    }),
+    prisma.telegramBoardRoute.findMany({
+      where: { workspaceId },
+      select: { boardId: true, enabled: true },
     }),
     prisma.telegramTemplate.findMany({
       where: { workspaceId },
@@ -61,6 +83,8 @@ export async function getWorkspaceTelegramSettings(
 
   return {
     connections,
+    boardConnections,
+    boardRoutes,
     templates: templates.map((template) => ({
       id: template.id,
       name: template.name,
