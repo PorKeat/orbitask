@@ -117,6 +117,44 @@ test("workspace Telegram settings connect a topic and manage templates", async (
     timeout: 15_000,
   });
 
+  // A second /connect is helpful, not an error.
+  await webhook({
+    update_id: updateBase + 5,
+    message: {
+      message_id: 505,
+      from: { id: 888, first_name: "Alice", username: "alice_settings" },
+      chat: {
+        id: groupChatId,
+        type: "supergroup",
+        title: "Settings Test Group",
+        is_forum: true,
+      },
+      text: "/connect",
+    },
+  });
+  await expect
+    .poll(
+      async () => {
+        const messages = (await (
+          await fetch(`${API_BASE}/mock/messages`)
+        ).json()) as Array<{
+          text?: string;
+          reply_markup?: {
+            inline_keyboard?: Array<Array<{ text?: string }>>;
+          };
+        }>;
+        return messages.some(
+          (message) =>
+            message.text?.includes("already connected") &&
+            message.reply_markup?.inline_keyboard?.some((row) =>
+              row.some((button) => button.text === "Create card"),
+            ),
+        );
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+
   // Channel add link auto-connects via my_chat_member.
   await page.getByRole("button", { name: "Connect destination" }).click();
   const channelDialog = page.getByRole("dialog").filter({

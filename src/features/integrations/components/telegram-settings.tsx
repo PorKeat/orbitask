@@ -835,7 +835,10 @@ export function WorkspaceTelegramPanel({
 
   return (
     <div className="space-y-5">
-      <section className="rounded-xl border border-border/70 bg-card/80 p-5">
+      <section
+        id="telegram"
+        className="scroll-mt-24 rounded-xl border border-border/70 bg-card/80 p-5"
+      >
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h2 className="text-base font-semibold">Telegram</h2>
