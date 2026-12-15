@@ -490,24 +490,31 @@ export function BoardHeader({
                     Workspace members
                   </p>
                   <div className="space-y-2">
-                    {members.map((member) => (
-                      <div
-                        key={member.id}
-                        className="flex items-center gap-2 text-sm"
-                      >
-                        <UserAvatar
-                          name={member.user.name}
-                          image={member.user.image}
-                          size="sm"
-                        />
-                        <span className="min-w-0 flex-1 truncate">
-                          {member.user.name}
-                        </span>
-                        <span className="text-[11px] capitalize text-muted-foreground">
-                          {member.role.toLowerCase()}
-                        </span>
-                      </div>
-                    ))}
+                    {members.map((member) => {
+                      const online = onlineIds.has(member.user.id);
+                      return (
+                        <div
+                          key={member.id}
+                          className="flex items-center gap-2 text-sm"
+                        >
+                          <UserAvatar
+                            name={member.user.name}
+                            image={member.user.image}
+                            size="sm"
+                            online={online}
+                          />
+                          <span className="min-w-0 flex-1 truncate">
+                            {member.user.name}
+                            <span className="sr-only">
+                              {online ? " online" : " offline"}
+                            </span>
+                          </span>
+                          <span className="text-[11px] capitalize text-muted-foreground">
+                            {member.role.toLowerCase()}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 </PopoverContent>
               </Popover>
