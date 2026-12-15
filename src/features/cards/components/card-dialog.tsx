@@ -230,6 +230,137 @@ function numericCoordinate(value: string) {
   return Number.isFinite(number) ? number : null;
 }
 
+const RECURRENCE_LABELS: Record<string, string> = {
+  NONE: "Does not repeat",
+  DAILY: "Every day",
+  WEEKLY: "Every week",
+  MONTHLY: "Every month",
+};
+
+function ReadOnlyCardProperties({ card }: { card: BoardCard }) {
+  const chip =
+    "inline-flex h-7 max-w-full items-center gap-1.5 rounded-md border border-border/80 bg-background/70 px-2 text-xs font-medium text-foreground";
+  const dueDate = card.dueAt ? new Date(card.dueAt) : null;
+  const checklistTotal = card.checklists.reduce(
+    (total, checklist) => total + checklist.items.length,
+    0,
+  );
+  const checklistDone = card.checklists.reduce(
+    (total, checklist) =>
+      total + checklist.items.filter((item) => item.done).length,
+    0,
+  );
+  const hasProperties =
+    card.labels.length > 0 ||
+    card.members.length > 0 ||
+    card.priority !== "NONE" ||
+    Boolean(dueDate) ||
+    card.recurrence !== "NONE" ||
+    card.storyPoints !== null ||
+    Boolean(card.sprint) ||
+    Boolean(card.startDate) ||
+    checklistTotal > 0;
+  if (!hasProperties) return null;
+
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      {card.labels.slice(0, 4).map(({ label }) => (
+        <span
+          key={label.id}
+          title={label.name}
+          className="inline-flex h-5 max-w-[140px] items-center rounded-full px-2 text-[10px] font-medium shadow-sm ring-1 ring-foreground/10"
+          style={{
+            backgroundColor: label.color,
+            color: readableOn(label.color),
+          }}
+        >
+          <span className="truncate">{label.name}</span>
+        </span>
+      ))}
+      {card.labels.length > 4 && (
+        <span className="inline-flex h-5 items-center rounded-full border border-border/70 bg-background/60 px-1.5 text-[10px] font-medium text-muted-foreground">
+          +{card.labels.length - 4}
+        </span>
+      )}
+      {card.members.length > 0 && (
+        <span className={chip} title="Assignees">
+          <Users className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="flex -space-x-1">
+            {card.members.slice(0, 3).map(({ user }) => (
+              <UserAvatar
+                key={user.id}
+                name={user.name}
+                image={user.image}
+                size="xs"
+                className="ring-2 ring-background"
+              />
+            ))}
+          </span>
+          {card.members.length > 3 && (
+            <span className="text-[10px] text-muted-foreground">
+              +{card.members.length - 3}
+            </span>
+          )}
+        </span>
+      )}
+      {card.priority !== "NONE" && (
+        <span className={chip}>
+          <span
+            className={cn(
+              "size-2 shrink-0 rounded-full",
+              priorityMeta(card.priority).dot,
+            )}
+          />
+          {priorityMeta(card.priority).label}
+        </span>
+      )}
+      {dueDate && (
+        <span
+          className={cn(
+            chip,
+            isOverdue(dueDate) &&
+              !card.completed &&
+              "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300",
+          )}
+        >
+          <CalendarDays className="size-3.5 shrink-0" />
+          {formatDueDate(dueDate)}
+        </span>
+      )}
+      {card.recurrence !== "NONE" && (
+        <span className={chip}>
+          <Repeat className="size-3.5 shrink-0 text-muted-foreground" />
+          {RECURRENCE_LABELS[card.recurrence] ?? card.recurrence}
+        </span>
+      )}
+      {card.storyPoints !== null && (
+        <span className={chip}>
+          <Hash className="size-3.5 shrink-0 text-muted-foreground" />
+          {card.storyPoints} pts
+        </span>
+      )}
+      {card.sprint && (
+        <span className={chip}>
+          <ListTree className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="truncate">{card.sprint.name}</span>
+        </span>
+      )}
+      {card.startDate && (
+        <span className={chip}>
+          <CirclePlay className="size-3.5 shrink-0 text-muted-foreground" />
+          {format(new Date(card.startDate), "MMM d")}
+        </span>
+      )}
+      {checklistTotal > 0 && (
+        <span className={chip}>
+          <CheckSquare className="size-3.5 shrink-0 text-muted-foreground" />
+          {checklistDone}/{checklistTotal}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function CardDialog({
   open,
   onOpenChange,
@@ -381,6 +512,7 @@ export function CardDialog({
   const watching = card.watchers.length > 0;
 
   function saveTitle() {
+    if (!canEdit) return;
     const next = title.trim();
     if (!next) {
       setTitle(card.title);
@@ -402,6 +534,7 @@ export function CardDialog({
   }
 
   function saveDescription() {
+    if (!canEdit) return;
     if (description === card.description) {
       setEditingDescription(false);
       return;
@@ -441,7 +574,7 @@ export function CardDialog({
   }
 
   async function uploadFiles(files: File[]) {
-    if (files.length === 0) return;
+    if (!canEdit || files.length === 0) return;
 
     const accepted = files.filter((file) => {
       if (file.size > 15 * 1024 * 1024) {
@@ -499,6 +632,7 @@ export function CardDialog({
 
   const dropzone = useDropzone({
     onDrop: uploadFiles,
+    disabled: !canEdit,
     noClick: true,
     noKeyboard: false,
     maxSize: 15 * 1024 * 1024,
@@ -506,6 +640,7 @@ export function CardDialog({
   });
 
   function handlePaste(event: React.ClipboardEvent) {
+    if (!canEdit) return;
     const clipboard = event.clipboardData;
     const directFiles = Array.from(clipboard?.files ?? []);
     const itemFiles = Array.from(clipboard?.items ?? [])
@@ -842,6 +977,7 @@ export function CardDialog({
   }
 
   function openChecklist() {
+    if (!canEdit) return;
     setAddingChecklist(true);
     requestAnimationFrame(() => {
       document.getElementById("card-checklists")?.scrollIntoView({
@@ -875,10 +1011,10 @@ export function CardDialog({
     void (async () => {
       const nextTitle = title.trim();
       const tasks = [
-        ...(nextTitle && nextTitle !== card.title
+        ...(canEdit && nextTitle && nextTitle !== card.title
           ? [updateCard({ cardId: card.id, title: nextTitle })]
           : []),
-        ...(description !== card.description
+        ...(canEdit && description !== card.description
           ? [updateCard({ cardId: card.id, description })]
           : []),
       ];
@@ -1125,22 +1261,29 @@ export function CardDialog({
                 </div>
               </div>
 
-              <Textarea
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                onBlur={saveTitle}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.shiftKey) {
-                    event.preventDefault();
-                    event.currentTarget.blur();
-                  }
-                }}
-                rows={1}
-                maxLength={250}
-                placeholder="Card title"
-                className="field-sizing-content mt-0.5 min-h-8 max-h-32 resize-none rounded-md border-0 bg-transparent px-1 py-0.5 text-xl font-semibold tracking-tight shadow-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:ring-0 dark:bg-transparent"
-              />
+              {canEdit ? (
+                <Textarea
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                  onBlur={saveTitle}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.shiftKey) {
+                      event.preventDefault();
+                      event.currentTarget.blur();
+                    }
+                  }}
+                  rows={1}
+                  maxLength={250}
+                  placeholder="Card title"
+                  className="field-sizing-content mt-0.5 min-h-8 max-h-32 resize-none rounded-md border-0 bg-transparent px-1 py-0.5 text-xl font-semibold tracking-tight shadow-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:ring-0 dark:bg-transparent"
+                />
+              ) : (
+                <h2 className="mt-0.5 px-1 py-0.5 text-xl font-semibold tracking-tight break-words">
+                  {card.title}
+                </h2>
+              )}
 
+              {canEdit && (
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 <Popover open={labelsOpen} onOpenChange={setLabelsOpen}>
                   <PopoverTrigger asChild>
@@ -1641,6 +1784,8 @@ export function CardDialog({
                   </span>
                 )}
               </div>
+              )}
+              {!canEdit && <ReadOnlyCardProperties card={card} />}
             </header>
 
             {!canEdit && (
@@ -1666,7 +1811,7 @@ export function CardDialog({
                           Saved
                         </span>
                       )}
-                      {!editingDescription && description.trim() ? (
+                      {canEdit && !editingDescription && description.trim() ? (
                         <Button
                           type="button"
                           variant="ghost"
@@ -1682,7 +1827,7 @@ export function CardDialog({
                     </div>
                   </div>
 
-                  {editingDescription ? (
+                  {editingDescription && canEdit ? (
                     <div className="space-y-2">
                       <Textarea
                         value={description}
@@ -1756,7 +1901,7 @@ export function CardDialog({
                     </div>
                   ) : description.trim() ? (
                     <RichDescription text={description} />
-                  ) : (
+                  ) : canEdit ? (
                     <button
                       type="button"
                       onClick={() => setEditingDescription(true)}
@@ -1764,6 +1909,10 @@ export function CardDialog({
                     >
                       Add a more detailed description…
                     </button>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      No description.
+                    </p>
                   )}
                 </section>
 
@@ -1777,24 +1926,34 @@ export function CardDialog({
                       Agile / XP requires acceptance criteria before a story
                       enters active work.
                     </p>
-                    <Textarea
-                      aria-label="Acceptance criteria"
-                      value={acceptanceCriteria}
-                      onChange={(event) =>
-                        setAcceptanceCriteria(event.target.value)
-                      }
-                      onBlur={() => {
-                        const next = acceptanceCriteria.trim();
-                        if (next === (card.acceptanceCriteria ?? "")) return;
-                        saveCardField({
-                          cardId: card.id,
-                          acceptanceCriteria: next || null,
-                        });
-                      }}
-                      placeholder="As a user, I can… so that…"
-                      rows={3}
-                      className="min-h-20 resize-y border-border/70 bg-muted/20 text-sm leading-relaxed"
-                    />
+                    {canEdit ? (
+                      <Textarea
+                        aria-label="Acceptance criteria"
+                        value={acceptanceCriteria}
+                        onChange={(event) =>
+                          setAcceptanceCriteria(event.target.value)
+                        }
+                        onBlur={() => {
+                          const next = acceptanceCriteria.trim();
+                          if (next === (card.acceptanceCriteria ?? "")) return;
+                          saveCardField({
+                            cardId: card.id,
+                            acceptanceCriteria: next || null,
+                          });
+                        }}
+                        placeholder="As a user, I can… so that…"
+                        rows={3}
+                        className="min-h-20 resize-y border-border/70 bg-muted/20 text-sm leading-relaxed"
+                      />
+                    ) : (
+                      <p className="whitespace-pre-wrap rounded-lg border border-border/70 bg-muted/20 px-3 py-2 text-sm leading-relaxed">
+                        {card.acceptanceCriteria?.trim() || (
+                          <span className="text-muted-foreground">
+                            No acceptance criteria.
+                          </span>
+                        )}
+                      </p>
+                    )}
                   </section>
                 )}
 
@@ -1808,33 +1967,45 @@ export function CardDialog({
                       Hybrid tasks must link to a milestone before entering
                       active work.
                     </p>
-                    <Select
-                      value={card.milestoneId ?? "__none"}
-                      onValueChange={(next) =>
-                        saveCardField({
-                          cardId: card.id,
-                          milestoneId: next === "__none" ? null : next,
-                        })
-                      }
-                    >
-                      <SelectTrigger
-                        aria-label="Milestone"
-                        className="w-full"
+                    {canEdit ? (
+                      <Select
+                        value={card.milestoneId ?? "__none"}
+                        onValueChange={(next) =>
+                          saveCardField({
+                            cardId: card.id,
+                            milestoneId: next === "__none" ? null : next,
+                          })
+                        }
                       >
-                        <SelectValue placeholder="Choose a milestone" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none">No milestone</SelectItem>
-                        {milestones.map((milestone) => (
-                          <SelectItem
-                            key={milestone.id}
-                            value={milestone.id}
-                          >
-                            {milestone.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                        <SelectTrigger
+                          aria-label="Milestone"
+                          className="w-full"
+                        >
+                          <SelectValue placeholder="Choose a milestone" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__none">No milestone</SelectItem>
+                          {milestones.map((milestone) => (
+                            <SelectItem
+                              key={milestone.id}
+                              value={milestone.id}
+                            >
+                              {milestone.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <p className="rounded-lg border border-border/70 bg-muted/20 px-3 py-2 text-sm">
+                        {milestones.find(
+                          (milestone) => milestone.id === card.milestoneId,
+                        )?.name ?? (
+                          <span className="text-muted-foreground">
+                            No milestone.
+                          </span>
+                        )}
+                      </p>
+                    )}
                   </section>
                 )}
 
@@ -1880,54 +2051,67 @@ export function CardDialog({
                             >
                               {field.name}
                             </Label>
-                            {field.type === "SELECT" ? (
-                              <Select
-                                value={value || "__none"}
-                                onValueChange={(next) =>
-                                  saveCustomField(
-                                    field.id,
-                                    next === "__none" ? "" : next,
-                                  )
-                                }
-                              >
-                                <SelectTrigger
-                                  id={`field-${field.id}`}
-                                  className="h-8 w-full"
-                                >
-                                  <SelectValue placeholder="Choose…" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="__none">None</SelectItem>
-                                  {field.options.map((option) => (
-                                    <SelectItem key={option} value={option}>
-                                      {option}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            ) : (
-                              <Input
-                                id={`field-${field.id}`}
-                                type={
-                                  field.type === "NUMBER" ? "number" : "text"
-                                }
-                                defaultValue={value}
-                                placeholder={
-                                  field.type === "NUMBER" ? "0" : "Empty"
-                                }
-                                className="h-8"
-                                onBlur={(event) =>
-                                  saveCustomField(
-                                    field.id,
-                                    event.currentTarget.value,
-                                  )
-                                }
-                                onKeyDown={(event) => {
-                                  if (event.key === "Enter") {
-                                    event.currentTarget.blur();
+                            {canEdit ? (
+                              field.type === "SELECT" ? (
+                                <Select
+                                  value={value || "__none"}
+                                  onValueChange={(next) =>
+                                    saveCustomField(
+                                      field.id,
+                                      next === "__none" ? "" : next,
+                                    )
                                   }
-                                }}
-                              />
+                                >
+                                  <SelectTrigger
+                                    id={`field-${field.id}`}
+                                    className="h-8 w-full"
+                                  >
+                                    <SelectValue placeholder="Choose…" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="__none">None</SelectItem>
+                                    {field.options.map((option) => (
+                                      <SelectItem key={option} value={option}>
+                                        {option}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              ) : (
+                                <Input
+                                  id={`field-${field.id}`}
+                                  type={
+                                    field.type === "NUMBER" ? "number" : "text"
+                                  }
+                                  defaultValue={value}
+                                  placeholder={
+                                    field.type === "NUMBER" ? "0" : "Empty"
+                                  }
+                                  className="h-8"
+                                  onBlur={(event) =>
+                                    saveCustomField(
+                                      field.id,
+                                      event.currentTarget.value,
+                                    )
+                                  }
+                                  onKeyDown={(event) => {
+                                    if (event.key === "Enter") {
+                                      event.currentTarget.blur();
+                                    }
+                                  }}
+                                />
+                              )
+                            ) : (
+                              <p
+                                id={`field-${field.id}`}
+                                className="flex min-h-8 items-center rounded-lg border border-border/70 bg-muted/20 px-2.5 py-1 text-xs"
+                              >
+                                {value || (
+                                  <span className="text-muted-foreground">
+                                    —
+                                  </span>
+                                )}
+                              </p>
                             )}
                           </div>
                         );
@@ -1954,44 +2138,57 @@ export function CardDialog({
                       <MapPin className="size-4 text-muted-foreground" />
                       Location
                     </h3>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      className="gap-1 text-muted-foreground"
-                      onClick={() => setLocationOpen(true)}
-                    >
-                      <MapPin className="size-3.5" />
-                      Pick on map
-                    </Button>
+                    {canEdit && (
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        className="gap-1 text-muted-foreground"
+                        onClick={() => setLocationOpen(true)}
+                      >
+                        <MapPin className="size-3.5" />
+                        Pick on map
+                      </Button>
+                    )}
                   </div>
-                  <div className="grid gap-2 sm:grid-cols-[1fr_120px_120px]">
-                    <Input
-                      value={locationName}
-                      onChange={(event) => setLocationName(event.target.value)}
-                      onBlur={saveLocation}
-                      placeholder="Location name"
-                      aria-label="Location name"
-                      className="h-8 text-xs"
-                    />
-                    <Input
-                      value={latitude}
-                      onChange={(event) => setLatitude(event.target.value)}
-                      onBlur={saveLocation}
-                      placeholder="Latitude"
-                      aria-label="Latitude"
-                      inputMode="decimal"
-                      className="h-8 text-xs tabular-nums"
-                    />
-                    <Input
-                      value={longitude}
-                      onChange={(event) => setLongitude(event.target.value)}
-                      onBlur={saveLocation}
-                      placeholder="Longitude"
-                      aria-label="Longitude"
-                      inputMode="decimal"
-                      className="h-8 text-xs tabular-nums"
-                    />
-                  </div>
+                  {canEdit ? (
+                    <div className="grid gap-2 sm:grid-cols-[1fr_120px_120px]">
+                      <Input
+                        value={locationName}
+                        onChange={(event) =>
+                          setLocationName(event.target.value)
+                        }
+                        onBlur={saveLocation}
+                        placeholder="Location name"
+                        aria-label="Location name"
+                        className="h-8 text-xs"
+                      />
+                      <Input
+                        value={latitude}
+                        onChange={(event) => setLatitude(event.target.value)}
+                        onBlur={saveLocation}
+                        placeholder="Latitude"
+                        aria-label="Latitude"
+                        inputMode="decimal"
+                        className="h-8 text-xs tabular-nums"
+                      />
+                      <Input
+                        value={longitude}
+                        onChange={(event) => setLongitude(event.target.value)}
+                        onBlur={saveLocation}
+                        placeholder="Longitude"
+                        aria-label="Longitude"
+                        inputMode="decimal"
+                        className="h-8 text-xs tabular-nums"
+                      />
+                    </div>
+                  ) : (
+                    <p className="rounded-lg border border-border/70 bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
+                      {locationName ||
+                        (latitude && longitude
+                          ? `${latitude}, ${longitude}`
+                          : "No location set.")}
+                    </p>
+                  )}
                 </section>
 
                 <section>
@@ -2004,6 +2201,7 @@ export function CardDialog({
                       <span className="w-20 shrink-0 text-xs text-muted-foreground">
                         Epic
                       </span>
+                      {canEdit ? (
                       <Popover open={epicOpen} onOpenChange={setEpicOpen}>
                         <PopoverTrigger asChild>
                           <Button
@@ -2059,6 +2257,13 @@ export function CardDialog({
                             ))}
                         </PopoverContent>
                       </Popover>
+                      ) : (
+                        <span className="inline-flex h-7 max-w-full items-center rounded-md border border-border/70 bg-muted/20 px-2 text-xs">
+                          <span className="truncate">
+                            {card.parent?.title ?? "No parent card"}
+                          </span>
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-start gap-2">
@@ -2075,16 +2280,25 @@ export function CardDialog({
                             <span className="truncate">
                               {dependency.blocker.title}
                             </span>
-                            <button
-                              type="button"
-                              aria-label={`Remove blocker ${dependency.blocker.title}`}
-                              onClick={() => removeDependency(dependency.id)}
-                              className="text-muted-foreground hover:text-foreground"
-                            >
-                              <X className="size-3" />
-                            </button>
+                            {canEdit && (
+                              <button
+                                type="button"
+                                aria-label={`Remove blocker ${dependency.blocker.title}`}
+                                onClick={() => removeDependency(dependency.id)}
+                                className="text-muted-foreground hover:text-foreground"
+                              >
+                                <X className="size-3" />
+                              </button>
+                            )}
                           </span>
                         ))}
+                        {!canEdit &&
+                          (details?.dependencies?.blockers.length ?? 0) === 0 && (
+                            <span className="text-[11px] text-muted-foreground">
+                              None
+                            </span>
+                          )}
+                        {canEdit && (
                         <Popover open={blockerOpen} onOpenChange={setBlockerOpen}>
                           <PopoverTrigger asChild>
                             <Button
@@ -2135,6 +2349,7 @@ export function CardDialog({
                             )}
                           </PopoverContent>
                         </Popover>
+                        )}
                       </div>
                     </div>
 
@@ -2164,7 +2379,7 @@ export function CardDialog({
                   </CollapsibleContent>
                 </Collapsible>
 
-                {(card.checklists.length > 0 || addingChecklist) && (
+                {(card.checklists.length > 0 || (canEdit && addingChecklist)) && (
                 <section id="card-checklists">
                   <div className="flex items-center justify-between gap-3">
                     <h3 className="flex items-center gap-1.5 text-[13px] font-semibold">
@@ -2176,7 +2391,7 @@ export function CardDialog({
                         </span>
                       )}
                     </h3>
-                    {!addingChecklist && (
+                    {canEdit && !addingChecklist && (
                       <Button
                         variant="ghost"
                         size="xs"
@@ -2198,7 +2413,7 @@ export function CardDialog({
                     />
                   )}
 
-                  {addingChecklist && (
+                  {canEdit && addingChecklist && (
                     <div className="mt-2 flex gap-1.5">
                       <Input
                         value={checklistTitle}
@@ -2245,15 +2460,17 @@ export function CardDialog({
                                 {done} of {checklist.items.length} complete
                               </p>
                             </div>
-                            <Button
-                              variant="ghost"
-                              size="icon-xs"
-                              aria-label="Delete checklist"
-                              onClick={() => removeChecklist(checklist.id)}
-                              disabled={pending}
-                            >
-                              <Trash2 className="size-3.5 text-muted-foreground" />
-                            </Button>
+                            {canEdit && (
+                              <Button
+                                variant="ghost"
+                                size="icon-xs"
+                                aria-label="Delete checklist"
+                                onClick={() => removeChecklist(checklist.id)}
+                                disabled={pending}
+                              >
+                                <Trash2 className="size-3.5 text-muted-foreground" />
+                              </Button>
+                            )}
                           </div>
 
                           <Progress
@@ -2273,9 +2490,12 @@ export function CardDialog({
                               >
                                 <Checkbox
                                   checked={item.done}
-                                  onCheckedChange={(checked) =>
-                                    toggleItem(item.id, checked === true)
-                                  }
+                                  onCheckedChange={(checked) => {
+                                    if (canEdit) {
+                                      toggleItem(item.id, checked === true);
+                                    }
+                                  }}
+                                  disabled={!canEdit || pending}
                                   aria-label={item.content}
                                 />
                                 <span
@@ -2287,45 +2507,51 @@ export function CardDialog({
                                 >
                                   {item.content}
                                 </span>
-                                <Button
-                                  variant="ghost"
-                                  size="icon-xs"
-                                  className="opacity-0 group-hover:opacity-100"
-                                  aria-label="Delete item"
-                                  onClick={() => removeItem(item.id)}
-                                  disabled={pending}
-                                >
-                                  <X className="size-3.5" />
-                                </Button>
+                                {canEdit && (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-xs"
+                                    className="opacity-0 group-hover:opacity-100"
+                                    aria-label="Delete item"
+                                    onClick={() => removeItem(item.id)}
+                                    disabled={pending}
+                                  >
+                                    <X className="size-3.5" />
+                                  </Button>
+                                )}
                               </div>
                             ))}
                           </div>
 
-                          <div className="mt-2 flex gap-1.5">
-                            <Input
-                              value={itemDrafts[checklist.id] ?? ""}
-                              onChange={(event) =>
-                                setItemDrafts((current) => ({
-                                  ...current,
-                                  [checklist.id]: event.target.value,
-                                }))
-                              }
-                              onKeyDown={(event) => {
-                                if (event.key === "Enter") addItem(checklist.id);
-                              }}
-                              placeholder="Add an item…"
-                              className="h-8 bg-background/70 text-xs"
-                            />
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => addItem(checklist.id)}
-                              disabled={pending}
-                              aria-label="Add item"
-                            >
-                              Add
-                            </Button>
-                          </div>
+                          {canEdit && (
+                            <div className="mt-2 flex gap-1.5">
+                              <Input
+                                value={itemDrafts[checklist.id] ?? ""}
+                                onChange={(event) =>
+                                  setItemDrafts((current) => ({
+                                    ...current,
+                                    [checklist.id]: event.target.value,
+                                  }))
+                                }
+                                onKeyDown={(event) => {
+                                  if (event.key === "Enter") {
+                                    addItem(checklist.id);
+                                  }
+                                }}
+                                placeholder="Add an item…"
+                                className="h-8 bg-background/70 text-xs"
+                              />
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => addItem(checklist.id)}
+                                disabled={pending}
+                                aria-label="Add item"
+                              >
+                                Add
+                              </Button>
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -2344,17 +2570,19 @@ export function CardDialog({
                         </span>
                       )}
                     </h3>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      className="gap-1"
-                      onClick={() => dropzone.open()}
-                      disabled={uploading}
-                      aria-label="Add attachment"
-                    >
-                      <Plus className="size-3.5" />
-                      Add
-                    </Button>
+                    {canEdit && (
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        className="gap-1"
+                        onClick={() => dropzone.open()}
+                        disabled={uploading}
+                        aria-label="Add attachment"
+                      >
+                        <Plus className="size-3.5" />
+                        Add
+                      </Button>
+                    )}
                   </div>
 
                   {attachments.length > 0 && (
@@ -2415,7 +2643,7 @@ export function CardDialog({
                                   </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end" className="w-48">
-                                  {isImage && (
+                                  {canEdit && isImage && (
                                     <DropdownMenuItem
                                       onSelect={() =>
                                         makeCover(
@@ -2441,13 +2669,20 @@ export function CardDialog({
                                       Download
                                     </a>
                                   </DropdownMenuItem>
-                                  <DropdownMenuItem
-                                    variant="destructive"
-                                    onSelect={() => removeAttachment(attachment.id)}
-                                  >
-                                    <Trash2 className="size-4" />
-                                    Delete
-                                  </DropdownMenuItem>
+                                  {canEdit && (
+                                    <>
+                                      <DropdownMenuSeparator />
+                                      <DropdownMenuItem
+                                        variant="destructive"
+                                        onSelect={() =>
+                                          removeAttachment(attachment.id)
+                                        }
+                                      >
+                                        <Trash2 className="size-4" />
+                                        Delete
+                                      </DropdownMenuItem>
+                                    </>
+                                  )}
                                 </DropdownMenuContent>
                               </DropdownMenu>
                             </div>
@@ -2467,7 +2702,7 @@ export function CardDialog({
                                 <Eye className="size-4" />
                                 {isImage ? "Preview" : "Open"}
                               </ContextMenuItem>
-                              {isImage && (
+                              {canEdit && isImage && (
                                 <ContextMenuItem
                                   onSelect={() =>
                                     makeCover(
@@ -2493,14 +2728,20 @@ export function CardDialog({
                                   Download
                                 </a>
                               </ContextMenuItem>
-                              <ContextMenuSeparator />
-                              <ContextMenuItem
-                                variant="destructive"
-                                onSelect={() => removeAttachment(attachment.id)}
-                              >
-                                <Trash2 className="size-4" />
-                                Delete
-                              </ContextMenuItem>
+                              {canEdit && (
+                                <>
+                                  <ContextMenuSeparator />
+                                  <ContextMenuItem
+                                    variant="destructive"
+                                    onSelect={() =>
+                                      removeAttachment(attachment.id)
+                                    }
+                                  >
+                                    <Trash2 className="size-4" />
+                                    Delete
+                                  </ContextMenuItem>
+                                </>
+                              )}
                             </ContextMenuContent>
                           </ContextMenu>
                         );
@@ -2508,36 +2749,38 @@ export function CardDialog({
                     </div>
                   )}
 
-                  <div
-                    {...dropzone.getRootProps()}
-                    className={cn(
-                      "mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-border/80 bg-muted/10 px-3 py-2.5 text-xs text-muted-foreground transition-colors",
-                      dropzone.isDragActive && "border-primary bg-primary/10",
-                      uploading && "opacity-70",
-                    )}
-                  >
-                    <input {...dropzone.getInputProps()} />
-                    <span className="flex items-center gap-1.5">
-                      <Upload className="size-3.5" />
-                      {uploading ? "Uploading…" : "Drop files or paste"}
-                    </span>
-                    <span className="hidden text-[11px] sm:inline">
-                      Images or PDF · 15 MB
-                    </span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      className="ml-auto"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        dropzone.open();
-                      }}
-                      disabled={uploading}
+                  {canEdit && (
+                    <div
+                      {...dropzone.getRootProps()}
+                      className={cn(
+                        "mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-border/80 bg-muted/10 px-3 py-2.5 text-xs text-muted-foreground transition-colors",
+                        dropzone.isDragActive && "border-primary bg-primary/10",
+                        uploading && "opacity-70",
+                      )}
                     >
-                      Choose files
-                    </Button>
-                  </div>
+                      <input {...dropzone.getInputProps()} />
+                      <span className="flex items-center gap-1.5">
+                        <Upload className="size-3.5" />
+                        {uploading ? "Uploading…" : "Drop files or paste"}
+                      </span>
+                      <span className="hidden text-[11px] sm:inline">
+                        Images or PDF · 15 MB
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        className="ml-auto"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          dropzone.open();
+                        }}
+                        disabled={uploading}
+                      >
+                        Choose files
+                      </Button>
+                    </div>
+                  )}
                 </section>
                 </div>
               </div>
@@ -2637,12 +2880,13 @@ export function CardDialog({
                     <div className="mt-3 space-y-4">
                       {details.comments.map((comment) => {
                         const canDelete =
-                          comment.author.id === currentUser.id ||
-                          members.some(
-                            (member) =>
-                              member.userId === currentUser.id &&
-                              member.role !== "MEMBER",
-                          );
+                          canComment &&
+                          (comment.author.id === currentUser.id ||
+                            members.some(
+                              (member) =>
+                                member.userId === currentUser.id &&
+                                member.role !== "MEMBER",
+                            ));
                         return (
                           <div key={comment.id} className="flex gap-2.5">
                             <UserAvatar

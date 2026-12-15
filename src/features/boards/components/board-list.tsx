@@ -294,17 +294,7 @@ export const SortableList = memo(function SortableList({
     });
   }
 
-  return (
-    <div
-      ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cn(
-        "kanban-list flex max-h-full w-[286px] shrink-0 flex-col overflow-hidden rounded-xl",
-        isDragging && "opacity-50",
-      )}
-    >
-      <ContextMenu>
-        <ContextMenuTrigger asChild>
+  const headerContent = (
           <div
             className="flex select-none items-center gap-1.5 px-3 pt-2.5 pb-1.5"
             onPointerDown={(event: ReactPointerEvent<HTMLDivElement>) => {
@@ -318,7 +308,7 @@ export const SortableList = memo(function SortableList({
           }
           listeners?.onPointerDown?.(event);
         }}
-        style={{ cursor: isDragging ? "grabbing" : "grab" }}
+        style={{ cursor: canEdit ? (isDragging ? "grabbing" : "grab") : "default" }}
       >
         <Button
           variant="ghost"
@@ -531,6 +521,21 @@ export const SortableList = memo(function SortableList({
         </DropdownMenu>
         )}
           </div>
+  );
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={cn(
+        "kanban-list flex max-h-full w-[286px] shrink-0 flex-col overflow-hidden rounded-xl",
+        isDragging && "opacity-50",
+      )}
+    >
+      {canEdit ? (
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          {headerContent}
         </ContextMenuTrigger>
         <ContextMenuContent className="z-[70] w-56">
           <ContextMenuLabel>Cards</ContextMenuLabel>
@@ -604,6 +609,9 @@ export const SortableList = memo(function SortableList({
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
+      ) : (
+        headerContent
+      )}
 
       {!collapsed && (
         <>
@@ -1194,9 +1202,9 @@ function SortableCard({
             <Copy className="size-4" />
             Copy card link
           </ContextMenuItem>
-          <ContextMenuSeparator />
           {canEdit && (
             <>
+              <ContextMenuSeparator />
               <ContextMenuItem
                 disabled={menuPending}
                 onSelect={toggleCardCompleted}

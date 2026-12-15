@@ -133,7 +133,7 @@ export async function updateListWipLimit(input: {
       select: { boardId: true },
     });
     if (!list) throw new Error("List not found.");
-    const { user } = await requireBoardAccess(list.boardId, "ADMIN");
+    const { user } = await requireBoardAccess(list.boardId);
     await prisma.list.update({
       where: { id: data.listId },
       data: { wipLimit: data.wipLimit },

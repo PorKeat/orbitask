@@ -725,6 +725,7 @@ export function BoardView({
           boardId={board.id}
           lists={lists}
           sprints={board.sprints}
+          canEdit={canEdit}
           canManage={canManageBoard}
           onOpenCard={setSelectedCardId}
         />
@@ -734,6 +735,7 @@ export function BoardView({
         <TableView
           lists={lists}
           sprints={board.sprints}
+          canEdit={canEdit}
           onOpenCard={setSelectedCardId}
         />
       )}

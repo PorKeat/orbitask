@@ -225,9 +225,17 @@ test("private, workspace, and public board visibility rules", async ({
     await expect(
       davePage.getByRole("button", { name: "Share board" }),
     ).toHaveCount(0);
+    await davePage.getByRole("button", { name: "Board menu" }).click();
     await expect(
-      davePage.getByRole("button", { name: "Board menu" }),
+      davePage.getByRole("menuitem", { name: "Export board" }),
+    ).toBeVisible();
+    await expect(
+      davePage.getByRole("menuitem", { name: "Rename board" }),
     ).toHaveCount(0);
+    await expect(
+      davePage.getByRole("menuitem", { name: "Delete board" }),
+    ).toHaveCount(0);
+    await davePage.keyboard.press("Escape");
 
     // The public share page adapts to signed-in and anonymous visitors.
     await davePage.goto(`/share/${publicId}`);

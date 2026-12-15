@@ -232,11 +232,13 @@ function SprintDialog({
 
 function CardRow({
   card,
+  canEdit,
   onOpen,
   sprints,
   currentSprintId,
 }: {
   card: BoardCard;
+  canEdit: boolean;
   onOpen: () => void;
   sprints: BoardSprint[];
   currentSprintId: string | null;
@@ -300,6 +302,7 @@ function CardRow({
           </span>
         )}
       </button>
+      {canEdit && (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
@@ -339,6 +342,7 @@ function CardRow({
             ))}
         </DropdownMenuContent>
       </DropdownMenu>
+      )}
     </div>
   );
 }
@@ -347,6 +351,7 @@ function SprintSection({
   sprint,
   cards,
   sprints,
+  canEdit,
   canManage,
   onOpenCard,
   onEdit,
@@ -354,6 +359,7 @@ function SprintSection({
   sprint: BoardSprint;
   cards: BoardCard[];
   sprints: BoardSprint[];
+  canEdit: boolean;
   canManage: boolean;
   onOpenCard: (cardId: string) => void;
   onEdit: () => void;
@@ -491,6 +497,7 @@ function SprintSection({
             <CardRow
               key={card.id}
               card={card}
+              canEdit={canEdit}
               onOpen={() => onOpenCard(card.id)}
               sprints={sprints}
               currentSprintId={sprint.id}
@@ -579,12 +586,14 @@ export function BacklogView({
   boardId,
   lists,
   sprints,
+  canEdit,
   canManage,
   onOpenCard,
 }: {
   boardId: string;
   lists: BoardList[];
   sprints: BoardSprint[];
+  canEdit: boolean;
   canManage: boolean;
   onOpenCard: (cardId: string) => void;
 }) {
@@ -621,6 +630,7 @@ export function BacklogView({
             sprint={sprint}
             cards={allCards.filter((card) => card.sprintId === sprint.id)}
             sprints={ordered}
+            canEdit={canEdit}
             canManage={canManage}
             onOpenCard={onOpenCard}
             onEdit={() => setEditing(sprint)}
@@ -645,6 +655,7 @@ export function BacklogView({
                 <CardRow
                   key={card.id}
                   card={card}
+                  canEdit={canEdit}
                   onOpen={() => onOpenCard(card.id)}
                   sprints={ordered}
                   currentSprintId={null}

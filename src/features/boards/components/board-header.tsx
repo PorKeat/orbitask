@@ -999,7 +999,6 @@ export function BoardHeader({
             </Tooltip>
           )}
 
-          {canEdit && (
           <DropdownMenu>
             <Tooltip disableHoverableContent>
               <TooltipTrigger asChild>
@@ -1026,10 +1025,12 @@ export function BoardHeader({
               }}
             >
               <DropdownMenuLabel>Board</DropdownMenuLabel>
-              <DropdownMenuItem onSelect={() => setSwitchOpen(true)}>
-                <ArrowRightLeft className="size-4" />
-                Switch board
-              </DropdownMenuItem>
+              {workspaceBoards.length > 0 && (
+                <DropdownMenuItem onSelect={() => setSwitchOpen(true)}>
+                  <ArrowRightLeft className="size-4" />
+                  Switch board
+                </DropdownMenuItem>
+              )}
               {!isGuest && (
                 <DropdownMenuItem asChild>
                   <Link href={`/w/${board.workspace.id}`}>
@@ -1040,89 +1041,83 @@ export function BoardHeader({
                   </Link>
                 </DropdownMenuItem>
               )}
-              {showSelection && (
+              {showSelection && canEdit && (
                 <DropdownMenuItem onSelect={onToggleSelecting}>
                   <CheckSquare className="size-4" />
                   {selecting ? "Exit selection" : "Select cards"}
                 </DropdownMenuItem>
               )}
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel>Customize</DropdownMenuLabel>
-              <DropdownMenuItem
-                disabled={!canManageBoard}
-                onSelect={() => {
-                  renameFromMenu.current = true;
-                  beginRename();
-                }}
-              >
-                <Pencil className="size-4" />
-                Rename board
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={!canManageBoard}
-                onSelect={() => setCoverOpen(true)}
-              >
-                <Palette className="size-4" />
-                Change board background
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={!canManageBoard}
-                onSelect={() => setLogoOpen(true)}
-              >
-                <ImagePlus className="size-4" />
-                Change board logo
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={isGuest && !canManageBoard}
-                onSelect={() => setLabelsOpen(true)}
-              >
-                <Tag className="size-4" />
-                Manage labels
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={!canManageBoard}
-                onSelect={() => setFieldsOpen(true)}
-              >
-                <SlidersHorizontal className="size-4" />
-                Manage fields
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={!canManageBoard}
-                onSelect={() => setMethodologyOpen(true)}
-              >
-                <Workflow className="size-4" />
-                Methodology &amp; DoD
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={!canManageBoard}
-                onSelect={() => setFlowOpen(true)}
-              >
-                <Workflow className="size-4" />
-                Board flow
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={!canManageBoard}
-                onSelect={() => setVisibilityOpen(true)}
-              >
-                <VisibilityIcon className="size-4" />
-                Visibility
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={!canManageBoard}
-                onSelect={() => setPreferencesOpen(true)}
-              >
-                <Settings2 className="size-4" />
-                Preferences
-              </DropdownMenuItem>
+
+              {canEdit && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel>Customize</DropdownMenuLabel>
+                  {canManageBoard && (
+                    <>
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          renameFromMenu.current = true;
+                          beginRename();
+                        }}
+                      >
+                        <Pencil className="size-4" />
+                        Rename board
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => setCoverOpen(true)}>
+                        <Palette className="size-4" />
+                        Change board background
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => setLogoOpen(true)}>
+                        <ImagePlus className="size-4" />
+                        Change board logo
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                  <DropdownMenuItem onSelect={() => setLabelsOpen(true)}>
+                    <Tag className="size-4" />
+                    Manage labels
+                  </DropdownMenuItem>
+                  {canManageBoard && (
+                    <>
+                      <DropdownMenuItem onSelect={() => setFieldsOpen(true)}>
+                        <SlidersHorizontal className="size-4" />
+                        Manage fields
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onSelect={() => setMethodologyOpen(true)}
+                      >
+                        <Workflow className="size-4" />
+                        Methodology &amp; DoD
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => setFlowOpen(true)}>
+                        <Workflow className="size-4" />
+                        Board flow
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onSelect={() => setVisibilityOpen(true)}
+                      >
+                        <VisibilityIcon className="size-4" />
+                        Visibility
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onSelect={() => setPreferencesOpen(true)}
+                      >
+                        <Settings2 className="size-4" />
+                        Preferences
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </>
+              )}
+
               <DropdownMenuSeparator />
               <DropdownMenuLabel>Alerts &amp; data</DropdownMenuLabel>
-              <DropdownMenuItem
-                disabled={!canEdit || isGuest}
-                onSelect={() => setTelegramOpen(true)}
-              >
-                <Send className="size-4" />
-                Telegram alerts
-              </DropdownMenuItem>
+              {canEdit && !isGuest && (
+                <DropdownMenuItem onSelect={() => setTelegramOpen(true)}>
+                  <Send className="size-4" />
+                  Telegram alerts
+                </DropdownMenuItem>
+              )}
               {board.visibility === "PUBLIC" && (
                 <DropdownMenuItem onSelect={copyPublicLink}>
                   <Link2 className="size-4" />
@@ -1139,35 +1134,42 @@ export function BoardHeader({
                   Import from Trello
                 </DropdownMenuItem>
               )}
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel>Archive</DropdownMenuLabel>
-              <DropdownMenuItem onSelect={() => setArchivedCardsOpen(true)}>
-                <Archive className="size-4" />
-                Archived cards
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setArchivedListsOpen(true)}>
-                <ArchiveRestore className="size-4" />
-                Archived lists
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={!canManageBoard}
-                onSelect={() => setArchiveOpen(true)}
-              >
-                <Archive className="size-4" />
-                Archive board
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                disabled={!canManageBoard}
-                variant="destructive"
-                onSelect={() => setDeleteOpen(true)}
-              >
-                <Trash2 className="size-4" />
-                Delete board
-              </DropdownMenuItem>
+
+              {canEdit && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel>Archive</DropdownMenuLabel>
+                  <DropdownMenuItem onSelect={() => setArchivedCardsOpen(true)}>
+                    <Archive className="size-4" />
+                    Archived cards
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setArchivedListsOpen(true)}>
+                    <ArchiveRestore className="size-4" />
+                    Archived lists
+                  </DropdownMenuItem>
+                  {canManageBoard && (
+                    <DropdownMenuItem onSelect={() => setArchiveOpen(true)}>
+                      <Archive className="size-4" />
+                      Archive board
+                    </DropdownMenuItem>
+                  )}
+                </>
+              )}
+
+              {canManageBoard && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onSelect={() => setDeleteOpen(true)}
+                  >
+                    <Trash2 className="size-4" />
+                    Delete board
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
-          )}
         </div>
       </div>
 

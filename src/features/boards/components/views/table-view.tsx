@@ -25,6 +25,7 @@ import {
   updateCard,
 } from "@/features/cards/actions";
 import { assignCardToSprint } from "@/features/sprints/actions";
+import { formatDueDate } from "@/lib/format";
 import { PRIORITY_OPTIONS, priorityMeta } from "@/lib/priorities";
 import { cn } from "@/lib/utils";
 
@@ -33,10 +34,12 @@ type SortKey = "title" | "list" | "priority" | "due" | "points";
 export function TableView({
   lists,
   sprints,
+  canEdit,
   onOpenCard,
 }: {
   lists: BoardList[];
   sprints: BoardSprint[];
+  canEdit: boolean;
   onOpenCard: (cardId: string) => void;
 }) {
   const router = useRouter();
@@ -171,6 +174,7 @@ export function TableView({
                 card={card}
                 lists={lists}
                 sprints={sprints}
+                canEdit={canEdit}
                 pending={pending}
                 onOpen={() => onOpenCard(card.id)}
                 onMoveToList={(listId) =>
@@ -218,6 +222,7 @@ function TableRow({
   card,
   lists,
   sprints,
+  canEdit,
   pending,
   onOpen,
   onMoveToList,
@@ -229,6 +234,7 @@ function TableRow({
   card: BoardCard;
   lists: BoardList[];
   sprints: BoardSprint[];
+  canEdit: boolean;
   pending: boolean;
   onOpen: () => void;
   onMoveToList: (listId: string) => void;
@@ -268,18 +274,24 @@ function TableRow({
         </div>
       </td>
       <td className="px-3 py-2" onClick={(event) => event.stopPropagation()}>
-        <Select value={card.listId} onValueChange={onMoveToList}>
-          <SelectTrigger size="sm" className="h-8 w-full rounded-lg border-border/70 bg-background/70 text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {lists.map((list) => (
-              <SelectItem key={list.id} value={list.id}>
-                {list.title}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {canEdit ? (
+          <Select value={card.listId} onValueChange={onMoveToList}>
+            <SelectTrigger size="sm" className="h-8 w-full rounded-lg border-border/70 bg-background/70 text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {lists.map((list) => (
+                <SelectItem key={list.id} value={list.id}>
+                  {list.title}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : (
+          <span className="block truncate text-xs text-muted-foreground">
+            {lists.find((list) => list.id === card.listId)?.title ?? "—"}
+          </span>
+        )}
       </td>
       <td className="px-3 py-2">
         {card.members.length > 0 ? (
@@ -299,66 +311,91 @@ function TableRow({
         )}
       </td>
       <td className="px-3 py-2">
-        <Select value={card.priority} onValueChange={(value) => onPriority(value as BoardCard["priority"])}>
-          <SelectTrigger size="sm" className="h-8 w-full rounded-lg border-border/70 bg-background/70 text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {PRIORITY_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </td>
-      <td className="px-3 py-2">
-        <DateField
-          value={card.dueAt ? new Date(card.dueAt) : null}
-          onChange={onDue}
-          placeholder="No date"
-          ariaLabel={`Due date for ${card.title}`}
-        />
-      </td>
-      <td className="px-3 py-2">
-        <Input
-          type="number"
-          min={0}
-          max={1000}
-          value={pointsDraft}
-          onChange={(event) => setPointsDraft(event.target.value)}
-          onBlur={() => {
-            if (pointsDraft !== (card.storyPoints === null ? "" : String(card.storyPoints))) {
-              onPoints(pointsDraft);
-            }
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") event.currentTarget.blur();
-          }}
-          className="h-8 w-full max-w-16 rounded-lg border-border/70 bg-background/70 text-xs tabular-nums"
-          aria-label={`Story points for ${card.title}`}
-          disabled={pending}
-        />
-      </td>
-      <td className="px-3 py-2">
-        <Select
-          value={card.sprintId ?? "__none"}
-          onValueChange={(value) => onSprint(value === "__none" ? null : value)}
-        >
-          <SelectTrigger size="sm" className="h-8 w-full rounded-lg border-border/70 bg-background/70 text-xs">
-            <SelectValue placeholder="Backlog" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="__none">Backlog</SelectItem>
-            {sprints
-              .filter((sprint) => sprint.status !== "COMPLETED")
-              .map((sprint) => (
-                <SelectItem key={sprint.id} value={sprint.id}>
-                  {sprint.name}
+        {canEdit ? (
+          <Select value={card.priority} onValueChange={(value) => onPriority(value as BoardCard["priority"])}>
+            <SelectTrigger size="sm" className="h-8 w-full rounded-lg border-border/70 bg-background/70 text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PRIORITY_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
                 </SelectItem>
               ))}
-          </SelectContent>
-        </Select>
+            </SelectContent>
+          </Select>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span className={cn("size-2 shrink-0 rounded-full", priority.dot)} />
+            {priority.label}
+          </span>
+        )}
+      </td>
+      <td className="px-3 py-2">
+        {canEdit ? (
+          <DateField
+            value={card.dueAt ? new Date(card.dueAt) : null}
+            onChange={onDue}
+            placeholder="No date"
+            ariaLabel={`Due date for ${card.title}`}
+          />
+        ) : (
+          <span className="text-xs text-muted-foreground">
+            {card.dueAt ? formatDueDate(new Date(card.dueAt)) : "—"}
+          </span>
+        )}
+      </td>
+      <td className="px-3 py-2">
+        {canEdit ? (
+          <Input
+            type="number"
+            min={0}
+            max={1000}
+            value={pointsDraft}
+            onChange={(event) => setPointsDraft(event.target.value)}
+            onBlur={() => {
+              if (pointsDraft !== (card.storyPoints === null ? "" : String(card.storyPoints))) {
+                onPoints(pointsDraft);
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") event.currentTarget.blur();
+            }}
+            className="h-8 w-full max-w-16 rounded-lg border-border/70 bg-background/70 text-xs tabular-nums"
+            aria-label={`Story points for ${card.title}`}
+            disabled={pending}
+          />
+        ) : (
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {card.storyPoints ?? "—"}
+          </span>
+        )}
+      </td>
+      <td className="px-3 py-2">
+        {canEdit ? (
+          <Select
+            value={card.sprintId ?? "__none"}
+            onValueChange={(value) => onSprint(value === "__none" ? null : value)}
+          >
+            <SelectTrigger size="sm" className="h-8 w-full rounded-lg border-border/70 bg-background/70 text-xs">
+              <SelectValue placeholder="Backlog" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__none">Backlog</SelectItem>
+              {sprints
+                .filter((sprint) => sprint.status !== "COMPLETED")
+                .map((sprint) => (
+                  <SelectItem key={sprint.id} value={sprint.id}>
+                    {sprint.name}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+        ) : (
+          <span className="block truncate text-xs text-muted-foreground">
+            {card.sprint?.name ?? "Backlog"}
+          </span>
+        )}
       </td>
       <td className="px-3 py-2">
         <span className="flex flex-wrap gap-1">
