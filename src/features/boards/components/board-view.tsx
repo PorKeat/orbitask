@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useTransition } from "react";
 import type { Role } from "@prisma/client";
 import {
@@ -167,6 +167,7 @@ export function BoardView({
   activity?: BoardActivity[];
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const canEdit = hasBoardAccess(accessLevel, "EDIT");
   const canComment = hasBoardAccess(accessLevel, "COMMENT");
   const canManageBoard = accessLevel === "MANAGE";
@@ -1018,6 +1019,15 @@ export function BoardView({
             if (!open) {
               setSelectedCardId(null);
               setSelectedCardSnapshot(null);
+              if (searchParams.has("card")) {
+                const next = new URLSearchParams(searchParams.toString());
+                next.delete("card");
+                const query = next.toString();
+                router.replace(
+                  `/b/${board.id}${query ? `?${query}` : ""}`,
+                  { scroll: false },
+                );
+              }
             }
           }}
           card={displayedCard}
