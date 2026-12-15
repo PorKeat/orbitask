@@ -26,10 +26,12 @@ import {
   Eraser,
   Hash,
   Loader2,
+  Gauge,
   MessageSquare,
   MoreHorizontal,
   Palette,
   Paperclip,
+  Pencil,
   Plus,
   SquareCheckBig,
   Trash2,
@@ -67,6 +69,7 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuLabel,
   ContextMenuSeparator,
   ContextMenuSub,
   ContextMenuSubContent,
@@ -77,6 +80,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -419,21 +423,14 @@ export const SortableList = memo(function SortableList({
               <MoreHorizontal className="size-4" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-52">
+          <DropdownMenuContent align="start" className="z-[70] w-56">
+            <DropdownMenuLabel>List</DropdownMenuLabel>
             <DropdownMenuItem
               disabled={pending}
               onSelect={() => setEditing(true)}
             >
+              <Pencil className="size-4" />
               Rename list
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={pending}
-              onSelect={() => {
-                setWipDraft(list.wipLimit ? String(list.wipLimit) : "");
-                setWipOpen(true);
-              }}
-            >
-              Set WIP limit
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={pending}
@@ -445,12 +442,42 @@ export const SortableList = memo(function SortableList({
               <Palette className="size-4" />
               List color
             </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={pending}
+              onSelect={() => {
+                setWipDraft(list.wipLimit ? String(list.wipLimit) : "");
+                setWipOpen(true);
+              }}
+            >
+              <Gauge className="size-4" />
+              Set WIP limit
+            </DropdownMenuItem>
+            {total > 1 && (
+              <>
+                <DropdownMenuItem
+                  disabled={pending || index === 0}
+                  onSelect={() => onMove(index, index - 1)}
+                >
+                  <ArrowLeft className="size-4" />
+                  Move left
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={pending || index === total - 1}
+                  onSelect={() => onMove(index, index + 1)}
+                >
+                  <ArrowRight className="size-4" />
+                  Move right
+                </DropdownMenuItem>
+              </>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Cards</DropdownMenuLabel>
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <ArrowDownUp className="size-4" />
                 Sort cards
               </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="w-44">
+              <DropdownMenuSubContent className="z-[80] w-44">
                 <DropdownMenuRadioGroup
                   value={list.sortMode}
                   onValueChange={(value) =>
@@ -474,30 +501,6 @@ export const SortableList = memo(function SortableList({
                 </DropdownMenuRadioGroup>
               </DropdownMenuSubContent>
             </DropdownMenuSub>
-            {total > 1 && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  disabled={pending || index === 0}
-                  onSelect={() => onMove(index, index - 1)}
-                >
-                  <ArrowLeft className="size-4" />
-                  Move left
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={pending || index === total - 1}
-                  onSelect={() => onMove(index, index + 1)}
-                >
-                  <ArrowRight className="size-4" />
-                  Move right
-                </DropdownMenuItem>
-              </>
-            )}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem disabled={pending} onSelect={duplicate}>
-              <Copy className="size-4" />
-              Duplicate list
-            </DropdownMenuItem>
             <DropdownMenuItem
               disabled={pending || completedCount === 0}
               onSelect={() => setClearOpen(true)}
@@ -505,10 +508,17 @@ export const SortableList = memo(function SortableList({
               <Eraser className="size-4" />
               Clear completed
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>List management</DropdownMenuLabel>
+            <DropdownMenuItem disabled={pending} onSelect={duplicate}>
+              <Copy className="size-4" />
+              Duplicate list
+            </DropdownMenuItem>
             <DropdownMenuItem disabled={pending} onSelect={archive}>
               <Archive className="size-4" />
               Archive list
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuItem
               disabled={pending}
               variant="destructive"
@@ -522,7 +532,8 @@ export const SortableList = memo(function SortableList({
         )}
           </div>
         </ContextMenuTrigger>
-        <ContextMenuContent className="w-52">
+        <ContextMenuContent className="z-[70] w-56">
+          <ContextMenuLabel>Cards</ContextMenuLabel>
           <ContextMenuItem
             disabled={pending}
             onSelect={() => {
@@ -533,7 +544,10 @@ export const SortableList = memo(function SortableList({
             <Plus className="size-4" />
             Add a card
           </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuLabel>List</ContextMenuLabel>
           <ContextMenuItem disabled={pending} onSelect={() => setEditing(true)}>
+            <Pencil className="size-4" />
             Rename list
           </ContextMenuItem>
           <ContextMenuItem
@@ -553,11 +567,11 @@ export const SortableList = memo(function SortableList({
               setWipOpen(true);
             }}
           >
+            <Gauge className="size-4" />
             Set WIP limit
           </ContextMenuItem>
           {total > 1 && (
             <>
-              <ContextMenuSeparator />
               <ContextMenuItem
                 disabled={pending || index === 0}
                 onSelect={() => onMove(index, index - 1)}
@@ -575,6 +589,7 @@ export const SortableList = memo(function SortableList({
             </>
           )}
           <ContextMenuSeparator />
+          <ContextMenuLabel>List management</ContextMenuLabel>
           <ContextMenuItem disabled={pending} onSelect={archive}>
             <Archive className="size-4" />
             Archive list
