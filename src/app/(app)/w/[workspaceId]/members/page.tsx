@@ -40,12 +40,14 @@ export default async function WorkspaceMembersPage({
           workspace.members.length === 1 ? "person" : "people"
         } can access boards in this workspace.`}
         actions={
-          <InviteButton
-            workspaceId={workspace.id}
-            workspaceName={workspace.name}
-            canManage={canInvite}
-            canInviteAdmins={canManage}
-          />
+          canInvite ? (
+            <InviteButton
+              workspaceId={workspace.id}
+              workspaceName={workspace.name}
+              canManage
+              canInviteAdmins={canManage}
+            />
+          ) : undefined
         }
       />
 

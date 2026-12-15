@@ -29,6 +29,8 @@ export default async function WorkspaceBoardsPage({
 
   const canCreateBoard =
     membership.role !== "MEMBER" || workspace.membersCanCreateBoards;
+  const canInvite =
+    membership.role !== "MEMBER" || workspace.membersCanInvite;
 
   return (
     <div className="space-y-5">
@@ -36,14 +38,14 @@ export default async function WorkspaceBoardsPage({
         title="Boards"
         description="Everything your team is working on in this workspace."
         actions={
-          <InviteButton
-            workspaceId={workspace.id}
-            workspaceName={workspace.name}
-            canManage={
-              membership.role !== "MEMBER" || workspace.membersCanInvite
-            }
-            canInviteAdmins={membership.role !== "MEMBER"}
-          />
+          canInvite ? (
+            <InviteButton
+              workspaceId={workspace.id}
+              workspaceName={workspace.name}
+              canManage
+              canInviteAdmins={membership.role !== "MEMBER"}
+            />
+          ) : undefined
         }
       />
 

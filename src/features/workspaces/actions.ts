@@ -133,8 +133,10 @@ export async function updateWorkspace(input: {
     });
     await notifyWorkspace(data.workspaceId, user.id);
     revalidatePath("/");
+    revalidatePath("/boards");
     revalidatePath("/settings");
     revalidatePath(`/w/${data.workspaceId}`);
+    revalidatePath(`/w/${data.workspaceId}/members`);
     revalidatePath(`/w/${data.workspaceId}/settings`);
     return { workspaceId: data.workspaceId };
   });

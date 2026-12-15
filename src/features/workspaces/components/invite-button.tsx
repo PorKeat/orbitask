@@ -32,13 +32,14 @@ export function InviteButton({
 }) {
   const [open, setOpen] = useState(false);
 
+  if (!canManage) return null;
+
   return (
     <>
       <Button
         onClick={() => setOpen(true)}
-        disabled={!canManage}
         className="gap-1.5"
-        title={canManage ? "Invite people" : "Only admins can invite"}
+        title="Invite people"
       >
         <UserPlus className="size-4" />
         Invite people
