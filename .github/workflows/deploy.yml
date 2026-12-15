@@ -62,6 +62,8 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: ghcr.io/porkeat/orbitask:${{ github.sha }}
+          build-args: |
+            NEXT_DEPLOYMENT_ID=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

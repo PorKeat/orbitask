@@ -10,6 +10,20 @@ const CHUNK_ERROR_PATTERNS = [
   /Importing a module script failed/i,
 ];
 
+const SERVER_ACTION_MISMATCH_PATTERNS = [
+  /Failed to find Server Action\b/i,
+  /Server Action ".*" was not found on the server/i,
+  /failed-to-find-server-action/i,
+  /UnrecognizedActionError/,
+];
+
+type ReloadOptions = {
+  storage?: Pick<Storage, "getItem" | "setItem"> | null;
+  reload?: () => void;
+  now?: () => number;
+  cooldownMs?: number;
+};
+
 function errorText(error: unknown): string {
   if (typeof error === "string") return error;
   if (!error || typeof error !== "object") return "";
@@ -32,21 +46,24 @@ export function isChunkLoadError(error: unknown): boolean {
   return CHUNK_ERROR_PATTERNS.some((pattern) => pattern.test(text));
 }
 
-/**
- * Reload once after a stale client chunk fails. The cooldown prevents a
- * reload loop if the chunk remains unavailable (for example while offline).
- */
-export function tryReloadForChunkError(
-  error: unknown,
-  options: {
-    storage?: Pick<Storage, "getItem" | "setItem"> | null;
-    reload?: () => void;
-    now?: () => number;
-    cooldownMs?: number;
-  } = {},
-): boolean {
-  if (!isChunkLoadError(error)) return false;
+export function isServerActionMismatchError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const record = error as { name?: unknown };
+  if (record.name === "UnrecognizedActionError") return true;
+  const text = errorText(error);
+  if (!text) return false;
+  return SERVER_ACTION_MISMATCH_PATTERNS.some((pattern) => pattern.test(text));
+}
 
+export function isStaleBuildError(error: unknown): boolean {
+  return isChunkLoadError(error) || isServerActionMismatchError(error);
+}
+
+/**
+ * Reload once after a stale client chunk or Server Action fails. The cooldown
+ * prevents a reload loop if the failure persists (for example while offline).
+ */
+function reloadOnce(options: ReloadOptions): boolean {
   const now = options.now ? options.now() : Date.now();
   const cooldownMs = options.cooldownMs ?? RELOAD_COOLDOWN_MS;
   let storage = options.storage;
@@ -85,4 +102,30 @@ export function tryReloadForChunkError(
     });
   reload();
   return true;
+}
+
+export function tryReloadForChunkError(
+  error: unknown,
+  options: ReloadOptions = {},
+): boolean {
+  if (!isChunkLoadError(error)) return false;
+  return reloadOnce(options);
+}
+
+/**
+ * Recover from deployment skew after a redeploy. Old tabs keep old chunk
+ * hashes and Server Action IDs; one reload fetches the current deployment.
+ */
+export function tryReloadForStaleBuild(
+  error: unknown,
+  options: ReloadOptions = {},
+): boolean {
+  if (!isStaleBuildError(error)) return false;
+  return reloadOnce(options);
+}
+
+export function tryReloadForNewDeployment(
+  options: ReloadOptions = {},
+): boolean {
+  return reloadOnce(options);
 }

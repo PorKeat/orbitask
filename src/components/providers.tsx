@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { ChunkErrorGuard } from "@/components/chunk-error-guard";
+import { DeploymentGuard } from "@/components/deployment-guard";
 import { DensityProvider } from "@/components/density-provider";
 import { PreferencesProvider } from "@/components/preferences-provider";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -16,6 +17,7 @@ export function Providers({ children }: { children: ReactNode }) {
         <PreferencesProvider>
         <TooltipProvider delayDuration={200}>
         <ChunkErrorGuard />
+        <DeploymentGuard />
         {children}
         <Toaster
           position="bottom-right"

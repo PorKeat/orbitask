@@ -22,9 +22,13 @@ The cluster is `linux/amd64`, so always build for that platform:
 ```bash
 docker buildx build \
   --platform linux/amd64 \
+  --build-arg NEXT_DEPLOYMENT_ID="$(git rev-parse HEAD)" \
   -t ghcr.io/porkeat/orbitask:dev \
   --load .
 ```
+
+`NEXT_DEPLOYMENT_ID` identifies the image build for version-skew recovery;
+CI passes the commit SHA automatically.
 
 Run the migration and health checks against a disposable database:
 
@@ -278,9 +282,14 @@ The chart defaults to two replicas each for `web`, `realtime`, and `worker`:
   between replicas with Postgres `NOTIFY`, so multiple realtime pods show the
   same presence. Websocket/polling traffic uses Traefik sticky-cookie sessions.
 - The web Service also uses a sticky-cookie session so an open browser tab keeps
-  talking to the same build while old pods are still running. Stale client
-  chunks recover with a one-time reload on chunk-load errors, and realtime
-  sockets refresh the board once after reconnecting.
+  talking to the same build while old pods are still running. Image builds set
+  `NEXT_DEPLOYMENT_ID` from the commit SHA, enabling Next.js version-skew
+  protection (`?dpl=` assets and automatic hard navigation on build mismatch).
+  Open tabs also check `/api/version` when they regain focus or on a short
+  interval and reload once when a newer deployment is live. Stale client chunks
+  and old Server Action IDs recover with a one-time reload (with a cooldown so
+  offline clients do not loop), and realtime sockets refresh the board once
+  after reconnecting.
 - Database migrations are a pre-deploy Argo sync hook. Keep migrations
   backward-compatible (expand/contract) so old and new pods can run together
   during the rollout.

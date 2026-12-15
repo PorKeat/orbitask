@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   isChunkLoadError,
+  isServerActionMismatchError,
+  isStaleBuildError,
   tryReloadForChunkError,
+  tryReloadForNewDeployment,
+  tryReloadForStaleBuild,
 } from "@/lib/chunk-load-error";
 
 function memoryStorage() {
@@ -37,6 +41,34 @@ describe("chunk load error recovery", () => {
       isChunkLoadError(new Error("Failed to fetch dynamically imported module")),
     ).toBe(true);
     expect(isChunkLoadError(new Error("Board not found."))).toBe(false);
+  });
+
+  it("recognizes Server Action version skew errors", () => {
+    expect(
+      isServerActionMismatchError(
+        new Error(
+          'Server Action "abc123" was not found on the server. \nRead more: https://nextjs.org/docs/messages/failed-to-find-server-action',
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      isServerActionMismatchError(
+        new Error(
+          'Failed to find Server Action "abc123". This request might be from an older or newer deployment.',
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      isServerActionMismatchError(
+        Object.assign(new Error("Action failed"), {
+          name: "UnrecognizedActionError",
+        }),
+      ),
+    ).toBe(true);
+    expect(isServerActionMismatchError(new Error("Permission denied"))).toBe(
+      false,
+    );
+    expect(isStaleBuildError(new Error("Board not found."))).toBe(false);
   });
 
   it("reloads once and respects the cooldown", () => {
@@ -80,16 +112,54 @@ describe("chunk load error recovery", () => {
     expect(reloads).toBe(2);
   });
 
-  it("ignores ordinary errors", () => {
-    let reloaded = false;
+  it("reloads once for Server Action mismatches and deployment changes", () => {
+    const storage = memoryStorage();
+    let reloads = 0;
+    const reload = () => {
+      reloads += 1;
+    };
+    const mismatch = new Error(
+      'Server Action "old" was not found on the server.',
+    );
+
     expect(
-      tryReloadForChunkError(new Error("Permission denied"), {
-        storage: memoryStorage(),
-        reload: () => {
-          reloaded = true;
-        },
+      tryReloadForStaleBuild(mismatch, {
+        storage,
+        reload,
+        now: () => 1_000,
+        cooldownMs: 45_000,
+      }),
+    ).toBe(true);
+    expect(reloads).toBe(1);
+
+    expect(
+      tryReloadForStaleBuild(mismatch, {
+        storage,
+        reload,
+        now: () => 10_000,
+        cooldownMs: 45_000,
       }),
     ).toBe(false);
-    expect(reloaded).toBe(false);
+    expect(reloads).toBe(1);
+
+    expect(
+      tryReloadForNewDeployment({
+        storage,
+        reload,
+        now: () => 60_000,
+        cooldownMs: 45_000,
+      }),
+    ).toBe(true);
+    expect(reloads).toBe(2);
+
+    expect(
+      tryReloadForStaleBuild(new Error("Permission denied"), {
+        storage,
+        reload,
+        now: () => 120_000,
+        cooldownMs: 45_000,
+      }),
+    ).toBe(false);
+    expect(reloads).toBe(2);
   });
 });
