@@ -146,6 +146,27 @@ type TopicTarget = {
   chatOptions?: ChatOption[];
 };
 
+async function attempt<T>(
+  run: () => Promise<T>,
+  options?: { silent?: boolean },
+): Promise<T | null> {
+  try {
+    return await run();
+  } catch (error) {
+    if (!options?.silent) {
+      const message = error instanceof Error ? error.message : "";
+      toast.error(
+        /unexpected response|failed to fetch|network|load failed|502|503/i.test(
+          message,
+        )
+          ? "The server was briefly unavailable. Please try again."
+          : "Something went wrong. Please try again.",
+      );
+    }
+    return null;
+  }
+}
+
 function chatKindLabel(chatType: string) {
   if (chatType === "channel") return "Channel";
   if (chatType === "supergroup" || chatType === "group") return "Group";
@@ -234,10 +255,13 @@ function DestinationRow({
 
   function toggleActive(checked: boolean) {
     startTransition(async () => {
-      const result = await updateTelegramConnection({
-        connectionId: connection.id,
-        isActive: checked,
-      });
+      const result = await attempt(() =>
+        updateTelegramConnection({
+          connectionId: connection.id,
+          isActive: checked,
+        }),
+      );
+      if (!result) return;
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -248,7 +272,8 @@ function DestinationRow({
 
   function sendTest() {
     startTest(async () => {
-      const result = await testTelegramConnection(connection.id);
+      const result = await attempt(() => testTelegramConnection(connection.id));
+      if (!result) return;
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -360,10 +385,16 @@ function AlertTypesDialog({
       : events.filter((entry) => entry !== event);
     setEvents(next);
     startTransition(async () => {
-      const result = await updateTelegramConnection({
-        connectionId: connection.id,
-        events: next,
-      });
+      const result = await attempt(() =>
+        updateTelegramConnection({
+          connectionId: connection.id,
+          events: next,
+        }),
+      );
+      if (!result) {
+        setEvents(previous);
+        return;
+      }
       if (!result.ok) {
         setEvents(previous);
         toast.error(result.error);
@@ -558,14 +589,16 @@ function TopicPickerDialog({
     if (!connection && !resolvedChatId) return;
     let cancelled = false;
     setLoading(true);
-    getTelegramTopicPicker({
-      workspaceId: target.workspaceId,
-      boardId: target.boardId ?? undefined,
-      connectionId: connection?.id ?? undefined,
-      chatId: connection ? undefined : resolvedChatId,
-    })
+    attempt(() =>
+      getTelegramTopicPicker({
+        workspaceId: target.workspaceId,
+        boardId: target.boardId ?? undefined,
+        connectionId: connection?.id ?? undefined,
+        chatId: connection ? undefined : resolvedChatId,
+      }),
+    )
       .then((result) => {
-        if (cancelled) return;
+        if (cancelled || !result) return;
         if (!result.ok) {
           toast.error(result.error);
           setInfo(null);
@@ -631,19 +664,23 @@ function TopicPickerDialog({
     const payload = buildSelection(forceGeneral);
     if (!payload) return;
     startTransition(async () => {
-      const result = connection
-        ? await setTelegramDestinationTopic({
-            connectionId: connection.id,
-            selection: payload,
-          })
-        : target.boardId
-          ? await saveTelegramBoardTopic({
-              workspaceId: target.workspaceId,
-              boardId: target.boardId,
-              chatId: info.chatId,
+      const run = connection
+        ? () =>
+            setTelegramDestinationTopic({
+              connectionId: connection.id,
               selection: payload,
             })
+        : target.boardId
+          ? () =>
+              saveTelegramBoardTopic({
+                workspaceId: target.workspaceId,
+                boardId: target.boardId!,
+                chatId: info.chatId,
+                selection: payload,
+              })
           : null;
+      if (!run) return;
+      const result = await attempt(run);
       if (!result) return;
       if (!result.ok) {
         toast.error(result.error);
@@ -896,8 +933,13 @@ function TemplateDialog({
           | "URGENT",
       };
       const result = template
-        ? await updateTelegramTemplate({ templateId: template.id, ...payload })
-        : await createTelegramTemplate({ workspaceId, ...payload });
+        ? await attempt(() =>
+            updateTelegramTemplate({ templateId: template.id, ...payload }),
+          )
+        : await attempt(() =>
+            createTelegramTemplate({ workspaceId, ...payload }),
+          );
+      if (!result) return;
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -1100,11 +1142,14 @@ function BoardRow({
 
   function toggleEnabled(value: boolean) {
     startTransition(async () => {
-      const result = await setTelegramBoardEnabled({
-        workspaceId,
-        boardId: board.id,
-        enabled: value,
-      });
+      const result = await attempt(() =>
+        setTelegramBoardEnabled({
+          workspaceId,
+          boardId: board.id,
+          enabled: value,
+        }),
+      );
+      if (!result) return;
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -1115,10 +1160,13 @@ function BoardRow({
 
   function useWorkspaceDestination() {
     startTransition(async () => {
-      const result = await clearTelegramBoardDestination({
-        workspaceId,
-        boardId: board.id,
-      });
+      const result = await attempt(() =>
+        clearTelegramBoardDestination({
+          workspaceId,
+          boardId: board.id,
+        }),
+      );
+      if (!result) return;
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -1273,7 +1321,10 @@ export function WorkspaceTelegramPanel({
   function beginConnect() {
     setConnectBaselineIds(connections.map((connection) => connection.id));
     startConnect(async () => {
-      const result = await createTelegramAddLinks({ workspaceId });
+      const result = await attempt(() =>
+        createTelegramAddLinks({ workspaceId }),
+      );
+      if (!result) return;
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -1302,7 +1353,8 @@ export function WorkspaceTelegramPanel({
 
   function beginLink() {
     startLink(async () => {
-      const result = await createTelegramLinkToken();
+      const result = await attempt(() => createTelegramLinkToken());
+      if (!result) return;
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -1317,7 +1369,8 @@ export function WorkspaceTelegramPanel({
 
   function unlink() {
     startLink(async () => {
-      const result = await unlinkTelegramAccount();
+      const result = await attempt(() => unlinkTelegramAccount());
+      if (!result) return;
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -1332,7 +1385,8 @@ export function WorkspaceTelegramPanel({
     if (!deleteConnectionId) return;
     const id = deleteConnectionId;
     startDelete(async () => {
-      const result = await deleteTelegramConnection(id);
+      const result = await attempt(() => deleteTelegramConnection(id));
+      if (!result) return;
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -1347,7 +1401,8 @@ export function WorkspaceTelegramPanel({
     if (!deleteTemplateId) return;
     const id = deleteTemplateId;
     startDelete(async () => {
-      const result = await deleteTelegramTemplate(id);
+      const result = await attempt(() => deleteTelegramTemplate(id));
+      if (!result) return;
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -1759,8 +1814,9 @@ export function BoardTelegramDialog({
 
   function load() {
     setLoading(true);
-    getBoardTelegramSettings(boardId)
+    attempt(() => getBoardTelegramSettings(boardId), { silent: true })
       .then((result) => {
+        if (!result) return;
         if (!result.ok) {
           toast.error(result.error);
           return;
@@ -1789,10 +1845,13 @@ export function BoardTelegramDialog({
     if (!data) return;
     setConnectBaselineIds(data.connections.map((connection) => connection.id));
     startConnect(async () => {
-      const result = await createTelegramAddLinks({
-        workspaceId: data.workspaceId,
-        boardId,
-      });
+      const result = await attempt(() =>
+        createTelegramAddLinks({
+          workspaceId: data.workspaceId,
+          boardId,
+        }),
+      );
+      if (!result) return;
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -1830,7 +1889,8 @@ export function BoardTelegramDialog({
     if (!deleteConnectionId) return;
     const id = deleteConnectionId;
     startDelete(async () => {
-      const result = await deleteTelegramConnection(id);
+      const result = await attempt(() => deleteTelegramConnection(id));
+      if (!result) return;
       if (!result.ok) {
         toast.error(result.error);
         return;
