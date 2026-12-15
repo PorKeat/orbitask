@@ -435,15 +435,26 @@ export function BoardHeader({
                     </TooltipContent>
                   </Tooltip>
                 ) : (
-                  <span
-                    className="hidden shrink-0 items-center text-muted-foreground sm:flex"
-                    title={`Visibility: ${visibility.label}`}
-                  >
-                    <VisibilityIcon className="size-4" aria-hidden="true" />
-                    <span className="sr-only">
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span
+                        tabIndex={0}
+                        aria-label={`Visibility: ${visibility.label}`}
+                        className="hidden shrink-0 cursor-default items-center rounded-md text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:flex"
+                      >
+                        <VisibilityIcon
+                          className="size-4"
+                          aria-hidden="true"
+                        />
+                        <span className="sr-only">
+                          Visibility: {visibility.label}
+                        </span>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent>
                       Visibility: {visibility.label}
-                    </span>
-                  </span>
+                    </TooltipContent>
+                  </Tooltip>
                 )}
               </>
             )}
@@ -488,15 +499,23 @@ export function BoardHeader({
             })}
             {extraMembers > 0 && (
               <Popover>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    className="grid size-[26px] place-items-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground ring-2 ring-background transition-colors hover:bg-muted/80 hover:text-foreground"
-                    aria-label={`View ${extraMembers} more members`}
-                  >
-                    +{extraMembers}
-                  </button>
-                </PopoverTrigger>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        className="grid size-[26px] place-items-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground ring-2 ring-background transition-colors hover:bg-muted/80 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        aria-label={`View ${extraMembers} more members`}
+                      >
+                        +{extraMembers}
+                      </button>
+                    </PopoverTrigger>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    View {extraMembers} more{" "}
+                    {extraMembers === 1 ? "member" : "members"}
+                  </TooltipContent>
+                </Tooltip>
                 <PopoverContent align="end" className="w-64">
                   <p className="mb-2 text-xs font-medium text-muted-foreground">
                     Workspace members
@@ -583,23 +602,34 @@ export function BoardHeader({
           </Tooltip>
 
           <Popover open={filterOpen} onOpenChange={setFilterOpen}>
-            <PopoverTrigger asChild>
-              <Button
-                variant="ghost"
-                className="relative hidden h-8 gap-1.5 px-2 text-muted-foreground hover:bg-muted hover:text-foreground md:inline-flex"
-                aria-label={
-                  filterCount > 0 ? `Filter cards, ${filterCount} active` : "Filter cards"
-                }
-              >
-                <Filter className="size-4" />
-                <span className="hidden xl:inline">Filter</span>
-                {filterCount > 0 && (
-                  <span className="grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[11px] font-bold tabular-nums text-primary-foreground">
-                    {filterCount}
-                  </span>
-                )}
-              </Button>
-            </PopoverTrigger>
+            <Tooltip disableHoverableContent>
+              <TooltipTrigger asChild>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    className="relative hidden h-8 gap-1.5 px-2 text-muted-foreground hover:bg-muted hover:text-foreground md:inline-flex"
+                    aria-label={
+                      filterCount > 0
+                        ? `Filter cards, ${filterCount} active`
+                        : "Filter cards"
+                    }
+                  >
+                    <Filter className="size-4" />
+                    <span className="hidden xl:inline">Filter</span>
+                    {filterCount > 0 && (
+                      <span className="grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[11px] font-bold tabular-nums text-primary-foreground">
+                        {filterCount}
+                      </span>
+                    )}
+                  </Button>
+                </PopoverTrigger>
+              </TooltipTrigger>
+              <TooltipContent>
+                {filterCount > 0
+                  ? `Filter cards · ${filterCount} active`
+                  : "Filter cards"}
+              </TooltipContent>
+            </Tooltip>
             <PopoverContent
               align="end"
               className="max-h-[calc(100dvh-5rem)] w-[min(760px,calc(100vw-1.5rem))] gap-0 overflow-y-auto p-0 scrollbar-none"
@@ -930,30 +960,39 @@ export function BoardHeader({
           </Popover>
 
           {inviteAllowed && (
-            <Button
-              variant="outline"
-              onClick={() => setShareOpen(true)}
-              className="h-8 shrink-0 gap-1.5 px-2.5"
-              aria-label="Share board"
-            >
-              <Share2 className="size-4" />
-              <span className="hidden xl:inline">Share</span>
-            </Button>
+            <Tooltip disableHoverableContent>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="outline"
+                  onClick={() => setShareOpen(true)}
+                  className="h-8 shrink-0 gap-1.5 px-2.5"
+                  aria-label="Share board"
+                >
+                  <Share2 className="size-4" />
+                  <span className="hidden xl:inline">Share</span>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Share board</TooltipContent>
+            </Tooltip>
           )}
 
           {canEdit && (
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground"
-                aria-label="Board menu"
-                title="Board menu"
-              >
-                <MoreHorizontal className="size-4" />
-              </Button>
-            </DropdownMenuTrigger>
+            <Tooltip disableHoverableContent>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    aria-label="Board menu"
+                  >
+                    <MoreHorizontal className="size-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent>Board menu</TooltipContent>
+            </Tooltip>
             <DropdownMenuContent
               align="end"
               className="w-60"
