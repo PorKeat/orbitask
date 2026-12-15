@@ -28,7 +28,8 @@ export function escapeTelegramHtml(value: string) {
  */
 export function buildTelegramAlertText(input: TelegramAlertTextInput) {
   const titleHtml = `<b>${escapeTelegramHtml(input.title)}</b>`;
-  const contextHtml = `<i>${escapeTelegramHtml(input.boardName)} › ${escapeTelegramHtml(input.listTitle)}</i>`;
+  const listTitle = input.listTitle.trim();
+  const contextHtml = `<i>${escapeTelegramHtml(input.boardName)}${listTitle ? ` › ${escapeTelegramHtml(listTitle)}` : ""}</i>`;
   const headerBlock = `${titleHtml}\n${contextHtml}`;
 
   const actorName = input.actorName?.trim() || "A teammate";

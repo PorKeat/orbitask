@@ -40,6 +40,20 @@ test("workspace Telegram settings connect destinations and manage alerts", async
   await page.getByRole("button", { name: "Create board" }).click();
   await page.waitForURL(/\/b\//, { timeout: 30_000 });
   const boardId = new URL(page.url()).pathname.split("/")[2];
+  const firstList = await prisma.list.findFirstOrThrow({
+    where: { boardId, archivedAt: null },
+    orderBy: { position: "asc" },
+    select: { id: true },
+  });
+  const testCardTitle = uniqueName("Telegram test card");
+  await prisma.card.create({
+    data: {
+      boardId,
+      listId: firstList.id,
+      title: testCardTitle,
+      position: "a1",
+    },
+  });
 
   await page.goto(`/w/${workspaceId}/settings`);
   await page.getByRole("button", { name: "Connect destination" }).click();
@@ -307,6 +321,24 @@ test("workspace Telegram settings connect destinations and manage alerts", async
       name: "Card move alert scope",
     }),
   ).toContainText("Selected destinations");
+  await reloadedAlertDialog.getByRole("button", { name: "Send test" }).click();
+  await expect
+    .poll(
+      async () => {
+        const messages = (await (
+          await fetch(`${API_BASE}/mock/messages`)
+        ).json()) as Array<{ text?: string }>;
+        return messages.some(
+          (message) =>
+            message.text?.includes(testCardTitle) &&
+            message.text?.includes("sent a test alert for this card") &&
+            !message.text?.includes("Sample card") &&
+            !message.text?.includes("Due: Dec 18"),
+        );
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
   await reloadedAlertDialog.getByRole("button", { name: "Cancel" }).click();
 
   await page

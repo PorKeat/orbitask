@@ -11,6 +11,7 @@ import {
   requireUser,
   requireWorkspaceAccess,
 } from "@/lib/auth";
+import { accessibleBoardWhere } from "@/lib/board-visibility";
 import { prisma } from "@/lib/db";
 import { telegramAlertBoards } from "@/lib/telegram-alert-targets";
 import { notifyWorkspace } from "@/lib/realtime";
@@ -35,6 +36,7 @@ import {
   normalizeTelegramEvents,
   parseTelegramTopicLink,
   telegramChatIdWithoutPrefix,
+  telegramPriorityLabel,
   type TelegramAlertConfig,
 } from "@/lib/telegram-shared";
 
@@ -445,25 +447,81 @@ export async function testTelegramAlertSettings(input: {
       },
     });
     if (!connection) throw new Error("Telegram destination not found.");
-    await assertConnectionAccess(connection);
+    const user = await assertConnectionAccess(connection);
 
     const config = normalizeTelegramAlertConfig(data.alertConfig);
     const events = normalizeTelegramEvents(data.events);
     const workspaceName = connection.workspace.name;
-    const boardName = connection.board?.name ?? "Sample board";
+    const actorName = user.name ?? user.email ?? "A teammate";
+    const realCard = await prisma.card.findFirst({
+      where: {
+        archivedAt: null,
+        board: {
+          archivedAt: null,
+          ...(connection.boardId
+            ? { id: connection.boardId }
+            : {
+                workspaceId: connection.workspaceId,
+                ...accessibleBoardWhere(user.id),
+              }),
+        },
+      },
+      orderBy: { updatedAt: "desc" },
+      select: {
+        id: true,
+        title: true,
+        priority: true,
+        dueAt: true,
+        board: { select: { name: true } },
+        list: { select: { title: true } },
+      },
+    });
+    const latestComment =
+      realCard && config.includeComment
+        ? await prisma.comment.findFirst({
+            where: { cardId: realCard.id },
+            orderBy: { createdAt: "desc" },
+            select: { body: true },
+          })
+        : null;
+    const meta: string[] = [];
+    if (realCard) {
+      if (realCard.priority !== "NONE") {
+        meta.push(`Priority: ${telegramPriorityLabel(realCard.priority)}`);
+      }
+      if (realCard.dueAt) {
+        meta.push(
+          `Due: ${new Intl.DateTimeFormat("en-US", {
+            month: "short",
+            day: "numeric",
+            timeZone: "UTC",
+          }).format(realCard.dueAt)}`,
+        );
+      }
+    }
     const previewNote = `<i>Preview · ${events.length} alert type${events.length === 1 ? "" : "s"} enabled${config.quietHours.enabled ? ` · quiet hours ${config.quietHours.start}–${config.quietHours.end}` : ""}</i>`;
     const text = `${buildTelegramAlertText({
       format: config.format,
-      title: "Sample card",
-      boardName: workspaceName,
-      listTitle: boardName,
-      actorName: "Alice",
-      actionWithActor: "created this card",
-      actionWithoutActor: "New card created",
+      title: realCard
+        ? realCard.title
+        : connection.board
+          ? `No cards in ${connection.board.name} yet`
+          : "No cards in this workspace yet",
+      boardName: realCard
+        ? realCard.board.name
+        : (connection.board?.name ?? workspaceName),
+      listTitle: realCard
+        ? realCard.list.title
+        : (connection.board ? workspaceName : ""),
+      actorName,
+      actionWithActor: realCard
+        ? "sent a test alert for this card"
+        : "sent a test alert",
+      actionWithoutActor: "Test alert",
       includeActor: config.includeActor,
-      meta: ["Priority: High", "Due: Dec 18"],
+      meta,
       includeMeta: config.includeMeta,
-      comment: "Looks good — shipping this today.",
+      comment: latestComment?.body.trim().slice(0, 240) ?? null,
       includeComment: config.includeComment,
     })}\n\n${previewNote}`;
     const appUrl = telegramAppUrl();
