@@ -151,14 +151,15 @@ export function GlobalSearch({ compact = false }: { compact?: boolean }) {
         </button>
       )}
 
-      <CommandDialog
-        open={open}
-        onOpenChange={setOpen}
-        title="Search Orbitask"
-        description="Find boards, cards, comments, and files across your workspaces"
-        className="sm:max-w-xl"
-      >
-        <Command shouldFilter={false}>
+      {open && (
+        <CommandDialog
+          open
+          onOpenChange={setOpen}
+          title="Search Orbitask"
+          description="Find boards, cards, comments, and files across your workspaces"
+          className="sm:max-w-xl"
+        >
+          <Command shouldFilter={false}>
           <CommandInput
             value={query}
             onValueChange={setQuery}
@@ -287,7 +288,8 @@ export function GlobalSearch({ compact = false }: { compact?: boolean }) {
             )}
           </CommandList>
         </Command>
-      </CommandDialog>
+        </CommandDialog>
+      )}
     </>
   );
 }

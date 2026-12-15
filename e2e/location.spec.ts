@@ -25,6 +25,7 @@ test("card location can be chosen from a Google Maps link", async ({ page }) => 
   await page.getByRole("button", { name: cardName, exact: true }).click();
 
   const card = page.getByRole("dialog");
+  await card.getByRole("button", { name: "More fields" }).click();
   await card.getByRole("button", { name: "Pick on map" }).click();
   const picker = page.getByRole("dialog");
   await picker

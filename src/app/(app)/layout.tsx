@@ -18,15 +18,28 @@ export default async function AppLayout({
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  await acceptPendingInvites(user.id, user.email);
-
-  const [workspaces, myWorkCount, recentBoards, notificationData] =
-    await Promise.all([
+  const [invitesAccepted, initialLayoutData] = await Promise.all([
+    acceptPendingInvites(user.id, user.email),
+    Promise.all([
       getSidebarWorkspaces(user.id),
       getMyWorkCount(user.id),
       getRecentBoards(user.id, 3),
       getNotifications(user.id),
-    ]);
+    ]),
+  ]);
+  let [workspaces, myWorkCount, recentBoards, notificationData] =
+    initialLayoutData;
+  // Accepting a pending invite is rare; only refetch the layout when the check
+  // actually added a workspace.
+  if (invitesAccepted > 0) {
+    [workspaces, myWorkCount, recentBoards, notificationData] =
+      await Promise.all([
+        getSidebarWorkspaces(user.id),
+        getMyWorkCount(user.id),
+        getRecentBoards(user.id, 3),
+        getNotifications(user.id),
+      ]);
+  }
 
   const notifications = notificationData.items.map((notification) => ({
     ...notification,

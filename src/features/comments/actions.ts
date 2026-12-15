@@ -87,14 +87,20 @@ export async function addComment(input: {
       }
     }
 
-    const members = await prisma.workspaceMember.findMany({
-      where: { workspaceId: card.board.workspaceId },
-      select: {
-        userId: true,
-        role: true,
-        user: { select: { name: true } },
-      },
-    });
+    const [members, watchers] = await Promise.all([
+      prisma.workspaceMember.findMany({
+        where: { workspaceId: card.board.workspaceId },
+        select: {
+          userId: true,
+          role: true,
+          user: { select: { name: true } },
+        },
+      }),
+      prisma.cardWatcher.findMany({
+        where: { cardId: card.id, userId: { not: user.id } },
+        select: { userId: true },
+      }),
+    ]);
 
     const mentioned = members.filter((member) => {
       if (!member.user.name) return false;
@@ -114,11 +120,6 @@ export async function addComment(input: {
       );
       return pattern.test(data.body);
     }).slice(0, 20);
-
-    const watchers = await prisma.cardWatcher.findMany({
-      where: { cardId: card.id, userId: { not: user.id } },
-      select: { userId: true },
-    });
     const memberRoles = new Map(
       members.map((member) => [member.userId, member.role]),
     );
@@ -187,23 +188,22 @@ export async function addComment(input: {
             commentId: comment.id,
           }),
         ),
+      recordAudit({
+        workspaceId: card.board.workspaceId,
+        boardId: card.boardId,
+        cardId: card.id,
+        actorId: user.id,
+        action: "comment.created",
+        entityType: "comment",
+        entityId: comment.id,
+        summary: `Commented on “${card.title}”`,
+      }),
+      notifyBoard(card.boardId, user.id, {
+        kind: "comment",
+        cardId: card.id,
+        delta: 1,
+      }),
     ]);
-
-    await recordAudit({
-      workspaceId: card.board.workspaceId,
-      boardId: card.boardId,
-      cardId: card.id,
-      actorId: user.id,
-      action: "comment.created",
-      entityType: "comment",
-      entityId: comment.id,
-      summary: `Commented on “${card.title}”`,
-    });
-    await notifyBoard(card.boardId, user.id, {
-      kind: "comment",
-      cardId: card.id,
-      delta: 1,
-    });
     return { commentId: comment.id };
   });
 }

@@ -464,13 +464,15 @@ export function SidebarContent({
         </div>
       </ScrollArea>
 
-      <CreateWorkspaceDialog
-        open={createOpen}
-        onOpenChange={(next) => {
-          setCreateOpen(next);
-          if (!next) onNavigate?.();
-        }}
-      />
+      {createOpen && (
+        <CreateWorkspaceDialog
+          open
+          onOpenChange={(next) => {
+            setCreateOpen(next);
+            if (!next) onNavigate?.();
+          }}
+        />
+      )}
     </div>
   );
 }

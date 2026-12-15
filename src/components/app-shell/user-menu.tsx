@@ -202,10 +202,9 @@ export function UserMenu({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <CreateWorkspaceDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-      />
+      {createOpen && (
+        <CreateWorkspaceDialog open onOpenChange={setCreateOpen} />
+      )}
     </>
   );
 }

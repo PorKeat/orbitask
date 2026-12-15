@@ -41,14 +41,19 @@ test("priorities, recurrence, fields, comments, bulk actions, archive, audit, an
   // Priority.
   await cardDialog.getByRole("button", { name: "Edit priority" }).click();
   await page.getByRole("button", { name: "High", exact: true }).click();
-  await expect(cardDialog.getByText("High", { exact: true })).toBeVisible();
+  await expect(
+    cardDialog.getByRole("button", { name: "Edit priority" }),
+  ).toContainText("High");
 
   // Recurrence.
   await cardDialog.getByRole("button", { name: "Edit recurrence" }).click();
   await page.getByRole("button", { name: "Every week" }).click();
-  await expect(cardDialog.getByText("Weekly", { exact: true })).toBeVisible();
+  await expect(
+    cardDialog.getByRole("button", { name: "Edit recurrence" }),
+  ).toContainText("Weekly");
 
   // Custom field value.
+  await cardDialog.getByRole("button", { name: "More fields" }).click();
   const estimate = cardDialog.getByLabel("Estimate");
   await estimate.fill("5");
   await estimate.blur();

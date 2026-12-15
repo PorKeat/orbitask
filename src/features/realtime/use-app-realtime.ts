@@ -61,8 +61,18 @@ export function useAppRealtime({
         connectedOnce = true;
       });
       socket.on("disconnect", () => setConnected(false));
-      socket.on("workspace-event", (_event: WorkspaceEvent) => {
+      socket.on("workspace-event", (event: WorkspaceEvent) => {
         if (cancelled) return;
+        // The acting client already refreshes after its own action.
+        if (event?.actorId === currentUserId) return;
+        // A board open in this tab gets the more targeted board-event; avoid
+        // refreshing the same route twice for one change.
+        if (
+          event?.boardId &&
+          window.location.pathname.startsWith(`/b/${event.boardId}`)
+        ) {
+          return;
+        }
         if (timer.current) window.clearTimeout(timer.current);
         timer.current = window.setTimeout(() => handler.current(), 180);
       });

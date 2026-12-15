@@ -59,7 +59,13 @@ export function ViewSwitcherDropdown({
   const ActiveIcon = activeView?.icon ?? Columns3;
 
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        // Leaflet is loaded on demand by the map view; start fetching it as
+        // soon as the view menu opens so choosing Map feels instant.
+        if (open) void import("leaflet");
+      }}
+    >
       <DropdownMenuTrigger asChild>
         <Button
           variant="outline"

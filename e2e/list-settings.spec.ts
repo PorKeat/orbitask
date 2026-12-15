@@ -24,14 +24,16 @@ test("list settings, archive, duplicate, and board preferences", async ({
   // List color.
   await page.getByRole("button", { name: "Backlog list menu" }).click();
   await page.getByRole("menuitem", { name: "List color" }).click();
-  await page.getByRole("button", { name: "Use list color #22A6FF" }).click();
+  await page
+    .getByRole("button", { name: "Color #22A6FF", exact: true })
+    .click();
   await page.getByRole("button", { name: "Save color" }).click();
   await expect(page.getByText("List color updated.")).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: "Backlog list menu" }).click();
   await page.getByRole("menuitem", { name: "List color" }).click();
   await expect(
-    page.getByRole("button", { name: "Use list color #22A6FF" }),
+    page.getByRole("button", { name: "Color #22A6FF", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Cancel" }).click();
 
@@ -85,9 +87,11 @@ test("list settings, archive, duplicate, and board preferences", async ({
   await backlog().getByPlaceholder("Enter a title…").fill("Done card");
   await backlog().getByPlaceholder("Enter a title…").press("Enter");
   await page.getByRole("button", { name: "Done card", exact: true }).click();
-  await page.getByRole("button", { name: "Mark card complete" }).click();
+  const cardDialog = page.getByRole("dialog");
+  await expect(cardDialog).toBeVisible();
+  await cardDialog.getByRole("button", { name: "Mark card complete" }).click();
   await page.waitForTimeout(500);
-  await page.getByRole("button", { name: "Close card" }).click();
+  await cardDialog.getByRole("button", { name: "Close card" }).click();
 
   await page.getByRole("button", { name: "Backlog list menu" }).click();
   await page.getByRole("menuitem", { name: "Clear completed" }).click();

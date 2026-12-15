@@ -219,12 +219,18 @@ test("board settings, labels, lists, and every card action", async ({ page }) =>
   // Label and member filters.
   await page.getByRole("button", { name: /^Filter/ }).click();
   const popover = page.locator("[data-slot=popover-content]");
-  await popover.getByRole("checkbox").nth(0).click();
+  await popover
+    .getByRole("checkbox", { name: "Filter by QA Edited" })
+    .click();
   await expect(page.getByText(cardName, { exact: true })).toBeVisible();
-  await popover.getByRole("checkbox").nth(0).click();
-  await popover.getByRole("checkbox").nth(1).click();
+  await popover
+    .getByRole("checkbox", { name: "Filter by QA Edited" })
+    .click();
+  await popover
+    .getByRole("checkbox", { name: "Filter by You" })
+    .click();
   await expect(page.getByText(cardName, { exact: true })).toBeVisible();
-  await popover.getByRole("checkbox").nth(1).click();
+  await popover.getByRole("checkbox", { name: "Filter by You" }).click();
   await page.keyboard.press("Escape");
 
   // ── Board: background, switch board, rename, delete ───────────────

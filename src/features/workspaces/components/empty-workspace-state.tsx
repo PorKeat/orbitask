@@ -27,7 +27,7 @@ export function EmptyWorkspaceState() {
         }
         hint="Next: add a board, then invite your team."
       />
-      <CreateWorkspaceDialog open={open} onOpenChange={setOpen} />
+      {open && <CreateWorkspaceDialog open onOpenChange={setOpen} />}
     </>
   );
 }

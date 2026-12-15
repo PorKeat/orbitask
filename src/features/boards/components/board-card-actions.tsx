@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -35,13 +36,24 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { BoardCardData } from "@/features/boards/components/board-card";
-import {
-  ArchiveBoardDialog,
-  BoardCoverDialog,
-  DeleteBoardDialog,
-} from "@/features/boards/components/board-settings";
 import { toggleBoardStar, updateBoard } from "@/features/boards/actions";
 import { cn } from "@/lib/utils";
+
+const BoardCoverDialog = dynamic(() =>
+  import("@/features/boards/components/board-settings").then(
+    (module) => module.BoardCoverDialog,
+  ),
+);
+const ArchiveBoardDialog = dynamic(() =>
+  import("@/features/boards/components/board-settings").then(
+    (module) => module.ArchiveBoardDialog,
+  ),
+);
+const DeleteBoardDialog = dynamic(() =>
+  import("@/features/boards/components/board-settings").then(
+    (module) => module.DeleteBoardDialog,
+  ),
+);
 
 export function BoardCardActions({
   board,
@@ -169,76 +181,80 @@ export function BoardCardActions({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Rename board</DialogTitle>
-            <DialogDescription>
-              Give “{board.name}” a clearer name.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2">
-            <Label htmlFor={`rename-board-${board.id}`}>Board name</Label>
-            <Input
-              id={`rename-board-${board.id}`}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              maxLength={80}
-              autoFocus
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  saveName();
-                }
-                if (event.key === "Escape") setRenameOpen(false);
-              }}
-            />
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => setRenameOpen(false)}
-              disabled={renamePending}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              onClick={saveName}
-              disabled={!name.trim() || renamePending}
-              className="min-w-24"
-            >
-              {renamePending && <Loader2 className="size-4 animate-spin" />}
-              Save
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {renameOpen && (
+        <Dialog open onOpenChange={setRenameOpen}>
+          <DialogContent className="sm:max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Rename board</DialogTitle>
+              <DialogDescription>
+                Give “{board.name}” a clearer name.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-2">
+              <Label htmlFor={`rename-board-${board.id}`}>Board name</Label>
+              <Input
+                id={`rename-board-${board.id}`}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                maxLength={80}
+                autoFocus
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    saveName();
+                  }
+                  if (event.key === "Escape") setRenameOpen(false);
+                }}
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setRenameOpen(false)}
+                disabled={renamePending}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                onClick={saveName}
+                disabled={!name.trim() || renamePending}
+                className="min-w-24"
+              >
+                {renamePending && <Loader2 className="size-4 animate-spin" />}
+                Save
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
 
-      {canManage && (
-        <>
-          <BoardCoverDialog
-            boardId={board.id}
-            coverPreset={board.coverPreset}
-            open={coverOpen}
-            onOpenChange={setCoverOpen}
-          />
-          <ArchiveBoardDialog
-            boardId={board.id}
-            boardName={board.name}
-            workspaceId={workspaceId}
-            open={archiveOpen}
-            onOpenChange={setArchiveOpen}
-          />
-          <DeleteBoardDialog
-            boardId={board.id}
-            boardName={board.name}
-            workspaceId={workspaceId}
-            open={deleteOpen}
-            onOpenChange={setDeleteOpen}
-          />
-        </>
+      {canManage && coverOpen && (
+        <BoardCoverDialog
+          boardId={board.id}
+          coverPreset={board.coverPreset}
+          open
+          onOpenChange={setCoverOpen}
+        />
+      )}
+      {canManage && archiveOpen && (
+        <ArchiveBoardDialog
+          boardId={board.id}
+          boardName={board.name}
+          workspaceId={workspaceId}
+          open
+          onOpenChange={setArchiveOpen}
+        />
+      )}
+      {canManage && deleteOpen && (
+        <DeleteBoardDialog
+          boardId={board.id}
+          boardName={board.name}
+          workspaceId={workspaceId}
+          open
+          onOpenChange={setDeleteOpen}
+        />
       )}
     </>
   );

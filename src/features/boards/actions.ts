@@ -158,18 +158,25 @@ export async function createBoard(input: {
         },
       });
 
+      const listData: Array<{
+        boardId: string;
+        title: string;
+        position: string;
+        wipLimit: number | null;
+      }> = [];
       let previousPosition: string | null = null;
       for (const template of profile.lists) {
         const position = generateKeyBetween(previousPosition, null);
-        await tx.list.create({
-          data: {
-            boardId: created.id,
-            title: template.title,
-            position,
-            wipLimit: template.wipLimit ?? null,
-          },
+        listData.push({
+          boardId: created.id,
+          title: template.title,
+          position,
+          wipLimit: template.wipLimit ?? null,
         });
         previousPosition = position;
+      }
+      if (listData.length > 0) {
+        await tx.list.createMany({ data: listData });
       }
 
       await ensureDefaultLabelsForBoard(tx, created.id);
@@ -177,16 +184,18 @@ export async function createBoard(input: {
       return created;
     });
 
-    await recordAudit({
-      workspaceId: data.workspaceId,
-      boardId: board.id,
-      actorId: user.id,
-      action: "board.created",
-      entityType: "board",
-      entityId: board.id,
-      summary: `Created board “${board.name}”`,
-    });
-    await notifyWorkspace(data.workspaceId, user.id);
+    await Promise.all([
+      recordAudit({
+        workspaceId: data.workspaceId,
+        boardId: board.id,
+        actorId: user.id,
+        action: "board.created",
+        entityType: "board",
+        entityId: board.id,
+        summary: `Created board “${board.name}”`,
+      }),
+      notifyWorkspace(data.workspaceId, user.id),
+    ]);
     revalidatePath("/");
     revalidatePath("/boards");
     revalidatePath(`/w/${data.workspaceId}`);

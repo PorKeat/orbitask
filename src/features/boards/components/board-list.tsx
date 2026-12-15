@@ -633,10 +633,8 @@ export const SortableList = memo(function SortableList({
                 canEdit={canEdit}
                 selecting={selecting}
                 selected={selectedIds.has(card.id)}
-                onOpen={() =>
-                  selecting ? onToggleSelect(card.id) : onOpenCard(card.id)
-                }
-                onOpenCard={() => onOpenCard(card.id)}
+                onOpenCard={onOpenCard}
+                onToggleSelect={onToggleSelect}
               />
             ))}
           </SortableContext>
@@ -904,13 +902,13 @@ function AddCardComposer({
   );
 }
 
-function SortableCard({
+const SortableCard = memo(function SortableCard({
   card,
   boardId,
   workflow,
   canEdit,
-  onOpen,
   onOpenCard,
+  onToggleSelect,
   selecting,
   selected,
 }: {
@@ -918,8 +916,8 @@ function SortableCard({
   boardId: string;
   workflow: BoardWorkflow;
   canEdit: boolean;
-  onOpen: () => void;
-  onOpenCard: () => void;
+  onOpenCard: (cardId: string) => void;
+  onToggleSelect: (cardId: string) => void;
   selecting: boolean;
   selected: boolean;
 }) {
@@ -958,6 +956,11 @@ function SortableCard({
   const workflowNode = cardWorkflowNode(workflow, card);
   const [menuPending, startMenuTransition] = useTransition();
   const [completed, setCompleted] = useOptimistic(card.completed);
+
+  function handleOpen() {
+    if (selecting) onToggleSelect(card.id);
+    else onOpenCard(card.id);
+  }
 
   function copyCardLink() {
     const url = `${window.location.origin}/b/${boardId}?card=${card.id}`;
@@ -1043,7 +1046,7 @@ function SortableCard({
         <ContextMenuTrigger asChild>
           <button
             type="button"
-            onClick={onOpen}
+            onClick={handleOpen}
             aria-pressed={selecting ? selected : undefined}
             className="kanban-card block w-full overflow-hidden rounded-xl text-left transition-colors duration-150 hover:border-foreground/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
@@ -1194,7 +1197,10 @@ function SortableCard({
           </button>
         </ContextMenuTrigger>
         <ContextMenuContent className="w-56">
-          <ContextMenuItem disabled={menuPending} onSelect={onOpenCard}>
+          <ContextMenuItem
+            disabled={menuPending}
+            onSelect={() => onOpenCard(card.id)}
+          >
             <ArrowRight className="size-4" />
             Open card
           </ContextMenuItem>
@@ -1304,4 +1310,4 @@ function SortableCard({
       )}
     </div>
   );
-}
+});

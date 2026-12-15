@@ -134,6 +134,7 @@ test("methodology profiles drive columns, views, WIP, and gates", async ({
   await addCard(page, "System & Architecture Design", "Phase Two");
   await page.getByRole("button", { name: "Phase Two", exact: true }).click();
   const waterfallCard = page.getByRole("dialog");
+  await waterfallCard.getByRole("button", { name: "More fields" }).click();
   await waterfallCard.getByRole("button", { name: "Add blocker" }).click();
   await page
     .getByRole("button", { name: "Phase One", exact: true })

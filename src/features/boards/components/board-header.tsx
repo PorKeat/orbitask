@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { BoardVisibility, Role } from "@prisma/client";
@@ -40,12 +48,8 @@ import { toast } from "sonner";
 
 import { AvatarGroup } from "@/components/ui/avatar";
 import { UserAvatar } from "@/components/user-avatar";
-import { BoardFlowDialog } from "@/features/boards/components/board-flow-dialog";
-import { BoardShareDialog } from "@/features/boards/components/board-share-dialog";
-import { BoardStepTypesDialog } from "@/features/step-types/components/step-types-dialog";
 import type { BoardWorkflow } from "@/lib/workflow";
 import { BoardLogo } from "@/features/boards/components/board-logo";
-import { BoardTelegramDialog } from "@/features/integrations/components/telegram-settings";
 import { ViewSwitcherDropdown } from "@/features/boards/components/view-switcher";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -93,22 +97,73 @@ import {
 import { ArchivedListsDialog } from "@/features/boards/components/archived-lists-dialog";
 import { ArchivedCardsDialog } from "@/features/boards/components/archived-cards-dialog";
 import { BoardExportDialog } from "@/features/boards/components/board-export-dialog";
-import { TrelloImportDialog } from "@/features/boards/components/trello-import-dialog";
 import { BoardPreferencesDialog } from "@/features/boards/components/board-preferences-dialog";
 import { BoardVisibilityDialog } from "@/features/boards/components/board-visibility-dialog";
 import { visibilityMeta } from "@/features/boards/components/board-visibility-select";
 import { methodologyProfile } from "@/lib/methodology";
-import { InviteDialog } from "@/features/workspaces/components/invite-dialog";
 import { toggleBoardStar, updateBoard } from "@/features/boards/actions";
 import { ManageCustomFieldsDialog } from "@/features/boards/components/custom-fields-dialog";
-import {
-  ArchiveBoardDialog,
-  BoardCoverDialog,
-  BoardLogoDialog,
-  BoardMethodologyDialog,
-  DeleteBoardDialog,
-  ManageLabelsDialog,
-} from "@/features/boards/components/board-settings";
+
+const BoardFlowDialog = dynamic(() =>
+  import("@/features/boards/components/board-flow-dialog").then(
+    (module) => module.BoardFlowDialog,
+  ),
+);
+const BoardShareDialog = dynamic(() =>
+  import("@/features/boards/components/board-share-dialog").then(
+    (module) => module.BoardShareDialog,
+  ),
+);
+const BoardStepTypesDialog = dynamic(() =>
+  import("@/features/step-types/components/step-types-dialog").then(
+    (module) => module.BoardStepTypesDialog,
+  ),
+);
+const BoardTelegramDialog = dynamic(() =>
+  import("@/features/integrations/components/telegram-settings").then(
+    (module) => module.BoardTelegramDialog,
+  ),
+);
+const InviteDialog = dynamic(() =>
+  import("@/features/workspaces/components/invite-dialog").then(
+    (module) => module.InviteDialog,
+  ),
+);
+const TrelloImportDialog = dynamic(() =>
+  import("@/features/boards/components/trello-import-dialog").then(
+    (module) => module.TrelloImportDialog,
+  ),
+);
+const BoardCoverDialog = dynamic(() =>
+  import("@/features/boards/components/board-settings").then(
+    (module) => module.BoardCoverDialog,
+  ),
+);
+const BoardLogoDialog = dynamic(() =>
+  import("@/features/boards/components/board-settings").then(
+    (module) => module.BoardLogoDialog,
+  ),
+);
+const BoardMethodologyDialog = dynamic(() =>
+  import("@/features/boards/components/board-settings").then(
+    (module) => module.BoardMethodologyDialog,
+  ),
+);
+const ManageLabelsDialog = dynamic(() =>
+  import("@/features/boards/components/board-settings").then(
+    (module) => module.ManageLabelsDialog,
+  ),
+);
+const ArchiveBoardDialog = dynamic(() =>
+  import("@/features/boards/components/board-settings").then(
+    (module) => module.ArchiveBoardDialog,
+  ),
+);
+const DeleteBoardDialog = dynamic(() =>
+  import("@/features/boards/components/board-settings").then(
+    (module) => module.DeleteBoardDialog,
+  ),
+);
 import {
   activeFilterCount,
   applyFilters,
@@ -174,7 +229,7 @@ type HeaderBoard = {
   };
 };
 
-export function BoardHeader({
+export const BoardHeader = memo(function BoardHeader({
   board,
   workflow,
   role,
@@ -1181,210 +1236,250 @@ export function BoardHeader({
         </div>
       </div>
 
-      <BoardShareDialog
-        boardId={board.id}
-        boardName={board.name}
-        workspaceId={board.workspace.id}
-        workspaceName={board.workspace.name}
-        visibility={board.visibility}
-        canChangeVisibility={role === "ADMIN" || role === "OWNER"}
-        open={shareOpen}
-        onOpenChange={setShareOpen}
-        onInviteToWorkspace={() => {
-          setShareOpen(false);
-          window.setTimeout(() => setInviteOpen(true), 250);
-        }}
-        onChangeVisibility={() => {
-          setShareOpen(false);
-          window.setTimeout(() => setVisibilityOpen(true), 250);
-        }}
-      />
-      <InviteDialog
-        workspaceId={board.workspace.id}
-        workspaceName={board.workspace.name}
-        open={inviteOpen}
-        onOpenChange={setInviteOpen}
-        canInviteAdmins={role !== "MEMBER"}
-      />
-      <BoardCoverDialog
-        boardId={board.id}
-        coverPreset={board.coverPreset}
-        open={coverOpen}
-        onOpenChange={setCoverOpen}
-      />
-      <BoardLogoDialog
-        boardId={board.id}
-        boardName={board.name}
-        coverPreset={board.coverPreset}
-        logoImagePath={board.logoImagePath}
-        open={logoOpen}
-        onOpenChange={setLogoOpen}
-      />
-      <BoardTelegramDialog
-        boardId={board.id}
-        boardName={board.name}
-        open={telegramOpen}
-        onOpenChange={setTelegramOpen}
-      />
-      <ManageLabelsDialog
-        boardId={board.id}
-        labels={board.labels}
-        open={labelsOpen}
-        onOpenChange={setLabelsOpen}
-      />
-      <ManageCustomFieldsDialog
-        boardId={board.id}
-        fields={board.customFields}
-        open={fieldsOpen}
-        onOpenChange={setFieldsOpen}
-      />
-      <BoardMethodologyDialog
-        boardId={board.id}
-        methodology={board.methodology}
-        definitionOfDone={board.definitionOfDone}
-        open={methodologyOpen}
-        onOpenChange={setMethodologyOpen}
-      />
-      <BoardFlowDialog
-        boardId={board.id}
-        lists={board.lists.map((list) => ({
-          id: list.id,
-          title: list.title,
-          color: list.color,
-        }))}
-        labels={board.labels}
-        stepTypes={board.stepTypes}
-        workflow={workflow}
-        open={flowOpen}
-        onOpenChange={setFlowOpen}
-      />
-      <BoardStepTypesDialog
-        boardId={board.id}
-        stepTypes={board.stepTypes}
-        open={stepTypesOpen}
-        onOpenChange={setStepTypesOpen}
-      />
-      <BoardVisibilityDialog
-        boardId={board.id}
-        visibility={board.visibility}
-        workspaceName={board.workspace.name}
-        open={visibilityOpen}
-        onOpenChange={setVisibilityOpen}
-      />
-      <BoardPreferencesDialog
-        boardId={board.id}
-        methodology={board.methodology}
-        defaultView={board.defaultView}
-        showCompletedByDefault={board.showCompletedByDefault}
-        useCoverBackground={board.useCoverBackground}
-        open={preferencesOpen}
-        onOpenChange={setPreferencesOpen}
-      />
-      <ArchivedListsDialog
-        lists={archivedLists}
-        open={archivedListsOpen}
-        onOpenChange={setArchivedListsOpen}
-      />
-      <ArchivedCardsDialog
-        cards={archivedCards}
-        open={archivedCardsOpen}
-        onOpenChange={setArchivedCardsOpen}
-      />
-      <BoardExportDialog
-        boardId={board.id}
-        boardName={board.name}
-        open={exportOpen}
-        onOpenChange={setExportOpen}
-      />
-      <TrelloImportDialog
-        workspaceId={board.workspace.id}
-        workspaceName={board.workspace.name}
-        open={importOpen}
-        onOpenChange={setImportOpen}
-      />
+      {shareOpen && (
+        <BoardShareDialog
+          boardId={board.id}
+          boardName={board.name}
+          workspaceId={board.workspace.id}
+          workspaceName={board.workspace.name}
+          visibility={board.visibility}
+          canChangeVisibility={role === "ADMIN" || role === "OWNER"}
+          open
+          onOpenChange={setShareOpen}
+          onInviteToWorkspace={() => {
+            setShareOpen(false);
+            window.setTimeout(() => setInviteOpen(true), 250);
+          }}
+          onChangeVisibility={() => {
+            setShareOpen(false);
+            window.setTimeout(() => setVisibilityOpen(true), 250);
+          }}
+        />
+      )}
+      {inviteOpen && (
+        <InviteDialog
+          workspaceId={board.workspace.id}
+          workspaceName={board.workspace.name}
+          open
+          onOpenChange={setInviteOpen}
+          canInviteAdmins={role !== "MEMBER"}
+        />
+      )}
+      {coverOpen && (
+        <BoardCoverDialog
+          boardId={board.id}
+          coverPreset={board.coverPreset}
+          open
+          onOpenChange={setCoverOpen}
+        />
+      )}
+      {logoOpen && (
+        <BoardLogoDialog
+          boardId={board.id}
+          boardName={board.name}
+          coverPreset={board.coverPreset}
+          logoImagePath={board.logoImagePath}
+          open
+          onOpenChange={setLogoOpen}
+        />
+      )}
+      {telegramOpen && (
+        <BoardTelegramDialog
+          boardId={board.id}
+          boardName={board.name}
+          open
+          onOpenChange={setTelegramOpen}
+        />
+      )}
+      {labelsOpen && (
+        <ManageLabelsDialog
+          boardId={board.id}
+          labels={board.labels}
+          open
+          onOpenChange={setLabelsOpen}
+        />
+      )}
+      {fieldsOpen && (
+        <ManageCustomFieldsDialog
+          boardId={board.id}
+          fields={board.customFields}
+          open
+          onOpenChange={setFieldsOpen}
+        />
+      )}
+      {methodologyOpen && (
+        <BoardMethodologyDialog
+          boardId={board.id}
+          methodology={board.methodology}
+          definitionOfDone={board.definitionOfDone}
+          open
+          onOpenChange={setMethodologyOpen}
+        />
+      )}
+      {flowOpen && (
+        <BoardFlowDialog
+          boardId={board.id}
+          lists={board.lists.map((list) => ({
+            id: list.id,
+            title: list.title,
+            color: list.color,
+          }))}
+          labels={board.labels}
+          stepTypes={board.stepTypes}
+          workflow={workflow}
+          open
+          onOpenChange={setFlowOpen}
+        />
+      )}
+      {stepTypesOpen && (
+        <BoardStepTypesDialog
+          boardId={board.id}
+          stepTypes={board.stepTypes}
+          open
+          onOpenChange={setStepTypesOpen}
+        />
+      )}
+      {visibilityOpen && (
+        <BoardVisibilityDialog
+          boardId={board.id}
+          visibility={board.visibility}
+          workspaceName={board.workspace.name}
+          open
+          onOpenChange={setVisibilityOpen}
+        />
+      )}
+      {preferencesOpen && (
+        <BoardPreferencesDialog
+          boardId={board.id}
+          methodology={board.methodology}
+          defaultView={board.defaultView}
+          showCompletedByDefault={board.showCompletedByDefault}
+          useCoverBackground={board.useCoverBackground}
+          open
+          onOpenChange={setPreferencesOpen}
+        />
+      )}
+      {archivedListsOpen && (
+        <ArchivedListsDialog
+          lists={archivedLists}
+          open
+          onOpenChange={setArchivedListsOpen}
+        />
+      )}
+      {archivedCardsOpen && (
+        <ArchivedCardsDialog
+          cards={archivedCards}
+          open
+          onOpenChange={setArchivedCardsOpen}
+        />
+      )}
+      {exportOpen && (
+        <BoardExportDialog
+          boardId={board.id}
+          boardName={board.name}
+          open
+          onOpenChange={setExportOpen}
+        />
+      )}
+      {importOpen && (
+        <TrelloImportDialog
+          workspaceId={board.workspace.id}
+          workspaceName={board.workspace.name}
+          open
+          onOpenChange={setImportOpen}
+        />
+      )}
 
-      <Dialog open={switchOpen} onOpenChange={setSwitchOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Switch board</DialogTitle>
-            <DialogDescription>
-              Jump to another board in {board.workspace.name}.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="max-h-80 space-y-1 overflow-y-auto">
-            {workspaceBoards.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setSwitchOpen(false);
-                  if (item.id !== board.id) router.push(`/b/${item.id}`);
-                }}
-                className={cn(
-                  "flex w-full items-center justify-between rounded-lg border px-3 py-2.5 text-left text-sm transition-colors",
-                  item.id === board.id
-                    ? "border-border bg-muted text-foreground"
-                    : "border-transparent hover:bg-muted",
-                )}
-              >
-                <span className="truncate font-medium">{item.name}</span>
-                {item.id === board.id && (
-                  <span className="text-[11px] font-medium text-muted-foreground">
-                    Current
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-        </DialogContent>
-      </Dialog>
-      <ArchiveBoardDialog
-        boardId={board.id}
-        boardName={board.name}
-        workspaceId={board.workspace.id}
-        open={archiveOpen}
-        onOpenChange={setArchiveOpen}
-      />
-      <DeleteBoardDialog
-        boardId={board.id}
-        boardName={board.name}
-        workspaceId={board.workspace.id}
-        open={deleteOpen}
-        onOpenChange={setDeleteOpen}
-      />
-
-      <CommandDialog
-        open={searchOpen}
-        onOpenChange={setSearchOpen}
-        title="Search this board"
-        description="Find a card and open it"
-        className="sm:max-w-xl"
-      >
-        <Command>
-          <CommandInput placeholder="Search cards on this board…" />
-          <CommandList>
-            <CommandEmpty>No matching cards.</CommandEmpty>
-            <CommandGroup heading="Cards">
-              {cards.map((card) => (
-                <CommandItem
-                  key={card.id}
-                  value={`${card.title} ${card.id}`}
-                  onSelect={() => {
-                    setSearchOpen(false);
-                    onOpenCard(card.id);
+      {switchOpen && (
+        <Dialog open onOpenChange={setSwitchOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Switch board</DialogTitle>
+              <DialogDescription>
+                Jump to another board in {board.workspace.name}.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="max-h-80 space-y-1 overflow-y-auto">
+              {workspaceBoards.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setSwitchOpen(false);
+                    if (item.id !== board.id) router.push(`/b/${item.id}`);
                   }}
+                  className={cn(
+                    "flex w-full items-center justify-between rounded-lg border px-3 py-2.5 text-left text-sm transition-colors",
+                    item.id === board.id
+                      ? "border-border bg-muted text-foreground"
+                      : "border-transparent hover:bg-muted",
+                  )}
                 >
-                  <Layers className="size-4 text-muted-foreground" />
-                  <span className="truncate">{card.title}</span>
-                </CommandItem>
+                  <span className="truncate font-medium">{item.name}</span>
+                  {item.id === board.id && (
+                    <span className="text-[11px] font-medium text-muted-foreground">
+                      Current
+                    </span>
+                  )}
+                </button>
               ))}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </CommandDialog>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+      {archiveOpen && (
+        <ArchiveBoardDialog
+          boardId={board.id}
+          boardName={board.name}
+          workspaceId={board.workspace.id}
+          open
+          onOpenChange={setArchiveOpen}
+        />
+      )}
+      {deleteOpen && (
+        <DeleteBoardDialog
+          boardId={board.id}
+          boardName={board.name}
+          workspaceId={board.workspace.id}
+          open
+          onOpenChange={setDeleteOpen}
+        />
+      )}
+
+      {searchOpen && (
+        <CommandDialog
+          open
+          onOpenChange={setSearchOpen}
+          title="Search this board"
+          description="Find a card and open it"
+          className="sm:max-w-xl"
+        >
+          <Command>
+            <CommandInput placeholder="Search cards on this board…" />
+            <CommandList>
+              <CommandEmpty>No matching cards.</CommandEmpty>
+              <CommandGroup heading="Cards">
+                {cards.map((card) => (
+                  <CommandItem
+                    key={card.id}
+                    value={`${card.title} ${card.id}`}
+                    onSelect={() => {
+                      setSearchOpen(false);
+                      onOpenCard(card.id);
+                    }}
+                  >
+                    <Layers className="size-4 text-muted-foreground" />
+                    <span className="truncate">{card.title}</span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </CommandDialog>
+      )}
     </header>
   );
-}
+});
 
 function FilterSection({
   title,

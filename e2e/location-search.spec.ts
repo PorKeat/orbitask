@@ -46,6 +46,7 @@ test("place search finds a Cambodia location by name", async ({ page }) => {
   );
 
   const card = page.getByRole("dialog");
+  await card.getByRole("button", { name: "More fields" }).click();
   await card.getByRole("button", { name: "Pick on map" }).click();
   const picker = page.getByRole("dialog");
   await picker.getByLabel("Search places").fill("AEON");

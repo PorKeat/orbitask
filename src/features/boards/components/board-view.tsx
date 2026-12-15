@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTransition } from "react";
 import type { Role } from "@prisma/client";
@@ -72,13 +73,6 @@ import { AvatarGroup } from "@/components/ui/avatar";
 import { UserAvatar } from "@/components/user-avatar";
 import { BoardHeader } from "@/features/boards/components/board-header";
 import { SortableList } from "@/features/boards/components/board-list";
-import { BacklogView } from "@/features/boards/components/views/backlog-view";
-import { CalendarView } from "@/features/boards/components/views/calendar-view";
-import { DashboardView } from "@/features/boards/components/views/dashboard-view";
-import { MapView } from "@/features/boards/components/views/map-view";
-import { TableView } from "@/features/boards/components/views/table-view";
-import { TimelineView } from "@/features/boards/components/views/timeline-view";
-import { CardDialog } from "@/features/cards/components/card-dialog";
 import { useBoardRealtime } from "@/features/realtime/use-board-realtime";
 import {
   applyFilters,
@@ -109,6 +103,60 @@ import { enqueueOfflineMutation } from "@/lib/offline-queue";
 import { priorityMeta } from "@/lib/priorities";
 import { cn } from "@/lib/utils";
 import { normalizeWorkflow } from "@/lib/workflow";
+
+const viewLoading = (
+  <div className="grid min-h-0 flex-1 place-items-center py-16">
+    <Loader2 className="size-5 animate-spin text-muted-foreground" />
+  </div>
+);
+
+const loadCardDialog = () =>
+  import("@/features/cards/components/card-dialog").then(
+    (module) => module.CardDialog,
+  );
+const loadBacklogView = () =>
+  import("@/features/boards/components/views/backlog-view").then(
+    (module) => module.BacklogView,
+  );
+const loadCalendarView = () =>
+  import("@/features/boards/components/views/calendar-view").then(
+    (module) => module.CalendarView,
+  );
+const loadDashboardView = () =>
+  import("@/features/boards/components/views/dashboard-view").then(
+    (module) => module.DashboardView,
+  );
+const loadMapView = () =>
+  import("@/features/boards/components/views/map-view").then(
+    (module) => module.MapView,
+  );
+const loadTableView = () =>
+  import("@/features/boards/components/views/table-view").then(
+    (module) => module.TableView,
+  );
+const loadTimelineView = () =>
+  import("@/features/boards/components/views/timeline-view").then(
+    (module) => module.TimelineView,
+  );
+
+const CardDialog = dynamic(loadCardDialog, {
+  ssr: false,
+  loading: () => (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-background/50 backdrop-blur-sm">
+      <Loader2 className="size-5 animate-spin text-muted-foreground" />
+    </div>
+  ),
+});
+const BacklogView = dynamic(loadBacklogView, { loading: () => viewLoading });
+const CalendarView = dynamic(loadCalendarView, { loading: () => viewLoading });
+const DashboardView = dynamic(loadDashboardView, {
+  loading: () => viewLoading,
+});
+const MapView = dynamic(loadMapView, { loading: () => viewLoading });
+const TableView = dynamic(loadTableView, { loading: () => viewLoading });
+const TimelineView = dynamic(loadTimelineView, {
+  loading: () => viewLoading,
+});
 
 type WorkspaceBoard = {
   id: string;
@@ -212,6 +260,27 @@ export function BoardView({
   }, [board.id]);
 
   useEffect(() => {
+    // Warm the card dialog and view chunks after first paint so opening a card
+    // or switching views is instant without putting every view on the initial
+    // board payload.
+    const preload = () => {
+      void loadCardDialog();
+      void loadBacklogView();
+      void loadCalendarView();
+      void loadDashboardView();
+      void loadMapView();
+      void loadTableView();
+      void loadTimelineView();
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      const idle = window.requestIdleCallback(preload, { timeout: 2500 });
+      return () => window.cancelIdleCallback(idle);
+    }
+    const timer = window.setTimeout(preload, 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
     function onComment(event: Event) {
       const detail = (event as CustomEvent<BoardCommentEvent>).detail;
       if (!detail?.cardId || !detail.delta) return;
@@ -250,6 +319,14 @@ export function BoardView({
   const workflow = useMemo(
     () => normalizeWorkflow(board.workflow, board.lists, board.stepTypes),
     [board.workflow, board.lists, board.stepTypes],
+  );
+  const headerWorkspaceBoards = useMemo(
+    () =>
+      workspaceBoards.map((item) => ({
+        id: item.id,
+        name: item.name,
+      })),
+    [workspaceBoards],
   );
 
   const selectedCard = selectedCardId
@@ -423,39 +500,42 @@ export function BoardView({
     });
   }
 
-  function moveListTo(oldIndex: number, newIndex: number) {
-    if (
-      oldIndex === newIndex ||
-      oldIndex < 0 ||
-      newIndex < 0 ||
-      oldIndex >= lists.length ||
-      newIndex >= lists.length
-    ) {
-      return;
-    }
+  const moveListTo = useCallback(
+    (oldIndex: number, newIndex: number) => {
+      if (
+        oldIndex === newIndex ||
+        oldIndex < 0 ||
+        newIndex < 0 ||
+        oldIndex >= lists.length ||
+        newIndex >= lists.length
+      ) {
+        return;
+      }
 
-    const movedList = lists[oldIndex];
-    const reordered = arrayMove(lists, oldIndex, newIndex);
-    const previous = reordered[newIndex - 1]?.position ?? null;
-    const next = reordered[newIndex + 1]?.position ?? null;
-    const position = generateKeyBetween(previous, next);
-    const updated = reordered.map((list) =>
-      list.id === movedList.id ? { ...list, position } : list,
-    );
-    setLists(updated);
-    if (!navigator.onLine) {
-      void enqueueOfflineMutation(currentUser.id, {
-        type: "move-list",
-        payload: { listId: movedList.id, position },
+      const movedList = lists[oldIndex];
+      const reordered = arrayMove(lists, oldIndex, newIndex);
+      const previous = reordered[newIndex - 1]?.position ?? null;
+      const next = reordered[newIndex + 1]?.position ?? null;
+      const position = generateKeyBetween(previous, next);
+      const updated = reordered.map((list) =>
+        list.id === movedList.id ? { ...list, position } : list,
+      );
+      setLists(updated);
+      if (!navigator.onLine) {
+        void enqueueOfflineMutation(currentUser.id, {
+          type: "move-list",
+          payload: { listId: movedList.id, position },
+        });
+        toast.success("List move queued for sync.");
+        return;
+      }
+      void moveList({ listId: movedList.id, position }).then((result) => {
+        if (!result.ok) toast.error(result.error);
+        router.refresh();
       });
-      toast.success("List move queued for sync.");
-      return;
-    }
-    void moveList({ listId: movedList.id, position }).then((result) => {
-      if (!result.ok) toast.error(result.error);
-      router.refresh();
-    });
-  }
+    },
+    [currentUser.id, lists, router],
+  );
 
   function onDragEnd(event: DragEndEvent) {
     const { active, over } = event;
@@ -573,21 +653,38 @@ export function BoardView({
     }
   }
 
-  function toggleSelecting() {
+  const patchCard = useCallback(
+    (cardId: string, updater: (card: BoardCard) => BoardCard) => {
+      setLists((current) =>
+        current.map((list) => {
+          if (!list.cards.some((card) => card.id === cardId)) return list;
+          return {
+            ...list,
+            cards: list.cards.map((card) =>
+              card.id === cardId ? updater(card) : card,
+            ),
+          };
+        }),
+      );
+    },
+    [],
+  );
+
+  const toggleSelecting = useCallback(() => {
     setSelecting((current) => {
       if (current) setSelectedIds(new Set());
       return !current;
     });
-  }
+  }, []);
 
-  function toggleSelected(cardId: string) {
+  const toggleSelected = useCallback((cardId: string) => {
     setSelectedIds((current) => {
       const next = new Set(current);
       if (next.has(cardId)) next.delete(cardId);
       else next.add(cardId);
       return next;
     });
-  }
+  }, []);
 
   function clearSelection() {
     setSelectedIds(new Set());
@@ -692,10 +789,7 @@ export function BoardView({
           currentUser={currentUser}
           presence={presence}
           cards={allCards}
-          workspaceBoards={workspaceBoards.map((item) => ({
-            id: item.id,
-            name: item.name,
-          }))}
+          workspaceBoards={headerWorkspaceBoards}
           filters={filters}
           onFiltersChange={setFilters}
           onOpenCard={setSelectedCardId}
@@ -1065,6 +1159,7 @@ export function BoardView({
           workflow={workflow}
           canEdit={canEdit}
           canComment={canComment}
+          onPatchCard={patchCard}
         />
       )}
     </div>

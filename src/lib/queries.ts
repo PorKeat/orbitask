@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import { addDays, endOfDay, format, startOfDay } from "date-fns";
 
@@ -686,10 +687,10 @@ export async function getMyWorkCount(userId: string) {
   return prisma.card.count({ where: myCardsWhere(userId) });
 }
 
-export async function getWorkspaceDetail(
+export const getWorkspaceDetail = cache(async (
   workspaceId: string,
   userId: string,
-) {
+) => {
   return prisma.workspace.findUnique({
     where: { id: workspaceId },
     include: {
@@ -708,7 +709,7 @@ export async function getWorkspaceDetail(
       },
     },
   });
-}
+});
 
 export async function getWorkspaceBoards(workspaceId: string, userId: string) {
   return prisma.board.findMany({

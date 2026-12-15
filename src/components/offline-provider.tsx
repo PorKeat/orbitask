@@ -82,8 +82,12 @@ export function OfflineProvider({ userId }: { userId: string }) {
     if (!("serviceWorker" in navigator)) return;
 
     let cancelled = false;
+    // On a first visit there is no controller yet; clients.claim() will fire
+    // controllerchange without a reload being needed. Only reload when replacing
+    // an existing controller after a new build is deployed.
+    const hadController = Boolean(navigator.serviceWorker.controller);
     function onControllerChange() {
-      window.location.reload();
+      if (hadController) window.location.reload();
     }
     navigator.serviceWorker.addEventListener(
       "controllerchange",

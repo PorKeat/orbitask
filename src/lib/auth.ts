@@ -17,9 +17,16 @@ import { hasMinimumRole } from "@/lib/permissions";
 
 export const getCurrentUser = cache(async () => {
   const session = await auth();
-  const userId = session?.user?.id;
-  if (!userId) return null;
-  return prisma.user.findUnique({ where: { id: userId } });
+  const user = session?.user;
+  if (!user?.id) return null;
+  // The database session already joined the user row. Avoid a second query on
+  // every page render and server action just to read these four fields.
+  return {
+    id: user.id,
+    name: user.name ?? null,
+    email: user.email ?? null,
+    image: user.image ?? null,
+  };
 });
 
 export async function requireUser() {
@@ -45,35 +52,36 @@ export async function requireWorkspaceAccess(
   return { user, membership, workspace: membership.workspace };
 }
 
-export async function getBoardAccess(userId: string, boardId: string) {
-  const board = await prisma.board.findUnique({
-    where: { id: boardId },
-    select: {
-      id: true,
-      name: true,
-      workspaceId: true,
-      coverImagePath: true,
-      logoImagePath: true,
-      visibility: true,
-      createdById: true,
+function getBoardMembership(userId: string, boardId: string) {
+  return prisma.workspaceMember.findFirst({
+    where: {
+      userId,
+      workspace: { boards: { some: { id: boardId } } },
     },
   });
-  if (!board) return null;
+}
 
-  const [membership, boardMember] = await Promise.all([
-    prisma.workspaceMember.findUnique({
-      where: {
-        workspaceId_userId: {
-          workspaceId: board.workspaceId,
-          userId,
-        },
+export async function getBoardAccess(userId: string, boardId: string) {
+  const [board, membership, boardMember] = await Promise.all([
+    prisma.board.findUnique({
+      where: { id: boardId },
+      select: {
+        id: true,
+        name: true,
+        workspaceId: true,
+        coverImagePath: true,
+        logoImagePath: true,
+        visibility: true,
+        createdById: true,
       },
     }),
+    getBoardMembership(userId, boardId),
     prisma.boardMember.findUnique({
       where: { boardId_userId: { boardId, userId } },
       select: { role: true },
     }),
   ]);
+  if (!board) return null;
 
   const workspaceLevel: BoardAccessLevel | null =
     membership &&
@@ -110,27 +118,19 @@ export async function requireBoardAccess(
   minimum: BoardAccessRequirement = "EDIT",
 ) {
   const user = await requireUser();
-  const board = await prisma.board.findUnique({
-    where: { id: boardId },
-    include: { workspace: true },
-  });
-
-  if (!board) throw new Error("Board not found.");
-
-  const [membership, boardMember] = await Promise.all([
-    prisma.workspaceMember.findUnique({
-      where: {
-        workspaceId_userId: {
-          workspaceId: board.workspaceId,
-          userId: user.id,
-        },
-      },
+  const [board, membership, boardMember] = await Promise.all([
+    prisma.board.findUnique({
+      where: { id: boardId },
+      include: { workspace: true },
     }),
+    getBoardMembership(user.id, boardId),
     prisma.boardMember.findUnique({
       where: { boardId_userId: { boardId, userId: user.id } },
       select: { role: true },
     }),
   ]);
+
+  if (!board) throw new Error("Board not found.");
 
   const workspaceLevel: BoardAccessLevel | null =
     membership &&

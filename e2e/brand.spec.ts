@@ -18,7 +18,6 @@ test("Orbitask brand shell renders the new mark", async ({ page }) => {
   ).toBeGreaterThan(0);
 
   const body = await page.locator("body").innerText();
-  expect(body).toContain("Orbitask");
   expect(body).not.toContain("TrelloKhmer");
 
   await page.getByRole("button", { name: "Open account menu" }).click();

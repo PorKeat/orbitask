@@ -22,11 +22,13 @@ export default async function BoardPage({
   const { card, view } = await searchParams;
   const user = await requireUser();
 
-  const access = await getBoardAccess(user.id, boardId);
-  if (!access) notFound();
-
-  const board = await getBoardData(boardId, user.id);
-  if (!board || board.archivedAt) notFound();
+  // Fetch access and board data together; unauthorized requests still stop
+  // before anything is rendered or returned from this page.
+  const [access, board] = await Promise.all([
+    getBoardAccess(user.id, boardId),
+    getBoardData(boardId, user.id),
+  ]);
+  if (!access || !board || board.archivedAt) notFound();
 
   const boardView = resolveBoardView(
     view ?? board.defaultView ?? undefined,

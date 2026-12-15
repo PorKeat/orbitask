@@ -1,11 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { Plus } from "lucide-react";
 
-import { CreateBoardDialog } from "@/features/boards/components/create-board-dialog";
 import type { WorkspaceOption } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+const CreateBoardDialog = dynamic(() =>
+  import("@/features/boards/components/create-board-dialog").then(
+    (module) => module.CreateBoardDialog,
+  ),
+);
 
 export function CreateBoardTile({
   workspace,
@@ -33,12 +39,14 @@ export function CreateBoardTile({
         </span>
       </button>
 
-      <CreateBoardDialog
-        open={open}
-        onOpenChange={setOpen}
-        workspaces={[workspace]}
-        defaultWorkspaceId={workspace.id}
-      />
+      {open && (
+        <CreateBoardDialog
+          open
+          onOpenChange={setOpen}
+          workspaces={[workspace]}
+          defaultWorkspaceId={workspace.id}
+        />
+      )}
     </>
   );
 }

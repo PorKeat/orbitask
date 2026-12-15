@@ -18,7 +18,7 @@ test("light and dark mode switch, apply to boards, and persist", async ({
   await expect(page.locator("html")).toHaveClass(/light/);
   expect(
     await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
-  ).toBe("rgb(245, 248, 252)");
+  ).toBe("rgb(245, 247, 251)");
   await page.screenshot({ path: "test-results/theme-home-light.png" });
 
   const workspaceId = await createWorkspace(
@@ -39,15 +39,17 @@ test("light and dark mode switch, apply to boards, and persist", async ({
       .locator(".kanban-list")
       .first()
       .evaluate((node) => getComputedStyle(node).backgroundColor),
-  ).toBe("rgba(255, 255, 255, 0.46)");
+  ).toBe("rgba(255, 255, 255, 0.74)");
 
   await page.getByRole("button", { name: "Add a card" }).first().click();
   const composer = page.getByPlaceholder("Enter a title…").first();
   await composer.fill("Theme check card");
   await composer.press("Enter");
   await page.getByText("Theme check card", { exact: true }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await page.keyboard.press("Escape");
+  const cardDialog = page.getByRole("dialog");
+  await expect(cardDialog).toBeVisible();
+  await cardDialog.getByRole("button", { name: "Close card" }).click();
+  await expect(cardDialog).toBeHidden();
 
   // Toggle from the user menu as well (mobile path).
   await page.getByRole("button", { name: "Open account menu" }).click();

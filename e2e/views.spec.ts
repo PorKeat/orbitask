@@ -86,6 +86,7 @@ test("methodology views, sprints, table, calendar, timeline, dashboard, and map"
     .locator(`[data-slot=popover-content] button[data-day="${dayKey}"]`)
     .click();
   await page.keyboard.press("Escape");
+  await dialog.getByRole("button", { name: "More fields" }).click();
   await dialog.getByLabel("Location name").fill("Phnom Penh");
   await dialog.getByLabel("Latitude").fill("11.5564");
   await dialog.getByLabel("Longitude").fill("104.9282");

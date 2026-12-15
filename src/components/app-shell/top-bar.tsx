@@ -99,7 +99,7 @@ export function TopBar({
           />
         </div>
       </header>
-      <HelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
+      {helpOpen && <HelpDialog open onOpenChange={setHelpOpen} />}
     </>
   );
 }

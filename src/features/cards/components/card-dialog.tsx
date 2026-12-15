@@ -8,14 +8,15 @@ import {
   useTransition,
 } from "react";
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useDropzone } from "react-dropzone";
-import Lightbox from "yet-another-react-lightbox";
 import {
   Archive,
   ArrowRightLeft,
   CalendarDays,
   Check,
+  CheckCircle2,
   CheckSquare,
   ChevronDown,
   CircleAlert,
@@ -119,7 +120,6 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { CardLabelPicker } from "@/features/labels/components/label-picker";
 import { StepTypeIcon } from "@/components/step-type-icon";
-import { LocationPickerDialog } from "@/features/cards/components/location-picker-dialog";
 import { RichDescription } from "@/features/cards/components/rich-description";
 import type {
   BoardCard,
@@ -165,6 +165,18 @@ import { formatDueDate, isOverdue } from "@/lib/format";
 import { enqueueOfflineMutation } from "@/lib/offline-queue";
 import { PRIORITY_OPTIONS, priorityMeta } from "@/lib/priorities";
 import { cn } from "@/lib/utils";
+
+const Lightbox = dynamic(() => import("yet-another-react-lightbox"), {
+  ssr: false,
+});
+
+const LocationPickerDialog = dynamic(
+  () =>
+    import("@/features/cards/components/location-picker-dialog").then(
+      (module) => module.LocationPickerDialog,
+    ),
+  { ssr: false, loading: () => null },
+);
 
 type PendingUpload = {
   id: string;
@@ -380,6 +392,7 @@ export function CardDialog({
   workflow,
   canEdit = true,
   canComment = true,
+  onPatchCard,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -404,6 +417,10 @@ export function CardDialog({
   workflow: BoardWorkflow;
   canEdit?: boolean;
   canComment?: boolean;
+  onPatchCard?: (
+    cardId: string,
+    updater: (card: BoardCard) => BoardCard,
+  ) => void;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -500,7 +517,7 @@ export function CardDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, card.id, card.updatedAt, card._count.comments]);
+  }, [open, card.id, card._count.comments]);
 
   const attachments = card.attachments;
   const cover = attachments.find((attachment) => attachment.isCover);
@@ -657,36 +674,103 @@ export function CardDialog({
     }
   }
 
+  function patchCard(updater: (card: BoardCard) => BoardCard) {
+    onPatchCard?.(card.id, updater);
+  }
+
+  function syncCard(
+    task: () => Promise<{ ok: true } | { ok: false; error: string }>,
+    onSuccess?: () => void,
+  ) {
+    void (async () => {
+      try {
+        const result = await task();
+        if (!result.ok) {
+          toast.error(result.error);
+        } else {
+          onSuccess?.();
+        }
+      } catch {
+        toast.error("Could not save the change. Check your connection.");
+      }
+      router.refresh();
+    })();
+  }
+
+  function optimisticUpdateCard(input: Parameters<typeof updateCard>[0]) {
+    if (!onPatchCard) return;
+    patchCard((current) => {
+      const next = { ...current };
+      if (input.title !== undefined) next.title = input.title;
+      if (input.description !== undefined) next.description = input.description;
+      if (input.acceptanceCriteria !== undefined) {
+        next.acceptanceCriteria = input.acceptanceCriteria;
+      }
+      if (input.dueAt !== undefined) {
+        next.dueAt = input.dueAt ? new Date(input.dueAt) : null;
+      }
+      if (input.startDate !== undefined) {
+        next.startDate = input.startDate ? new Date(input.startDate) : null;
+      }
+      if (input.completed !== undefined) {
+        next.completed = input.completed;
+        next.completedAt = input.completed ? new Date() : null;
+      }
+      if (input.priority !== undefined) next.priority = input.priority;
+      if (input.recurrence !== undefined) next.recurrence = input.recurrence;
+      if (input.storyPoints !== undefined) {
+        next.storyPoints = input.storyPoints;
+      }
+      if (input.sprintId !== undefined) {
+        next.sprintId = input.sprintId;
+        next.sprint = input.sprintId
+          ? (sprints.find((sprint) => sprint.id === input.sprintId) ?? null)
+          : null;
+      }
+      if (input.milestoneId !== undefined) {
+        next.milestoneId = input.milestoneId;
+      }
+      if (input.parentId !== undefined) {
+        next.parentId = input.parentId;
+        const parentCard = input.parentId
+          ? allCards.find((entry) => entry.id === input.parentId)
+          : null;
+        next.parent = parentCard
+          ? { id: parentCard.id, title: parentCard.title }
+          : null;
+      }
+      if (input.locationName !== undefined) {
+        next.locationName = input.locationName;
+      }
+      if (input.latitude !== undefined) next.latitude = input.latitude;
+      if (input.longitude !== undefined) next.longitude = input.longitude;
+      return next;
+    });
+  }
+
   function setDue(date: Date) {
     const next = new Date(date);
     next.setHours(17, 0, 0, 0);
     setDueOpen(false);
-    startTransition(async () => {
-      const result = await updateCard({
+    patchCard((current) => ({ ...current, dueAt: next }));
+    syncCard(() =>
+      updateCard({
         cardId: card.id,
         dueAt: next.toISOString(),
-      });
-      if (!result.ok) toast.error(result.error);
-      else router.refresh();
-    });
+      }),
+    );
   }
 
   function clearDue() {
     setDueOpen(false);
-    startTransition(async () => {
-      const result = await updateCard({ cardId: card.id, dueAt: null });
-      if (!result.ok) toast.error(result.error);
-      else router.refresh();
-    });
+    patchCard((current) => ({ ...current, dueAt: null }));
+    syncCard(() => updateCard({ cardId: card.id, dueAt: null }));
   }
 
   function setPriority(priority: (typeof PRIORITY_OPTIONS)[number]["value"]) {
     setPriorityOpen(false);
-    startTransition(async () => {
-      const result = await updateCard({ cardId: card.id, priority });
-      if (!result.ok) toast.error(result.error);
-      else router.refresh();
-    });
+    patchCard((current) => ({ ...current, priority }));
+    syncCard(() => updateCard({ cardId: card.id, priority }));
   }
 
   function saveCustomField(fieldId: string, value: string) {
@@ -713,11 +797,8 @@ export function CardDialog({
 
   function setRecurrence(recurrence: (typeof RECURRENCE_OPTIONS)[number]["value"]) {
     setRepeatOpen(false);
-    startTransition(async () => {
-      const result = await updateCard({ cardId: card.id, recurrence });
-      if (!result.ok) toast.error(result.error);
-      else router.refresh();
-    });
+    patchCard((current) => ({ ...current, recurrence }));
+    syncCard(() => updateCard({ cardId: card.id, recurrence }));
   }
 
   async function refreshDetails() {
@@ -769,14 +850,8 @@ export function CardDialog({
   }
 
   function saveCardField(input: Parameters<typeof updateCard>[0]) {
-    startTransition(async () => {
-      const result = await updateCard(input);
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      router.refresh();
-    });
+    optimisticUpdateCard(input);
+    syncCard(() => updateCard(input));
   }
 
   function saveLocation() {
@@ -827,27 +902,60 @@ export function CardDialog({
   }
 
   function toggleLabel(labelId: string) {
-    startTransition(async () => {
-      const result = await toggleCardLabel({ cardId: card.id, labelId });
-      if (!result.ok) toast.error(result.error);
-      else router.refresh();
-    });
+    const label = labels.find((entry) => entry.id === labelId);
+    const attached = card.labels.some((entry) => entry.labelId === labelId);
+    if (label) {
+      patchCard((current) => ({
+        ...current,
+        labels: attached
+          ? current.labels.filter((entry) => entry.labelId !== labelId)
+          : [
+              ...current.labels.filter((entry) => entry.labelId !== labelId),
+              { labelId, label },
+            ],
+      }));
+    }
+    syncCard(() => toggleCardLabel({ cardId: card.id, labelId }));
   }
 
   function toggleMember(userId: string) {
-    startTransition(async () => {
-      const result = await toggleCardMember({ cardId: card.id, userId });
-      if (!result.ok) toast.error(result.error);
-      else router.refresh();
-    });
+    const member = members.find((entry) => entry.userId === userId);
+    const attached = card.members.some((entry) => entry.userId === userId);
+    if (member) {
+      patchCard((current) => ({
+        ...current,
+        members: attached
+          ? current.members.filter((entry) => entry.userId !== userId)
+          : [
+              ...current.members.filter((entry) => entry.userId !== userId),
+              { userId, user: member.user },
+            ],
+      }));
+    }
+    syncCard(() => toggleCardMember({ cardId: card.id, userId }));
   }
 
   function toggleWatching() {
-    startTransition(async () => {
-      const result = await toggleCardWatch(card.id);
-      if (!result.ok) toast.error(result.error);
-      else router.refresh();
-    });
+    const watchingNow = card.watchers.some(
+      (entry) => entry.userId === currentUser.id,
+    );
+    patchCard((current) => ({
+      ...current,
+      watchers: watchingNow
+        ? current.watchers.filter((entry) => entry.userId !== currentUser.id)
+        : [...current.watchers, { userId: currentUser.id }],
+    }));
+    syncCard(() => toggleCardWatch(card.id));
+  }
+
+  function toggleCardCompleted() {
+    const next = !card.completed;
+    patchCard((current) => ({
+      ...current,
+      completed: next,
+      completedAt: next ? new Date() : null,
+    }));
+    syncCard(() => updateCard({ cardId: card.id, completed: next }));
   }
 
   function addChecklist() {
@@ -882,49 +990,65 @@ export function CardDialog({
   }
 
   function removeChecklist(checklistId: string) {
-    startTransition(async () => {
-      const result = await deleteChecklist(checklistId);
-      if (!result.ok) toast.error(result.error);
-      else router.refresh();
-    });
+    patchCard((current) => ({
+      ...current,
+      checklists: current.checklists.filter(
+        (checklist) => checklist.id !== checklistId,
+      ),
+    }));
+    syncCard(() => deleteChecklist(checklistId));
   }
 
   function removeItem(itemId: string) {
-    startTransition(async () => {
-      const result = await deleteChecklistItem(itemId);
-      if (!result.ok) toast.error(result.error);
-      else router.refresh();
-    });
+    patchCard((current) => ({
+      ...current,
+      checklists: current.checklists.map((checklist) => ({
+        ...checklist,
+        items: checklist.items.filter((item) => item.id !== itemId),
+      })),
+    }));
+    syncCard(() => deleteChecklistItem(itemId));
   }
 
   function toggleItem(itemId: string, done: boolean) {
-    startTransition(async () => {
-      const result = await toggleChecklistItem({ itemId, done });
-      if (!result.ok) toast.error(result.error);
-      else router.refresh();
-    });
+    patchCard((current) => ({
+      ...current,
+      checklists: current.checklists.map((checklist) => ({
+        ...checklist,
+        items: checklist.items.map((item) =>
+          item.id === itemId ? { ...item, done } : item,
+        ),
+      })),
+    }));
+    syncCard(() => toggleChecklistItem({ itemId, done }));
   }
 
   function makeCover(attachmentId: string | null) {
-    startTransition(async () => {
-      const result = await setCardCover({ cardId: card.id, attachmentId });
-      if (!result.ok) toast.error(result.error);
-      else {
-        toast.success(attachmentId ? "Cover updated." : "Cover removed.");
-        router.refresh();
-      }
-    });
+    patchCard((current) => ({
+      ...current,
+      attachments: current.attachments.map((attachment) => ({
+        ...attachment,
+        isCover: attachmentId !== null && attachment.id === attachmentId,
+      })),
+    }));
+    syncCard(
+      () => setCardCover({ cardId: card.id, attachmentId }),
+      () =>
+        toast.success(attachmentId ? "Cover updated." : "Cover removed."),
+    );
   }
 
   function removeAttachment(attachmentId: string) {
-    startTransition(async () => {
-      const result = await deleteAttachment(attachmentId);
-      if (!result.ok) toast.error(result.error);
-      else {
-        toast.success("Attachment deleted.");
-        router.refresh();
-      }
-    });
+    patchCard((current) => ({
+      ...current,
+      attachments: current.attachments.filter(
+        (attachment) => attachment.id !== attachmentId,
+      ),
+    }));
+    syncCard(
+      () => deleteAttachment(attachmentId),
+      () => toast.success("Attachment deleted."),
+    );
   }
 
   function removeCard() {
@@ -1046,6 +1170,11 @@ export function CardDialog({
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent
           showCloseButton={false}
+          tabIndex={-1}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            (event.currentTarget as HTMLDivElement | null)?.focus();
+          }}
           className="h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0 sm:h-[min(92dvh,900px)] sm:max-w-[1120px]"
           onPaste={handlePaste}
         >
@@ -1100,6 +1229,38 @@ export function CardDialog({
                 </p>
 
                 <div className="flex shrink-0 items-center gap-1">
+                  {canEdit && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={
+                            card.completed
+                              ? "Mark card incomplete"
+                              : "Mark card complete"
+                          }
+                          aria-pressed={card.completed}
+                          onClick={toggleCardCompleted}
+                          disabled={pending}
+                        >
+                          <CheckCircle2
+                            className={cn(
+                              "size-4",
+                              card.completed &&
+                                "text-emerald-600 dark:text-emerald-400",
+                            )}
+                          />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {card.completed
+                          ? "Mark card incomplete"
+                          : "Mark card complete"}
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
+
                   {canEdit && (
                     <CardWorkflowActions
                       card={card}
@@ -1756,7 +1917,7 @@ export function CardDialog({
                   type="button"
                   className={propertyChip}
                   onClick={openChecklist}
-                  aria-label="Add checklist"
+                  aria-label={addingChecklist ? "Jump to checklist" : "Add checklist"}
                 >
                   <CheckSquare className="size-3.5 shrink-0 text-muted-foreground" />
                   <span>Checklist</span>
@@ -2985,24 +3146,26 @@ export function CardDialog({
       </Dialog>
 
 
-      <LocationPickerDialog
-        open={locationOpen}
-        onOpenChange={setLocationOpen}
-        initialName={locationName}
-        initialLatitude={numericCoordinate(latitude)}
-        initialLongitude={numericCoordinate(longitude)}
-        onApply={({ name, latitude: lat, longitude: lng }) => {
-          setLocationName(name);
-          setLatitude(lat === null ? "" : String(lat));
-          setLongitude(lng === null ? "" : String(lng));
-          saveCardField({
-            cardId: card.id,
-            locationName: name || null,
-            latitude: lat,
-            longitude: lng,
-          });
-        }}
-      />
+      {locationOpen && (
+        <LocationPickerDialog
+          open
+          onOpenChange={setLocationOpen}
+          initialName={locationName}
+          initialLatitude={numericCoordinate(latitude)}
+          initialLongitude={numericCoordinate(longitude)}
+          onApply={({ name, latitude: lat, longitude: lng }) => {
+            setLocationName(name);
+            setLatitude(lat === null ? "" : String(lat));
+            setLongitude(lng === null ? "" : String(lng));
+            saveCardField({
+              cardId: card.id,
+              locationName: name || null,
+              latitude: lat,
+              longitude: lng,
+            });
+          }}
+        />
+      )}
 
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent>
@@ -3023,15 +3186,17 @@ export function CardDialog({
         </AlertDialogContent>
       </AlertDialog>
 
-      <Lightbox
-        open={lightboxIndex >= 0}
-        index={Math.max(lightboxIndex, 0)}
-        close={() => setLightboxIndex(-1)}
-        slides={imageAttachments.map((attachment) => ({
-          src: `/api/files/${attachment.id}`,
-          alt: attachment.fileName,
-        }))}
-      />
+      {lightboxIndex >= 0 && (
+        <Lightbox
+          open
+          index={lightboxIndex}
+          close={() => setLightboxIndex(-1)}
+          slides={imageAttachments.map((attachment) => ({
+            src: `/api/files/${attachment.id}`,
+            alt: attachment.fileName,
+          }))}
+        />
+      )}
     </>
   );
 }

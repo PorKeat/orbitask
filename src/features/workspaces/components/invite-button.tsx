@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Loader2, Trash2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
@@ -16,8 +17,13 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { InviteDialog } from "@/features/workspaces/components/invite-dialog";
 import { revokeWorkspaceInvite } from "@/features/workspaces/actions";
+
+const InviteDialog = dynamic(() =>
+  import("@/features/workspaces/components/invite-dialog").then(
+    (module) => module.InviteDialog,
+  ),
+);
 
 export function InviteButton({
   workspaceId,
@@ -44,13 +50,15 @@ export function InviteButton({
         <UserPlus className="size-4" />
         Invite people
       </Button>
-      <InviteDialog
-        workspaceId={workspaceId}
-        workspaceName={workspaceName}
-        open={open}
-        onOpenChange={setOpen}
-        canInviteAdmins={canInviteAdmins}
-      />
+      {open && (
+        <InviteDialog
+          workspaceId={workspaceId}
+          workspaceName={workspaceName}
+          open
+          onOpenChange={setOpen}
+          canInviteAdmins={canInviteAdmins}
+        />
+      )}
     </>
   );
 }

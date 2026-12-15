@@ -28,6 +28,7 @@ test("hovering a card reveals a completion circle", async ({ page }) => {
       .getByRole("button", { name: new RegExp(`^${cardName}`) })
       .first();
     const complete = page.getByRole("button", { name: "Mark card complete" });
+    await page.mouse.move(0, 0);
     await expect(complete).toHaveCSS("opacity", "0");
 
     await card.hover();
