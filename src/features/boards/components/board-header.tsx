@@ -109,6 +109,7 @@ import {
 } from "@/features/boards/components/board-settings";
 import {
   activeFilterCount,
+  applyFilters,
   type BoardCard,
   type BoardFilters,
   type BoardLabel,
@@ -599,9 +600,18 @@ export function BoardHeader({
                 )}
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-80 p-0">
-              <div className="flex items-center justify-between border-b border-border px-3 py-2">
-                <p className="text-sm font-semibold">Filters</p>
+            <PopoverContent
+              align="end"
+              className="max-h-[calc(100dvh-5rem)] w-[min(760px,calc(100vw-1.5rem))] gap-0 overflow-y-auto p-0 scrollbar-none"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+                <div>
+                  <p className="text-sm font-semibold">Filters</p>
+                  <p className="text-xs text-muted-foreground">
+                    Showing {applyFilters(cards, filters).length} of {cards.length}{" "}
+                    {cards.length === 1 ? "card" : "cards"}
+                  </p>
+                </div>
                 {filterCount > 0 && (
                   <Button
                     variant="ghost"
@@ -612,6 +622,7 @@ export function BoardHeader({
                         ...filters,
                         labelIds: [],
                         memberIds: [],
+                        listIds: [],
                         priorities: [],
                         sprint: "all",
                         due: "any",
@@ -620,177 +631,300 @@ export function BoardHeader({
                     }
                   >
                     <X className="size-3" />
-                    Clear
+                    Clear all
                   </Button>
                 )}
               </div>
-              <div className="max-h-80 space-y-4 overflow-y-auto p-3">
-                <FilterSection title="Labels" icon={Tag}>
-                  {board.labels.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">No labels</p>
-                  ) : (
-                    board.labels.map((label) => (
-                      <label
-                        key={label.id}
-                        className="flex cursor-pointer items-center gap-2 text-sm"
-                      >
-                        <Checkbox
-                          checked={filters.labelIds.includes(label.id)}
-                          onCheckedChange={(checked) =>
-                            onFiltersChange({
-                              ...filters,
-                              labelIds: checked
-                                ? [...filters.labelIds, label.id]
-                                : filters.labelIds.filter((id) => id !== label.id),
-                            })
-                          }
-                        />
-                        <span
-                          className="size-2.5 rounded-full"
-                          style={{ backgroundColor: label.color }}
-                        />
-                        <span className="truncate">{label.name}</span>
-                      </label>
-                    ))
-                  )}
-                </FilterSection>
 
-                <FilterSection title="Members" icon={Users}>
-                  {members.map((member) => (
-                    <label
-                      key={member.id}
-                      className="flex cursor-pointer items-center gap-2 text-sm"
-                    >
-                      <Checkbox
-                        checked={filters.memberIds.includes(member.user.id)}
-                        onCheckedChange={(checked) =>
-                          onFiltersChange({
-                            ...filters,
-                            memberIds: checked
-                              ? [...filters.memberIds, member.user.id]
-                              : filters.memberIds.filter(
-                                  (id) => id !== member.user.id,
-                                ),
-                          })
-                        }
-                      />
-                      <UserAvatar
-                        name={member.user.name}
-                        image={member.user.image}
-                        size="sm"
-                      />
-                      <span className="truncate">
-                        {member.user.id === currentUser.id
-                          ? "You"
-                          : member.user.name}
-                      </span>
-                    </label>
-                  ))}
-                </FilterSection>
+              <div className="flex flex-wrap gap-1.5 border-b border-border/60 px-4 py-2.5">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={
+                    filters.memberIds.includes(currentUser.id)
+                      ? "default"
+                      : "outline"
+                  }
+                  onClick={() =>
+                    onFiltersChange({
+                      ...filters,
+                      memberIds: filters.memberIds.includes(currentUser.id)
+                        ? filters.memberIds.filter(
+                            (id) => id !== currentUser.id,
+                          )
+                        : [...filters.memberIds, currentUser.id],
+                    })
+                  }
+                >
+                  Assigned to me
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={filters.due === "overdue" ? "default" : "outline"}
+                  onClick={() =>
+                    onFiltersChange({
+                      ...filters,
+                      due: filters.due === "overdue" ? "any" : "overdue",
+                    })
+                  }
+                >
+                  Overdue
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={
+                    filters.priorities.includes("HIGH") ||
+                    filters.priorities.includes("URGENT")
+                      ? "default"
+                      : "outline"
+                  }
+                  onClick={() => {
+                    const hasHigh =
+                      filters.priorities.includes("HIGH") ||
+                      filters.priorities.includes("URGENT");
+                    onFiltersChange({
+                      ...filters,
+                      priorities: hasHigh
+                        ? filters.priorities.filter(
+                            (value) => value !== "HIGH" && value !== "URGENT",
+                          )
+                        : Array.from(
+                            new Set([...filters.priorities, "HIGH", "URGENT"]),
+                          ),
+                    });
+                  }}
+                >
+                  High priority
+                </Button>
+              </div>
 
-                {profile.features.sprints && (
-                <FilterSection title="Sprint" icon={Rocket}>
-                  <Select
-                    value={filters.sprint}
-                    onValueChange={(value) =>
-                      onFiltersChange({ ...filters, sprint: value })
-                    }
-                  >
-                    <SelectTrigger
-                      size="sm"
-                      className="w-full"
-                      aria-label="Filter by sprint"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All cards</SelectItem>
-                      <SelectItem value="backlog">Backlog</SelectItem>
-                      {board.sprints
-                        .filter((sprint) => sprint.status !== "COMPLETED")
-                        .map((sprint) => (
-                          <SelectItem key={sprint.id} value={sprint.id}>
-                            {sprint.name}
-                          </SelectItem>
+              <div className="grid gap-5 p-4 sm:grid-cols-2">
+                <div className="space-y-5">
+                  <FilterSection title="Labels" icon={Tag}>
+                    {board.labels.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">No labels</p>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+                        {board.labels.map((label) => (
+                          <label
+                            key={label.id}
+                            className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm transition-colors hover:bg-muted/60"
+                          >
+                            <Checkbox
+                              checked={filters.labelIds.includes(label.id)}
+                              onCheckedChange={(checked) =>
+                                onFiltersChange({
+                                  ...filters,
+                                  labelIds: checked
+                                    ? [...filters.labelIds, label.id]
+                                    : filters.labelIds.filter(
+                                        (id) => id !== label.id,
+                                      ),
+                                })
+                              }
+                              aria-label={`Filter by ${label.name}`}
+                            />
+                            <span
+                              className="size-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: label.color }}
+                            />
+                            <span className="truncate">{label.name}</span>
+                          </label>
                         ))}
-                    </SelectContent>
-                  </Select>
-                </FilterSection>
-                )}
+                      </div>
+                    )}
+                  </FilterSection>
 
-                <FilterSection title="Priority" icon={Flag}>
-                  {PRIORITY_OPTIONS.map((priority) => (
-                    <label
-                      key={priority.value}
-                      className="flex cursor-pointer items-center gap-2 text-sm"
-                    >
-                      <Checkbox
-                        checked={filters.priorities.includes(priority.value)}
-                        onCheckedChange={(checked) =>
-                          onFiltersChange({
-                            ...filters,
-                            priorities: checked
-                              ? [...filters.priorities, priority.value]
-                              : filters.priorities.filter(
-                                  (value) => value !== priority.value,
-                                ),
-                          })
+                  <FilterSection title="Lists" icon={Layers}>
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+                      {board.lists.map((list) => (
+                        <label
+                          key={list.id}
+                          className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm transition-colors hover:bg-muted/60"
+                        >
+                          <Checkbox
+                            checked={filters.listIds.includes(list.id)}
+                            onCheckedChange={(checked) =>
+                              onFiltersChange({
+                                ...filters,
+                                listIds: checked
+                                  ? [...filters.listIds, list.id]
+                                  : filters.listIds.filter(
+                                      (id) => id !== list.id,
+                                    ),
+                              })
+                            }
+                            aria-label={`Filter by list ${list.title}`}
+                          />
+                          <span
+                            className="size-2.5 shrink-0 rounded-full"
+                            style={{
+                              backgroundColor: list.color ?? "var(--muted-foreground)",
+                            }}
+                          />
+                          <span className="truncate">{list.title}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </FilterSection>
+                </div>
+
+                <div className="space-y-5">
+                  <FilterSection title="Members" icon={Users}>
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+                      {members.map((member) => (
+                        <label
+                          key={member.id}
+                          className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm transition-colors hover:bg-muted/60"
+                        >
+                          <Checkbox
+                            checked={filters.memberIds.includes(member.user.id)}
+                            onCheckedChange={(checked) =>
+                              onFiltersChange({
+                                ...filters,
+                                memberIds: checked
+                                  ? [...filters.memberIds, member.user.id]
+                                  : filters.memberIds.filter(
+                                      (id) => id !== member.user.id,
+                                    ),
+                              })
+                            }
+                            aria-label={`Filter by ${member.user.id === currentUser.id ? "You" : member.user.name}`}
+                          />
+                          <UserAvatar
+                            name={member.user.name}
+                            image={member.user.image}
+                            size="sm"
+                          />
+                          <span className="truncate">
+                            {member.user.id === currentUser.id
+                              ? "You"
+                              : member.user.name}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </FilterSection>
+
+                  <FilterSection title="Priority" icon={Flag}>
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+                      {PRIORITY_OPTIONS.map((priority) => (
+                        <label
+                          key={priority.value}
+                          className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm transition-colors hover:bg-muted/60"
+                        >
+                          <Checkbox
+                            checked={filters.priorities.includes(priority.value)}
+                            onCheckedChange={(checked) =>
+                              onFiltersChange({
+                                ...filters,
+                                priorities: checked
+                                  ? [...filters.priorities, priority.value]
+                                  : filters.priorities.filter(
+                                      (value) => value !== priority.value,
+                                    ),
+                              })
+                            }
+                            aria-label={`Filter by ${priority.label}`}
+                          />
+                          <span
+                            className={cn(
+                              "size-2.5 shrink-0 rounded-full",
+                              priority.dot,
+                            )}
+                          />
+                          <span className="truncate">{priority.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </FilterSection>
+
+                  {profile.features.sprints && (
+                    <FilterSection title="Sprint" icon={Rocket}>
+                      <Select
+                        value={filters.sprint}
+                        onValueChange={(value) =>
+                          onFiltersChange({ ...filters, sprint: value })
                         }
-                      />
-                      <span
-                        className={cn(
-                          "size-2.5 rounded-full",
-                          priority.dot,
-                        )}
-                      />
-                      <span className="truncate">{priority.label}</span>
-                    </label>
-                  ))}
-                </FilterSection>
-
-                <FilterSection title="Due date" icon={CheckCircle2}>
-                  <div className="flex gap-1.5">
-                    {(
-                      [
-                        ["any", "Any"],
-                        ["overdue", "Overdue"],
-                        ["week", "Next 7 days"],
-                      ] as const
-                    ).map(([value, label]) => (
-                      <Button
-                        key={value}
-                        size="xs"
-                        variant={filters.due === value ? "default" : "outline"}
-                        onClick={() => onFiltersChange({ ...filters, due: value })}
                       >
-                        {label}
-                      </Button>
-                    ))}
-                  </div>
-                </FilterSection>
+                        <SelectTrigger
+                          size="sm"
+                          className="w-full"
+                          aria-label="Filter by sprint"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All cards</SelectItem>
+                          <SelectItem value="backlog">Backlog</SelectItem>
+                          {board.sprints
+                            .filter((sprint) => sprint.status !== "COMPLETED")
+                            .map((sprint) => (
+                              <SelectItem key={sprint.id} value={sprint.id}>
+                                {sprint.name}
+                              </SelectItem>
+                            ))}
+                        </SelectContent>
+                      </Select>
+                    </FilterSection>
+                  )}
 
-                <FilterSection title="Status" icon={CheckCircle2}>
-                  <div className="flex gap-1.5">
-                    {(
-                      [
-                        ["all", "All"],
-                        ["open", "Open"],
-                        ["done", "Completed"],
-                      ] as const
-                    ).map(([value, label]) => (
-                      <Button
-                        key={value}
-                        size="xs"
-                        variant={filters.completed === value ? "default" : "outline"}
-                        onClick={() =>
-                          onFiltersChange({ ...filters, completed: value })
-                        }
-                      >
-                        {label}
-                      </Button>
-                    ))}
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <FilterSection title="Due date" icon={CheckCircle2}>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(
+                          [
+                            ["any", "Any"],
+                            ["overdue", "Overdue"],
+                            ["week", "Next 7 days"],
+                          ] as const
+                        ).map(([value, label]) => (
+                          <Button
+                            key={value}
+                            size="xs"
+                            variant={
+                              filters.due === value ? "default" : "outline"
+                            }
+                            onClick={() =>
+                              onFiltersChange({ ...filters, due: value })
+                            }
+                          >
+                            {label}
+                          </Button>
+                        ))}
+                      </div>
+                    </FilterSection>
+
+                    <FilterSection title="Status" icon={CheckCircle2}>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(
+                          [
+                            ["all", "All"],
+                            ["open", "Open"],
+                            ["done", "Completed"],
+                          ] as const
+                        ).map(([value, label]) => (
+                          <Button
+                            key={value}
+                            size="xs"
+                            variant={
+                              filters.completed === value
+                                ? "default"
+                                : "outline"
+                            }
+                            onClick={() =>
+                              onFiltersChange({ ...filters, completed: value })
+                            }
+                          >
+                            {label}
+                          </Button>
+                        ))}
+                      </div>
+                    </FilterSection>
                   </div>
-                </FilterSection>
+                </div>
               </div>
             </PopoverContent>
           </Popover>

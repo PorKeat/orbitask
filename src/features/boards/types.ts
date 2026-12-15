@@ -71,6 +71,7 @@ export type PresenceUser = {
 export type BoardFilters = {
   labelIds: string[];
   memberIds: string[];
+  listIds: string[];
   priorities: string[];
   sprint: "all" | "backlog" | string;
   due: "any" | "overdue" | "week";
@@ -85,6 +86,7 @@ export function emptyFilters({
   return {
     labelIds: [],
     memberIds: [],
+    listIds: [],
     priorities: [],
     sprint: "all",
     due: "any",
@@ -96,6 +98,7 @@ export function activeFilterCount(filters: BoardFilters) {
   return (
     (filters.labelIds.length ? 1 : 0) +
     (filters.memberIds.length ? 1 : 0) +
+    (filters.listIds.length ? 1 : 0) +
     (filters.priorities.length ? 1 : 0) +
     (filters.sprint !== "all" ? 1 : 0) +
     (filters.due !== "any" ? 1 : 0) +
@@ -120,6 +123,10 @@ export function applyFilters(cards: BoardCard[], filters: BoardFilters) {
         filters.memberIds.includes(entry.userId),
       );
       if (!matches) return false;
+    }
+
+    if (filters.listIds.length > 0 && !filters.listIds.includes(card.listId)) {
+      return false;
     }
 
     if (

@@ -9,6 +9,7 @@ import {
 
 function card(overrides: {
   id: string;
+  listId?: string;
   labelId?: string;
   userId?: string;
   completed?: boolean;
@@ -17,6 +18,7 @@ function card(overrides: {
 }) {
   return {
     id: overrides.id,
+    listId: overrides.listId ?? "todo",
     completed: overrides.completed ?? false,
     dueAt: overrides.dueAt ?? null,
     priority: overrides.priority ?? "NONE",
@@ -69,6 +71,18 @@ describe("board filters", () => {
       "b",
       "c",
     ]);
+  });
+
+  it("filters by list", () => {
+    const byList = [
+      { ...cards[0], listId: "todo" },
+      { ...cards[1], listId: "done" },
+    ] as BoardCard[];
+    const filters = { ...emptyFilters(), listIds: ["done"] };
+    expect(applyFilters(byList, filters).map((entry) => entry.id)).toEqual([
+      "b",
+    ]);
+    expect(activeFilterCount(filters)).toBe(1);
   });
 
   it("filters by priority", () => {
