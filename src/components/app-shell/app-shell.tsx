@@ -56,7 +56,6 @@ export function AppShell({
 
   return (
     <>
-      <OfflineProvider userId={user.id} />
       <div className="relative flex h-dvh flex-col overflow-hidden bg-transparent">
         <div
           aria-hidden
@@ -76,6 +75,8 @@ export function AppShell({
           activeWorkspaceId={activeWorkspaceId}
           showMenuOnDesktop={isBoard}
         />
+
+        <OfflineProvider userId={user.id} />
 
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           <SheetContent

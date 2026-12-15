@@ -113,25 +113,50 @@ export function OfflineProvider({ userId }: { userId: string }) {
 
   if (!ready || (offline === false && queued === 0)) return null;
 
+  const queuedLabel = `${queued} ${queued === 1 ? "change" : "changes"}`;
+
   return (
     <div
       role="status"
-      className="fixed inset-x-0 top-0 z-[100] flex items-center justify-center gap-2 border-b border-amber-500/30 bg-amber-500/15 px-4 py-1.5 text-xs font-medium text-amber-800 dark:text-amber-200"
+      aria-live="polite"
+      className="flex min-h-9 shrink-0 items-center justify-center border-b border-amber-500/20 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-900 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-100"
     >
-      {offline ? (
-        <CloudOff className="size-3.5" />
-      ) : (
-        <Loader2 className="size-3.5 animate-spin" />
-      )}
-      {offline
-        ? `You're offline. ${
-            queued > 0
-              ? `${queued} ${queued === 1 ? "change" : "changes"} waiting to sync.`
-              : "Moves, new cards, and comments will sync when you reconnect."
-          }`
-        : syncing
-          ? `Syncing ${queued} offline ${queued === 1 ? "change" : "changes"}…`
-          : `${queued} offline ${queued === 1 ? "change" : "changes"} waiting to sync.`}
+      <div className="flex min-w-0 items-center gap-2">
+        {offline ? (
+          <CloudOff className="size-3.5 shrink-0" aria-hidden />
+        ) : (
+          <Loader2
+            className="size-3.5 shrink-0 animate-spin"
+            aria-hidden
+          />
+        )}
+        <span className="truncate">
+          <span className="hidden sm:inline">
+            {offline ? (
+              <>
+                <span className="font-semibold">Offline</span>
+                <span className="mx-1.5 opacity-40">·</span>
+                {queued > 0
+                  ? `${queuedLabel} waiting to sync.`
+                  : "Changes are saved here and sync automatically when you reconnect."}
+              </>
+            ) : syncing ? (
+              `Syncing ${queuedLabel}…`
+            ) : (
+              `${queuedLabel} waiting to sync.`
+            )}
+          </span>
+          <span className="sm:hidden">
+            {offline
+              ? queued > 0
+                ? `Offline · ${queuedLabel} waiting`
+                : "Offline · Will sync later"
+              : syncing
+                ? `Syncing ${queuedLabel}…`
+                : `${queuedLabel} waiting`}
+          </span>
+        </span>
+      </div>
     </div>
   );
 }
