@@ -566,325 +566,357 @@ function AlertTypesDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Alert settings</DialogTitle>
-          <DialogDescription>
-            Control which activity is sent to{" "}
-            {connection ? connectionLabel(connection) : "Telegram"}.
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent className="flex max-h-[min(94dvh,920px)] w-[calc(100vw-1.5rem)] max-w-4xl flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
+        <div className="shrink-0 border-b border-border/60 px-6 py-4 pr-12">
+          <DialogHeader className="gap-1.5 text-left">
+            <DialogTitle className="text-lg">Alert settings</DialogTitle>
+            <DialogDescription>
+              Control which activity is sent to{" "}
+              {connection ? connectionLabel(connection) : "Telegram"}.
+            </DialogDescription>
+          </DialogHeader>
+        </div>
 
-        <Tabs value={tab} onValueChange={setTab}>
-          <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="normal">Normal</TabsTrigger>
-            <TabsTrigger value="advanced">Advanced</TabsTrigger>
-          </TabsList>
+        <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 gap-0">
+          <div className="shrink-0 px-6 pt-4">
+            <TabsList className="grid w-full max-w-sm grid-cols-2">
+              <TabsTrigger value="normal">Normal</TabsTrigger>
+              <TabsTrigger value="advanced">Advanced</TabsTrigger>
+            </TabsList>
+          </div>
 
-          <TabsContent value="normal" className="mt-3 space-y-4">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-xs font-medium text-muted-foreground">
-                  Quick presets
+          <TabsContent
+            value="normal"
+            className="mt-4 min-h-0 flex-1 overflow-y-auto px-6 pb-5 scrollbar-none"
+          >
+            <div className="grid gap-4 lg:grid-cols-[240px_1fr]">
+              <div className="space-y-3 rounded-xl border border-border/60 bg-muted/20 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-medium">Quick presets</h3>
+                  <span className="text-xs text-muted-foreground">
+                    {preset === "all"
+                      ? "All activity"
+                      : preset === "essentials"
+                        ? "Essentials"
+                        : "Custom"}
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  <Button
+                    type="button"
+                    variant={preset === "all" ? "secondary" : "outline"}
+                    size="sm"
+                    className="w-full justify-start"
+                    onClick={() => applyPreset("all")}
+                    disabled={busy}
+                  >
+                    All activity
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={
+                      preset === "essentials" ? "secondary" : "outline"
+                    }
+                    size="sm"
+                    className="w-full justify-start"
+                    onClick={() => applyPreset("essentials")}
+                    disabled={busy}
+                  >
+                    Essentials
+                  </Button>
+                </div>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {events.length} of {TELEGRAM_EVENT_VALUES.length} alert types
+                  enabled.
                 </p>
-                <span className="text-xs text-muted-foreground">
-                  {preset === "all"
-                    ? "All activity"
-                    : preset === "essentials"
-                      ? "Essentials"
-                      : "Custom"}
-                </span>
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <Button
-                  type="button"
-                  variant={preset === "all" ? "secondary" : "outline"}
-                  size="sm"
-                  onClick={() => applyPreset("all")}
-                  disabled={busy}
-                >
-                  All activity
-                </Button>
-                <Button
-                  type="button"
-                  variant={preset === "essentials" ? "secondary" : "outline"}
-                  size="sm"
-                  onClick={() => applyPreset("essentials")}
-                  disabled={busy}
-                >
-                  Essentials
-                </Button>
+
+              <div className="rounded-xl border border-border/60 bg-muted/20 p-4">
+                <h3 className="text-sm font-medium">Events</h3>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Choose which board activity triggers a Telegram alert.
+                </p>
+                <div className="mt-2">
+                  <EventChecklist
+                    events={events}
+                    onToggle={toggleEvent}
+                    disabled={busy}
+                  />
+                </div>
               </div>
             </div>
-
-            <div>
-              <p className="mb-1 text-xs font-medium text-muted-foreground">
-                Events
-              </p>
-              <EventChecklist
-                events={events}
-                onToggle={toggleEvent}
-                disabled={busy}
-              />
-            </div>
-
-            <p className="text-xs text-muted-foreground">
-              {events.length} of {TELEGRAM_EVENT_VALUES.length} alert types
-              enabled.
-            </p>
           </TabsContent>
 
           <TabsContent
             value="advanced"
-            className="mt-3 max-h-[56vh] space-y-5 overflow-y-auto pr-1 scrollbar-none"
+            className="mt-4 min-h-0 flex-1 overflow-y-auto px-6 pb-5 scrollbar-none"
           >
-            <section className="space-y-2">
-              <div>
-                <h3 className="text-sm font-medium">Events</h3>
-                <p className="text-xs text-muted-foreground">
-                  Include extra activity types.
-                </p>
-              </div>
-              <EventChecklist
-                events={events}
-                onToggle={toggleEvent}
-                disabled={busy}
-              />
-            </section>
-
-            <section className="space-y-3 border-t border-border/60 pt-4">
-              <div>
-                <h3 className="text-sm font-medium">Filters</h3>
-                <p className="text-xs text-muted-foreground">
-                  Narrow down which cards trigger alerts.
-                </p>
-              </div>
-
-              {!connection?.boardId && boards.length > 0 && (
-                <div className="space-y-1.5">
-                  <Label>Boards to include</Label>
-                  <div className="max-h-32 space-y-1 overflow-y-auto rounded-lg border border-border/60 bg-muted/20 p-2 scrollbar-none">
-                    {boards.map((board) => {
-                      const included = !config.excludedBoardIds.includes(
-                        board.id,
-                      );
-                      return (
-                        <label
-                          key={board.id}
-                          className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-muted/50"
-                        >
-                          <Checkbox
-                            checked={included}
-                            disabled={busy}
-                            onCheckedChange={(value) =>
-                              toggleBoard(board.id, Boolean(value))
-                            }
-                            aria-label={`Send alerts for ${board.name}`}
-                          />
-                          <span className="truncate">{board.name}</span>
-                        </label>
-                      );
-                    })}
+            <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+              <div className="space-y-4">
+                <section className="space-y-2 rounded-xl border border-border/60 bg-muted/20 p-4">
+                  <div>
+                    <h3 className="text-sm font-medium">Events</h3>
+                    <p className="text-xs text-muted-foreground">
+                      Include extra activity types.
+                    </p>
                   </div>
-                </div>
-              )}
+                  <EventChecklist
+                    events={events}
+                    onToggle={toggleEvent}
+                    disabled={busy}
+                  />
+                </section>
 
-              <div className="space-y-1.5">
-                <Label>Minimum priority</Label>
-                <Select
-                  value={config.minPriority}
-                  onValueChange={(value) =>
-                    updateConfig({
-                      minPriority: value as TelegramAlertConfig["minPriority"],
-                    })
-                  }
-                  disabled={busy}
-                >
-                  <SelectTrigger aria-label="Minimum priority">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {TELEGRAM_ALERT_PRIORITY_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
+                <section className="space-y-3 rounded-xl border border-border/60 bg-muted/20 p-4">
+                  <div>
+                    <h3 className="text-sm font-medium">Filters</h3>
+                    <p className="text-xs text-muted-foreground">
+                      Narrow down which cards trigger alerts.
+                    </p>
+                  </div>
+
+                  {!connection?.boardId && boards.length > 0 && (
+                    <div className="space-y-1.5">
+                      <Label>Boards to include</Label>
+                      <div className="max-h-36 space-y-1 overflow-y-auto rounded-lg border border-border/60 bg-background/60 p-1.5 scrollbar-none">
+                        {boards.map((board) => {
+                          const included = !config.excludedBoardIds.includes(
+                            board.id,
+                          );
+                          return (
+                            <label
+                              key={board.id}
+                              className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-muted/50"
+                            >
+                              <Checkbox
+                                checked={included}
+                                disabled={busy}
+                                onCheckedChange={(value) =>
+                                  toggleBoard(board.id, Boolean(value))
+                                }
+                                aria-label={`Send alerts for ${board.name}`}
+                              />
+                              <span className="truncate">{board.name}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <Label>Minimum priority</Label>
+                    <Select
+                      value={config.minPriority}
+                      onValueChange={(value) =>
+                        updateConfig({
+                          minPriority: value as TelegramAlertConfig["minPriority"],
+                        })
+                      }
+                      disabled={busy}
+                    >
+                      <SelectTrigger
+                        className="w-full"
+                        aria-label="Minimum priority"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {TELEGRAM_ALERT_PRIORITY_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {priorityOption && (
+                      <p className="text-xs text-muted-foreground">
+                        {priorityOption.description}
+                      </p>
+                    )}
+                  </div>
+                </section>
+              </div>
+
+              <div className="space-y-4">
+                <section className="space-y-3 rounded-xl border border-border/60 bg-muted/20 p-4">
+                  <div>
+                    <h3 className="text-sm font-medium">Message content</h3>
+                    <p className="text-xs text-muted-foreground">
+                      Choose how much detail each alert includes.
+                    </p>
+                  </div>
+                  <div className="space-y-0.5">
+                    {[
+                      {
+                        key: "includeActor" as const,
+                        label: "Show who made the change",
+                        description: "Include the teammate name in alerts.",
+                      },
+                      {
+                        key: "includeMeta" as const,
+                        label: "Priority and due date",
+                        description: "Show card priority and due date.",
+                      },
+                      {
+                        key: "includeComment" as const,
+                        label: "Comment preview",
+                        description: "Include a short excerpt of new comments.",
+                      },
+                      {
+                        key: "includeLinks" as const,
+                        label: "Action buttons",
+                        description: "Add Open card and Open board buttons.",
+                      },
+                    ].map((option) => (
+                      <label
+                        key={option.key}
+                        className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 text-sm hover:bg-muted/40"
+                      >
+                        <Checkbox
+                          checked={config[option.key]}
+                          disabled={busy}
+                          onCheckedChange={(value) =>
+                            updateConfig({ [option.key]: Boolean(value) })
+                          }
+                          aria-label={option.label}
+                          className="mt-0.5"
+                        />
+                        <span>
+                          <span className="block font-medium">
+                            {option.label}
+                          </span>
+                          <span className="block text-xs text-muted-foreground">
+                            {option.description}
+                          </span>
+                        </span>
+                      </label>
                     ))}
-                  </SelectContent>
-                </Select>
-                {priorityOption && (
-                  <p className="text-xs text-muted-foreground">
-                    {priorityOption.description}
-                  </p>
-                )}
-              </div>
-            </section>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Message style</Label>
+                    <Select
+                      value={config.format}
+                      onValueChange={(value) =>
+                        updateConfig({
+                          format: value as TelegramAlertConfig["format"],
+                        })
+                      }
+                      disabled={busy}
+                    >
+                      <SelectTrigger className="w-full" aria-label="Message style">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="DETAILED">Detailed</SelectItem>
+                        <SelectItem value="COMPACT">Compact</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </section>
 
-            <section className="space-y-3 border-t border-border/60 pt-4">
-              <div>
-                <h3 className="text-sm font-medium">Message content</h3>
-                <p className="text-xs text-muted-foreground">
-                  Choose how much detail each alert includes.
-                </p>
-              </div>
-              <div className="space-y-0.5">
-                {[
-                  {
-                    key: "includeActor" as const,
-                    label: "Show who made the change",
-                    description: "Include the teammate name in alerts.",
-                  },
-                  {
-                    key: "includeMeta" as const,
-                    label: "Priority and due date",
-                    description: "Show card priority and due date.",
-                  },
-                  {
-                    key: "includeComment" as const,
-                    label: "Comment preview",
-                    description: "Include a short excerpt of new comments.",
-                  },
-                  {
-                    key: "includeLinks" as const,
-                    label: "Action buttons",
-                    description: "Add Open card and Open board buttons.",
-                  },
-                ].map((option) => (
-                  <label
-                    key={option.key}
-                    className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 text-sm hover:bg-muted/40"
-                  >
+                <section className="space-y-3 rounded-xl border border-border/60 bg-muted/20 p-4">
+                  <div>
+                    <h3 className="text-sm font-medium">Quiet hours</h3>
+                    <p className="text-xs text-muted-foreground">
+                      Hold alerts during a time window and send them when it
+                      ends.
+                    </p>
+                  </div>
+                  <label className="flex cursor-pointer items-center gap-2.5 text-sm">
                     <Checkbox
-                      checked={config[option.key]}
+                      checked={config.quietHours.enabled}
                       disabled={busy}
                       onCheckedChange={(value) =>
-                        updateConfig({ [option.key]: Boolean(value) })
+                        updateQuietHours({ enabled: Boolean(value) })
                       }
-                      aria-label={option.label}
-                      className="mt-0.5"
+                      aria-label="Enable quiet hours"
                     />
-                    <span>
-                      <span className="block font-medium">
-                        {option.label}
-                      </span>
-                      <span className="block text-xs text-muted-foreground">
-                        {option.description}
-                      </span>
-                    </span>
+                    Pause alerts during quiet hours
                   </label>
-                ))}
+                  {config.quietHours.enabled && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <Label>Start</Label>
+                        <Select
+                          value={config.quietHours.start}
+                          onValueChange={(value) =>
+                            updateQuietHours({ start: value })
+                          }
+                          disabled={busy}
+                        >
+                          <SelectTrigger
+                            className="w-full"
+                            aria-label="Quiet hours start"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {QUIET_TIME_OPTIONS.map((time) => (
+                              <SelectItem key={time} value={time}>
+                                {time}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>End</Label>
+                        <Select
+                          value={config.quietHours.end}
+                          onValueChange={(value) =>
+                            updateQuietHours({ end: value })
+                          }
+                          disabled={busy}
+                        >
+                          <SelectTrigger
+                            className="w-full"
+                            aria-label="Quiet hours end"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {QUIET_TIME_OPTIONS.map((time) => (
+                              <SelectItem key={time} value={time}>
+                                {time}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="col-span-2 space-y-1.5">
+                        <Label>Time zone</Label>
+                        <Select
+                          value={config.quietHours.timezone}
+                          onValueChange={(value) =>
+                            updateQuietHours({ timezone: value })
+                          }
+                          disabled={busy}
+                        >
+                          <SelectTrigger
+                            className="w-full"
+                            aria-label="Quiet hours time zone"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {timezoneOptions.map((timeZone) => (
+                              <SelectItem key={timeZone} value={timeZone}>
+                                {timeZone}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                  )}
+                </section>
               </div>
-              <div className="space-y-1.5">
-                <Label>Message style</Label>
-                <Select
-                  value={config.format}
-                  onValueChange={(value) =>
-                    updateConfig({
-                      format: value as TelegramAlertConfig["format"],
-                    })
-                  }
-                  disabled={busy}
-                >
-                  <SelectTrigger aria-label="Message style">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="DETAILED">Detailed</SelectItem>
-                    <SelectItem value="COMPACT">Compact</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </section>
-
-            <section className="space-y-3 border-t border-border/60 pt-4">
-              <div>
-                <h3 className="text-sm font-medium">Quiet hours</h3>
-                <p className="text-xs text-muted-foreground">
-                  Hold alerts during a time window and send them when it ends.
-                </p>
-              </div>
-              <label className="flex cursor-pointer items-center gap-2.5 text-sm">
-                <Checkbox
-                  checked={config.quietHours.enabled}
-                  disabled={busy}
-                  onCheckedChange={(value) =>
-                    updateQuietHours({ enabled: Boolean(value) })
-                  }
-                  aria-label="Enable quiet hours"
-                />
-                Pause alerts during quiet hours
-              </label>
-              {config.quietHours.enabled && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <Label>Start</Label>
-                    <Select
-                      value={config.quietHours.start}
-                      onValueChange={(value) =>
-                        updateQuietHours({ start: value })
-                      }
-                      disabled={busy}
-                    >
-                      <SelectTrigger aria-label="Quiet hours start">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {QUIET_TIME_OPTIONS.map((time) => (
-                          <SelectItem key={time} value={time}>
-                            {time}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>End</Label>
-                    <Select
-                      value={config.quietHours.end}
-                      onValueChange={(value) =>
-                        updateQuietHours({ end: value })
-                      }
-                      disabled={busy}
-                    >
-                      <SelectTrigger aria-label="Quiet hours end">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {QUIET_TIME_OPTIONS.map((time) => (
-                          <SelectItem key={time} value={time}>
-                            {time}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="col-span-2 space-y-1.5">
-                    <Label>Time zone</Label>
-                    <Select
-                      value={config.quietHours.timezone}
-                      onValueChange={(value) =>
-                        updateQuietHours({ timezone: value })
-                      }
-                      disabled={busy}
-                    >
-                      <SelectTrigger aria-label="Quiet hours time zone">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {timezoneOptions.map((timeZone) => (
-                          <SelectItem key={timeZone} value={timeZone}>
-                            {timeZone}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-              )}
-            </section>
+            </div>
           </TabsContent>
         </Tabs>
 
-        <DialogFooter className="gap-2 sm:justify-between">
+        <DialogFooter className="mx-0 mb-0 mt-0 shrink-0 gap-2 rounded-none px-6 py-3.5 sm:justify-between">
           <div className="flex items-center gap-1.5">
             <Button
               type="button"
