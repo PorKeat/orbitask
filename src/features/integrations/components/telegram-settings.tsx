@@ -572,10 +572,10 @@ function TopicPickerDialog({
         const current = result.data.current;
         if (current?.messageThreadId) {
           setSelection(`topic:${current.messageThreadId}`);
-        } else if (
-          result.data.isForum &&
-          result.data.topics.length === 0
-        ) {
+        } else if (result.data.isForum && result.data.canManageTopics) {
+          setSelection("__new");
+          setNewName("Orbitask");
+        } else if (result.data.isForum && result.data.topics.length === 0) {
           setSelection("__link");
         } else {
           setSelection("general");
@@ -748,7 +748,12 @@ function TopicPickerDialog({
                   <Label>Topic</Label>
                   <Select
                     value={selection}
-                    onValueChange={setSelection}
+                    onValueChange={(value) => {
+                      setSelection(value);
+                      if (value === "__new" && !newName.trim()) {
+                        setNewName("Orbitask");
+                      }
+                    }}
                     disabled={pending || loading}
                   >
                     <SelectTrigger aria-label="Telegram topic">
@@ -765,7 +770,7 @@ function TopicPickerDialog({
                         </SelectItem>
                       ))}
                       <SelectItem value="__link">
-                        Paste a topic link…
+                        Use existing topic link…
                       </SelectItem>
                       {info.canManageTopics && (
                         <SelectItem value="__new">
@@ -788,7 +793,8 @@ function TopicPickerDialog({
                       disabled={pending}
                     />
                     <p className="text-xs text-muted-foreground">
-                      A new topic will be created in this group.
+                      Creates a new topic with this name and uses it for alerts.
+                      Keep “Orbitask” or enter your own name.
                     </p>
                   </div>
                 )}
@@ -850,11 +856,19 @@ function TopicPickerDialog({
           {info?.isForum ? (
             <Button
               onClick={() => save(false)}
-              disabled={pending || loading}
+              disabled={
+                pending ||
+                loading ||
+                (selection === "__new" && !newName.trim())
+              }
               className="gap-1.5"
             >
-              {pending && <Loader2 className="size-3.5 animate-spin" />}
-              Save topic
+              {pending ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : selection === "__new" ? (
+                <Plus className="size-3.5" />
+              ) : null}
+              {selection === "__new" ? "Add topic" : "Save topic"}
             </Button>
           ) : canUseGeneral ? (
             <Button

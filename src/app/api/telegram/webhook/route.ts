@@ -3,7 +3,6 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { notifyWorkspace } from "@/lib/realtime";
 import {
-  createTelegramForumTopic,
   escapeTelegramHtml,
   getTelegramBotUsername,
   hashTelegramToken,
@@ -246,23 +245,13 @@ async function connectChatFromToken(
   rawThreadId: number | null,
   rawTopicName: string | null,
 ) {
-  let threadId = normalizedThreadId(rawThreadId);
-  let topicName = threadId ? rawTopicName : null;
-
-  if (chat.type === "supergroup" && chat.is_forum && !threadId) {
-    const topic = await createTelegramForumTopic(String(chat.id), "Orbitask");
-    if (topic.ok && topic.result?.message_thread_id) {
-      threadId = normalizedThreadId(topic.result.message_thread_id);
-      topicName = topic.result.name ?? "Orbitask";
-    } else {
-      console.error(
-        "Could not create the Orbitask forum topic",
-        topic.description,
-      );
-    }
-  }
-
-  return createConnectionFromToken(token, chat, threadId, topicName);
+  const threadId = normalizedThreadId(rawThreadId);
+  return createConnectionFromToken(
+    token,
+    chat,
+    threadId,
+    threadId ? rawTopicName : null,
+  );
 }
 
 function connectionLabel(result: {

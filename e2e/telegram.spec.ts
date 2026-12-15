@@ -91,18 +91,21 @@ test("workspace Telegram settings connect destinations and manage alerts", async
     },
   });
 
-  // Connecting a forum group creates an Orbitask topic and opens the topic picker.
+  // Connecting a forum group opens the topic picker with a suggested new topic name.
   const topicDialog = page.getByRole("dialog").filter({
     hasText: "Choose Telegram topic",
   });
   await expect(topicDialog).toBeVisible({ timeout: 15_000 });
   await expect(
     topicDialog.getByRole("combobox", { name: "Telegram topic" }),
-  ).toContainText("Orbitask");
-  await topicDialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByText("Group · Orbitask · 4 alerts")).toBeVisible({
-    timeout: 15_000,
-  });
+  ).toContainText("Create a new topic");
+  const newTopicInput = topicDialog.getByLabel("Topic name");
+  await expect(newTopicInput).toHaveValue("Orbitask");
+  await newTopicInput.fill("Announcements");
+  await topicDialog.getByRole("button", { name: "Add topic" }).click();
+  await expect(
+    page.getByText("Group · Announcements · 4 alerts"),
+  ).toBeVisible({ timeout: 15_000 });
 
   // A second /connect is helpful, not an error.
   await webhook({
@@ -191,11 +194,11 @@ test("workspace Telegram settings connect destinations and manage alerts", async
   });
   await expect(
     destinationTopicDialog.getByRole("combobox", { name: "Telegram topic" }),
-  ).toContainText("Orbitask");
+  ).toContainText("Announcements");
   await destinationTopicDialog
     .getByRole("combobox", { name: "Telegram topic" })
     .click();
-  await page.getByRole("option", { name: /Paste a topic link/ }).click();
+  await page.getByRole("option", { name: /Use existing topic link/ }).click();
   await destinationTopicDialog
     .getByLabel("Topic link or ID")
     .fill(`https://t.me/c/${String(groupChatId).replace(/^-100/, "")}/88`);
@@ -225,7 +228,7 @@ test("workspace Telegram settings connect destinations and manage alerts", async
   });
   await expect(
     boardTopicDialog.getByRole("combobox", { name: "Telegram topic" }),
-  ).toContainText("General topic");
+  ).toContainText("Create a new topic");
   await boardTopicDialog
     .getByRole("combobox", { name: "Telegram topic" })
     .click();
