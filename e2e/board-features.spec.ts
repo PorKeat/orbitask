@@ -96,10 +96,39 @@ test("board settings, labels, lists, and every card action", async ({ page }) =>
   dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
 
-  // Label
+  // Label picker: search, toggle, inline create/edit/delete, and colorblind mode
   await dialog.getByRole("button", { name: "Edit labels" }).click();
-  await page.getByRole("button", { name: "QA Edited", exact: true }).click();
-  await page.keyboard.press("Escape");
+  const labelsPopover = page.locator("[data-slot=popover-content]");
+  await expect(
+    labelsPopover.getByRole("button", { name: /Enable colorblind friendly mode/ }),
+  ).toBeVisible();
+  await labelsPopover.getByLabel("Search labels").fill("QA Edited");
+  await labelsPopover
+    .getByRole("button", { name: "QA Edited", exact: true })
+    .click();
+  await labelsPopover.getByLabel("Search labels").fill("");
+  await labelsPopover
+    .getByRole("button", { name: /Create a new label/ })
+    .click();
+  await page.locator("#card-label-name").fill("Inline");
+  await labelsPopover.getByRole("button", { name: "Create label" }).click();
+  await expect(
+    labelsPopover.getByRole("button", { name: "Inline", exact: true }),
+  ).toBeVisible({ timeout: 15_000 });
+  await labelsPopover.getByRole("button", { name: "Edit Inline" }).click();
+  await page.locator("#card-label-name").fill("Inline Edited");
+  await labelsPopover.getByRole("button", { name: "Save label" }).click();
+  await expect(
+    labelsPopover.getByRole("button", { name: "Inline Edited", exact: true }),
+  ).toBeVisible({ timeout: 15_000 });
+  await labelsPopover
+    .getByRole("button", { name: "Edit Inline Edited" })
+    .click();
+  await labelsPopover.getByRole("button", { name: "Delete" }).click();
+  await expect(
+    labelsPopover.getByRole("button", { name: "Inline Edited", exact: true }),
+  ).toHaveCount(0, { timeout: 15_000 });
+  await labelsPopover.getByRole("button", { name: "Close labels" }).click();
   await expect(dialog.getByText("QA Edited").first()).toBeVisible();
 
   // Assign current user

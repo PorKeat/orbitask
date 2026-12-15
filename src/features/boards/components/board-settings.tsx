@@ -52,7 +52,7 @@ import {
 import { BoardLogo } from "@/features/boards/components/board-logo";
 import { createLabel, deleteLabel, updateLabel } from "@/features/labels/actions";
 import type { BoardLabel } from "@/features/boards/types";
-import { BOARD_COVERS, LABEL_COLORS } from "@/lib/covers";
+import { BOARD_COVERS, LABEL_COLORS, readableOn } from "@/lib/covers";
 import { methodologyProfile } from "@/lib/methodology";
 import { cn } from "@/lib/utils";
 
@@ -508,16 +508,20 @@ export function ManageLabelsDialog({
           {labels.map((label) => (
             <div
               key={label.id}
-              className="flex items-center gap-3 rounded-lg border border-border/60 bg-muted/20 px-3 py-2"
+              className="flex items-center gap-2"
             >
               <span
-                className="size-3 rounded-full"
-                style={{ backgroundColor: label.color }}
-              />
-              <span className="flex-1 truncate text-sm">{label.name}</span>
+                className="flex h-8 min-w-0 flex-1 items-center truncate rounded-md px-2.5 text-sm font-medium shadow-sm ring-1 ring-foreground/10"
+                style={{
+                  backgroundColor: label.color,
+                  color: readableOn(label.color),
+                }}
+              >
+                {label.name}
+              </span>
               <Button
                 variant="ghost"
-                size="icon-xs"
+                size="icon-sm"
                 aria-label={`Edit ${label.name}`}
                 onClick={() => {
                   setEditingId(label.id);
@@ -529,7 +533,7 @@ export function ManageLabelsDialog({
               </Button>
               <Button
                 variant="ghost"
-                size="icon-xs"
+                size="icon-sm"
                 aria-label={`Delete ${label.name}`}
                 onClick={() => removeLabel(label.id)}
                 disabled={pending}

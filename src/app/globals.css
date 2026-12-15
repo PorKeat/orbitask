@@ -550,6 +550,20 @@
   .scrollbar-none::-webkit-scrollbar {
     display: none;
   }
+  .label-pattern-light {
+    background-image: repeating-linear-gradient(
+      135deg,
+      transparent 0 6px,
+      rgb(255 255 255 / 0.24) 6px 8px
+    );
+  }
+  .label-pattern-dark {
+    background-image: repeating-linear-gradient(
+      135deg,
+      transparent 0 6px,
+      rgb(0 0 0 / 0.16) 6px 8px
+    );
+  }
   .brand-flow {
     background-image: linear-gradient(90deg, #22a6ff 0%, #7c3aed 48%, #e879f9 100%);
     -webkit-background-clip: text;

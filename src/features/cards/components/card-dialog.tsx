@@ -118,9 +118,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  ManageLabelsDialog,
-} from "@/features/boards/components/board-settings";
+import { CardLabelPicker } from "@/features/labels/components/label-picker";
 import { LocationPickerDialog } from "@/features/cards/components/location-picker-dialog";
 import { RichDescription } from "@/features/cards/components/rich-description";
 import type {
@@ -303,7 +301,6 @@ export function CardDialog({
   const [dueOpen, setDueOpen] = useState(false);
   const [priorityOpen, setPriorityOpen] = useState(false);
   const [repeatOpen, setRepeatOpen] = useState(false);
-  const [manageLabelsOpen, setManageLabelsOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [addingChecklist, setAddingChecklist] = useState(false);
   const [checklistTitle, setChecklistTitle] = useState("");
@@ -1177,54 +1174,18 @@ export function CardDialog({
                       <ChevronDown className="size-3 text-muted-foreground/70" />
                     </button>
                   </PopoverTrigger>
-                  <PopoverContent align="start" className="w-64">
-                    <p className="mb-2 text-xs font-medium text-muted-foreground">
-                      Labels
-                    </p>
-                    <div className="space-y-1">
-                      {labels.map((label) => {
-                        const active = card.labels.some(
-                          (entry) => entry.labelId === label.id,
-                        );
-                        return (
-                          <button
-                            key={label.id}
-                            type="button"
-                            onClick={() => toggleLabel(label.id)}
-                            className={cn(
-                              "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted",
-                              active && "bg-muted",
-                            )}
-                          >
-                            <span
-                              className="size-2.5 shrink-0 rounded-full"
-                              style={{ backgroundColor: label.color }}
-                            />
-                            <span className="flex-1 truncate text-left">
-                              {label.name}
-                            </span>
-                            {active && <Check className="size-3.5" />}
-                          </button>
-                        );
-                      })}
-                      {labels.length === 0 && (
-                        <p className="px-2 py-1 text-xs text-muted-foreground">
-                          No labels yet.
-                        </p>
-                      )}
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="mt-2 w-full justify-start gap-1.5"
-                      onClick={() => {
-                        setLabelsOpen(false);
-                        setManageLabelsOpen(true);
-                      }}
-                    >
-                      <Plus className="size-3.5" />
-                      Manage labels
-                    </Button>
+                  <PopoverContent align="start" className="w-[320px] gap-0 p-3">
+                    <CardLabelPicker
+                      boardId={boardId}
+                      labels={labels}
+                      selectedLabelIds={
+                        new Set(card.labels.map((entry) => entry.labelId))
+                      }
+                      onToggle={toggleLabel}
+                      pending={pending}
+                      canEdit={canEdit}
+                      onClose={() => setLabelsOpen(false)}
+                    />
                   </PopoverContent>
                 </Popover>
 
@@ -2776,12 +2737,6 @@ export function CardDialog({
         </DialogContent>
       </Dialog>
 
-      <ManageLabelsDialog
-        boardId={boardId}
-        labels={labels}
-        open={manageLabelsOpen}
-        onOpenChange={setManageLabelsOpen}
-      />
 
       <LocationPickerDialog
         open={locationOpen}
