@@ -119,6 +119,85 @@ export async function createTelegramConnectToken(input: {
   });
 }
 
+
+export async function createTelegramAddLinks(input: {
+  workspaceId: string;
+  boardId?: string | null;
+}): Promise<
+  ActionResult<{
+    groupUrl: string;
+    channelUrl: string;
+    botUsername: string;
+  }>
+> {
+  return safeAction(async () => {
+    const data = z
+      .object({
+        workspaceId: z.string().min(1),
+        boardId: z.string().min(1).nullable().optional(),
+      })
+      .parse(input);
+
+    if (!telegramConfigured()) {
+      throw new Error(
+        "Telegram is not configured. Add TELEGRAM_BOT_TOKEN on the server first.",
+      );
+    }
+
+    let workspaceId = data.workspaceId;
+    if (data.boardId) {
+      const { board } = await assertBoardAppearanceAccess(
+        data.boardId,
+        data.workspaceId,
+      );
+      workspaceId = board.workspaceId;
+    } else {
+      await requireWorkspaceAccess(data.workspaceId, "ADMIN");
+    }
+
+    const user = await requireUser();
+    const link = await prisma.telegramUserLink.findUnique({
+      where: { userId: user.id },
+      select: { telegramUserId: true },
+    });
+    if (!link) {
+      throw new Error(
+        "Link your Telegram account first, then add the bot to a group or channel.",
+      );
+    }
+    if (!checkRateLimit(`telegram-token:${user.id}`, 10, 10 * 60 * 1000)) {
+      throw new Error(
+        "Too many Telegram connection attempts. Try again in a few minutes.",
+      );
+    }
+
+    await ensureTelegramWebhook();
+    const botUsername = await getTelegramBotUsername();
+    if (!botUsername) {
+      throw new Error("Could not resolve the Telegram bot username.");
+    }
+
+    const token = createTelegramTokenValue();
+    await prisma.telegramToken.create({
+      data: {
+        tokenHash: hashTelegramToken(token),
+        purpose: "connect",
+        userId: user.id,
+        workspaceId,
+        boardId: data.boardId ?? null,
+        telegramUserId: link.telegramUserId,
+        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+      },
+    });
+
+    return {
+      botUsername,
+      groupUrl: `https://t.me/${botUsername}?startgroup=connect_${token}`,
+      channelUrl: `https://t.me/${botUsername}?startchannel&admin=post_messages+edit_messages+delete_messages`,
+    };
+  });
+}
+
 export async function createTelegramLinkToken(): Promise<
   ActionResult<{ token: string; deepLink: string; botUsername: string }>
 > {
@@ -423,6 +502,7 @@ export type BoardTelegramSettingsData = {
     isActive: boolean;
   }>;
   workspaceDefaultConnections: number;
+  telegramLinked: boolean;
 };
 
 export async function getBoardTelegramSettings(
@@ -431,8 +511,9 @@ export async function getBoardTelegramSettings(
   return safeAction(async () => {
     const id = z.string().min(1).parse(boardId);
     const { user, board, accessLevel } = await requireBoardAccess(id, "EDIT");
-    const [connections, workspaceDefaultConnections] = await Promise.all([
-      prisma.telegramConnection.findMany({
+    const [connections, workspaceDefaultConnections, telegramLink] =
+      await Promise.all([
+        prisma.telegramConnection.findMany({
         where: { boardId: board.id },
         orderBy: { createdAt: "asc" },
         select: {
@@ -445,10 +526,18 @@ export async function getBoardTelegramSettings(
           isActive: true,
         },
       }),
-      prisma.telegramConnection.count({
-        where: { workspaceId: board.workspaceId, boardId: null, isActive: true },
-      }),
-    ]);
+        prisma.telegramConnection.count({
+          where: {
+            workspaceId: board.workspaceId,
+            boardId: null,
+            isActive: true,
+          },
+        }),
+        prisma.telegramUserLink.findUnique({
+          where: { userId: user.id },
+          select: { telegramUserId: true },
+        }),
+      ]);
     return {
       workspaceId: board.workspaceId,
       boardId: board.id,
@@ -456,6 +545,7 @@ export async function getBoardTelegramSettings(
       telegramConfigured: telegramConfigured(),
       connections,
       workspaceDefaultConnections,
+      telegramLinked: Boolean(telegramLink),
     };
   });
 }

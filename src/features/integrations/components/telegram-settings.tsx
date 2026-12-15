@@ -3,8 +3,6 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Check,
-  Copy,
   ExternalLink,
   Loader2,
   Plus,
@@ -47,7 +45,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  createTelegramConnectToken,
+  createTelegramAddLinks,
   createTelegramLinkToken,
   createTelegramTemplate,
   deleteTelegramConnection,
@@ -102,6 +100,12 @@ type LinkInfo = {
 } | null;
 
 type ConnectInfo = {
+  groupUrl: string;
+  channelUrl: string;
+  botUsername: string;
+};
+
+type LinkTokenInfo = {
   token: string;
   deepLink: string;
   botUsername: string;
@@ -276,97 +280,61 @@ function ConnectDialog({
   info: ConnectInfo | null;
   onRefresh: () => void;
 }) {
-  const [copied, setCopied] = useState(false);
-
-  async function copyCode() {
-    if (!info) return;
-    try {
-      await navigator.clipboard.writeText(info.token);
-      setCopied(true);
-      toast.success("Code copied.");
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      toast.error("Could not copy the code.");
-    }
-  }
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Connect Telegram alerts</DialogTitle>
+          <DialogTitle>Add Orbitask to Telegram</DialogTitle>
           <DialogDescription>
-            Connect a group topic or channel to send board activity there.
+            Pick a group or channel in Telegram and Orbitask will connect it automatically.
           </DialogDescription>
         </DialogHeader>
 
         {info && (
           <div className="space-y-4">
-            <ol className="space-y-3 text-sm">
-              <li className="flex gap-2">
-                <span className="grid size-5 shrink-0 place-items-center rounded-full bg-muted text-[11px] font-semibold">
-                  1
-                </span>
-                <span className="min-w-0">
-                  Open the Orbitask bot in Telegram.
-                  <Button asChild size="sm" variant="outline" className="ml-2 h-7 gap-1.5">
-                    <a
-                      href={info.deepLink}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Open Telegram
-                      <ExternalLink className="size-3" />
-                    </a>
-                  </Button>
-                </span>
-              </li>
-              <li className="flex gap-2">
-                <span className="grid size-5 shrink-0 place-items-center rounded-full bg-muted text-[11px] font-semibold">
-                  2
-                </span>
-                <span>
-                  Add <b>@{info.botUsername}</b> to your target group or
-                  channel as an admin.
-                </span>
-              </li>
-              <li className="flex gap-2">
-                <span className="grid size-5 shrink-0 place-items-center rounded-full bg-muted text-[11px] font-semibold">
-                  3
-                </span>
-                <span>
-                  Send <code className="rounded bg-muted px-1">/connect</code>{" "}
-                  inside the topic you want alerts in. For a channel, post{" "}
-                  <code className="rounded bg-muted px-1">
-                    /connect {info.token}
-                  </code>{" "}
-                  instead.
-                </span>
-              </li>
-            </ol>
+            <p className="text-sm text-muted-foreground">
+              Telegram will ask you to pick a group or channel. Orbitask
+              connects it automatically after you confirm the bot.
+            </p>
 
-            <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2">
-              <code className="min-w-0 flex-1 truncate text-xs">
-                {info.token}
-              </code>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Copy connection code"
-                onClick={copyCode}
-              >
-                {copied ? (
-                  <Check className="size-3.5" />
-                ) : (
-                  <Copy className="size-3.5" />
-                )}
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button asChild size="lg" className="gap-1.5">
+                <a
+                  href={info.groupUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Add to group
+                  <ExternalLink className="size-3.5" />
+                </a>
+              </Button>
+              <Button asChild size="lg" variant="outline" className="gap-1.5">
+                <a
+                  href={info.channelUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Add to channel
+                  <ExternalLink className="size-3.5" />
+                </a>
               </Button>
             </div>
 
+            <ul className="space-y-1 text-xs text-muted-foreground">
+              <li>• Group: alerts will post in the General topic.</li>
+              <li>
+                • Channel: the bot must be added as an admin so it can post.
+              </li>
+              <li>
+                • Use a specific forum topic? Add the group first, then open
+                Telegram and send <code className="rounded bg-muted px-1">/connect</code>{" "}
+                inside that topic.
+              </li>
+            </ul>
+
             <p className="text-xs text-muted-foreground">
-              This link expires in 15 minutes. After connecting in Telegram,
-              refresh to see the destination here.
+              Keep this dialog open — the destination appears here as soon as
+              Telegram finishes adding the bot.
             </p>
           </div>
         )}
@@ -383,7 +351,7 @@ function ConnectDialog({
             }}
           >
             <RefreshCw className="size-3.5" />
-            I&apos;ve connected it
+            Refresh
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -652,7 +620,7 @@ export function WorkspaceTelegramPanel({
   const [connectOpen, setConnectOpen] = useState(false);
   const [connectInfo, setConnectInfo] = useState<ConnectInfo | null>(null);
   const [connecting, startConnect] = useTransition();
-  const [linkInfo, setLinkInfo] = useState<ConnectInfo | null>(null);
+  const [linkInfo, setLinkInfo] = useState<LinkTokenInfo | null>(null);
   const [linking, startLink] = useTransition();
   const [templateOpen, setTemplateOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<TemplateItem | null>(
@@ -670,18 +638,17 @@ export function WorkspaceTelegramPanel({
 
   function beginConnect() {
     startConnect(async () => {
-      const result = await createTelegramConnectToken({ workspaceId });
+      const result = await createTelegramAddLinks({ workspaceId });
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
       setConnectInfo({
-        token: result.data.token,
-        deepLink: result.data.deepLink,
+        groupUrl: result.data.groupUrl,
+        channelUrl: result.data.channelUrl,
         botUsername: result.data.botUsername,
       });
       setConnectOpen(true);
-      refresh();
     });
   }
 
@@ -856,7 +823,7 @@ export function WorkspaceTelegramPanel({
             <Button
               size="sm"
               className="gap-1.5"
-              disabled={!telegramConfigured || connecting}
+              disabled={!telegramConfigured || connecting || !link}
               onClick={beginConnect}
             >
               {connecting ? (
@@ -1092,7 +1059,7 @@ export function BoardTelegramDialog({
   function beginConnect() {
     if (!data) return;
     startConnect(async () => {
-      const result = await createTelegramConnectToken({
+      const result = await createTelegramAddLinks({
         workspaceId: data.workspaceId,
         boardId,
       });
@@ -1101,8 +1068,8 @@ export function BoardTelegramDialog({
         return;
       }
       setConnectInfo({
-        token: result.data.token,
-        deepLink: result.data.deepLink,
+        groupUrl: result.data.groupUrl,
+        channelUrl: result.data.channelUrl,
         botUsername: result.data.botUsername,
       });
       setConnectOpen(true);
@@ -1183,6 +1150,12 @@ export function BoardTelegramDialog({
                 </div>
               )}
 
+              {!data.telegramLinked && (
+                <p className="rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                  Link your Telegram account in Workspace Settings → Telegram
+                  before adding the bot to a board destination.
+                </p>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-muted-foreground">
                   {data.connections.length > 0
@@ -1195,7 +1168,11 @@ export function BoardTelegramDialog({
                   <Button
                     size="sm"
                     className="gap-1.5"
-                    disabled={!data.telegramConfigured || connecting}
+                    disabled={
+                      !data.telegramConfigured ||
+                      !data.telegramLinked ||
+                      connecting
+                    }
                     onClick={beginConnect}
                   >
                     {connecting ? (

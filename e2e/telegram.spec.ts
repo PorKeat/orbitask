@@ -59,13 +59,32 @@ test("workspace Telegram settings connect a topic and manage templates", async (
   await page.getByRole("button", { name: "Create board" }).click();
   await page.waitForURL(/\/b\//, { timeout: 30_000 });
 
+  const alice = await prisma.user.findUniqueOrThrow({
+    where: { email: "alice@example.com" },
+    select: { id: true },
+  });
+  await prisma.telegramUserLink.deleteMany({
+    where: { OR: [{ userId: alice.id }, { telegramUserId: "888" }] },
+  });
+  await prisma.telegramUserLink.create({
+    data: {
+      telegramUserId: "888",
+      userId: alice.id,
+      username: "alice_settings",
+      firstName: "Alice",
+    },
+  });
+
   await page.goto(`/w/${workspaceId}/settings`);
   await page.getByRole("button", { name: "Connect destination" }).click();
   const connectDialog = page.getByRole("dialog").filter({
-    hasText: "Connect Telegram alerts",
+    hasText: "Add Orbitask to Telegram",
   });
   await expect(connectDialog).toBeVisible();
-  const token = (await connectDialog.locator("code").last().textContent())?.trim();
+  const groupHref = await connectDialog
+    .getByRole("link", { name: /Add to group/ })
+    .getAttribute("href");
+  const token = groupHref?.match(/startgroup=connect_([^&]+)/)?.[1];
   expect(token).toBeTruthy();
 
   const webhook = async (body: unknown) => {
@@ -82,42 +101,60 @@ test("workspace Telegram settings connect a topic and manage templates", async (
     message: {
       message_id: 501,
       from: { id: 888, first_name: "Alice", username: "alice_settings" },
-      chat: { id: 888, type: "private" },
-      text: `/start connect_${token}`,
-    },
-  });
-  await webhook({
-    update_id: updateBase + 2,
-    message: {
-      message_id: 502,
-      message_thread_id: 55,
-      is_topic_message: true,
-      from: { id: 888, first_name: "Alice", username: "alice_settings" },
       chat: {
         id: groupChatId,
         type: "supergroup",
         title: "Settings Test Group",
         is_forum: true,
       },
-      text: "/connect",
+      text: `/start connect_${token}`,
     },
   });
 
-  await connectDialog.getByRole("button", { name: /I've connected it/ }).click();
-  await expect(page.getByText("Settings Test Group · Topic 55")).toBeVisible({
+  await connectDialog.getByRole("button", { name: "Refresh" }).click();
+  await expect(page.getByText("Settings Test Group")).toBeVisible({
     timeout: 15_000,
   });
 
-  const comments = page.getByRole("checkbox", { name: "New comments" });
+  // Channel add link auto-connects via my_chat_member.
+  await page.getByRole("button", { name: "Connect destination" }).click();
+  const channelDialog = page.getByRole("dialog").filter({
+    hasText: "Add Orbitask to Telegram",
+  });
+  await expect(
+    channelDialog.getByRole("link", { name: /Add to channel/ }),
+  ).toBeVisible();
+  await webhook({
+    update_id: updateBase + 2,
+    my_chat_member: {
+      chat: {
+        id: -1_007_000_000_999 - (Date.now() % 1_000_000),
+        type: "channel",
+        title: "Settings Test Channel",
+      },
+      from: { id: 888, first_name: "Alice", username: "alice_settings" },
+      date: Math.floor(Date.now() / 1000),
+      old_chat_member: { status: "left" },
+      new_chat_member: { status: "administrator" },
+    },
+  });
+  await channelDialog.getByRole("button", { name: "Refresh" }).click();
+  await expect(page.getByText("Settings Test Channel")).toBeVisible({
+    timeout: 15_000,
+  });
+
+  const comments = page
+    .getByRole("checkbox", { name: "New comments" })
+    .first();
   await expect(comments).toBeChecked();
   await comments.click();
   await expect(comments).not.toBeChecked();
   await page.reload();
   await expect(
-    page.getByRole("checkbox", { name: "New comments" }),
+    page.getByRole("checkbox", { name: "New comments" }).first(),
   ).not.toBeChecked();
 
-  await page.getByRole("button", { name: "Send test message" }).click();
+  await page.getByRole("button", { name: "Send test message" }).first().click();
   await expect
     .poll(
       async () => {
@@ -155,6 +192,9 @@ test("workspace Telegram settings connect a topic and manage templates", async (
   });
 
   await deleteWorkspace(page, workspaceId);
+  await prisma.telegramUserLink.deleteMany({
+    where: { telegramUserId: "888" },
+  });
 });
 
 test("Telegram Mini App creates a card from a template and alerts the topic", async ({

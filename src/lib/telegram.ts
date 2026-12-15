@@ -149,7 +149,7 @@ export async function ensureTelegramWebhook() {
   try {
     const webhook = await telegramApi("setWebhook", {
       url: `${appUrl}/api/telegram/webhook`,
-      allowed_updates: ["message", "channel_post"],
+      allowed_updates: ["message", "channel_post", "my_chat_member"],
       ...(secret ? { secret_token: secret } : {}),
     });
     if (!webhook.ok) {
