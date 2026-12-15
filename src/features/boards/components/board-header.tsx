@@ -956,14 +956,14 @@ export function BoardHeader({
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="end"
-              className="w-56"
+              className="w-60"
               onCloseAutoFocus={(event) => {
                 if (!renameFromMenu.current) return;
                 renameFromMenu.current = false;
                 event.preventDefault();
               }}
             >
-              <DropdownMenuLabel>Board actions</DropdownMenuLabel>
+              <DropdownMenuLabel>Board</DropdownMenuLabel>
               <DropdownMenuItem onSelect={() => setSwitchOpen(true)}>
                 <ArrowRightLeft className="size-4" />
                 Switch board
@@ -985,6 +985,7 @@ export function BoardHeader({
                 </DropdownMenuItem>
               )}
               <DropdownMenuSeparator />
+              <DropdownMenuLabel>Customize</DropdownMenuLabel>
               <DropdownMenuItem
                 disabled={!canManageBoard}
                 onSelect={() => {
@@ -1008,13 +1009,6 @@ export function BoardHeader({
               >
                 <ImagePlus className="size-4" />
                 Change board logo
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={!canEdit || isGuest}
-                onSelect={() => setTelegramOpen(true)}
-              >
-                <Send className="size-4" />
-                Telegram alerts
               </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={isGuest && !canManageBoard}
@@ -1058,6 +1052,15 @@ export function BoardHeader({
                 <Settings2 className="size-4" />
                 Preferences
               </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel>Alerts &amp; data</DropdownMenuLabel>
+              <DropdownMenuItem
+                disabled={!canEdit || isGuest}
+                onSelect={() => setTelegramOpen(true)}
+              >
+                <Send className="size-4" />
+                Telegram alerts
+              </DropdownMenuItem>
               {board.visibility === "PUBLIC" && (
                 <DropdownMenuItem onSelect={copyPublicLink}>
                   <Link2 className="size-4" />
@@ -1075,15 +1078,12 @@ export function BoardHeader({
                 </DropdownMenuItem>
               )}
               <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onSelect={() => setArchivedCardsOpen(true)}
-              >
+              <DropdownMenuLabel>Archive</DropdownMenuLabel>
+              <DropdownMenuItem onSelect={() => setArchivedCardsOpen(true)}>
                 <Archive className="size-4" />
                 Archived cards
               </DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={() => setArchivedListsOpen(true)}
-              >
+              <DropdownMenuItem onSelect={() => setArchivedListsOpen(true)}>
                 <ArchiveRestore className="size-4" />
                 Archived lists
               </DropdownMenuItem>
@@ -1094,6 +1094,7 @@ export function BoardHeader({
                 <Archive className="size-4" />
                 Archive board
               </DropdownMenuItem>
+              <DropdownMenuSeparator />
               <DropdownMenuItem
                 disabled={!canManageBoard}
                 variant="destructive"
