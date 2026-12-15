@@ -114,10 +114,12 @@ function connectionLabel(connection: Connection) {
 
 function ConnectionRow({
   connection,
+  canManage,
   onChanged,
   onRequestDelete,
 }: {
   connection: Connection;
+  canManage: boolean;
   onChanged: () => void;
   onRequestDelete: (id: string) => void;
 }) {
@@ -200,7 +202,7 @@ function ConnectionRow({
           <Switch
             aria-label={`Alerts active for ${connectionLabel(connection)}`}
             checked={connection.isActive}
-            disabled={pending}
+            disabled={!canManage || pending}
             onCheckedChange={toggleActive}
           />
           <Button
@@ -209,7 +211,7 @@ function ConnectionRow({
             size="icon-sm"
             aria-label="Send test message"
             title="Send test message"
-            disabled={testing}
+            disabled={!canManage || testing}
             onClick={sendTest}
           >
             {testing ? (
@@ -224,7 +226,7 @@ function ConnectionRow({
             size="icon-sm"
             aria-label="Remove Telegram destination"
             title="Remove destination"
-            disabled={pending}
+            disabled={!canManage || pending}
             onClick={() => onRequestDelete(connection.id)}
           >
             <Trash2 className="size-3.5" />
@@ -242,7 +244,7 @@ function ConnectionRow({
             >
               <Checkbox
                 checked={checked}
-                disabled={pending}
+                disabled={!canManage || pending}
                 onCheckedChange={(value) =>
                   toggleEvent(option.value, Boolean(value))
                 }
@@ -880,6 +882,7 @@ export function WorkspaceTelegramPanel({
               <ConnectionRow
                 key={connection.id}
                 connection={connection}
+                canManage={canManage}
                 onChanged={refresh}
                 onRequestDelete={setDeleteConnectionId}
               />
@@ -1169,6 +1172,7 @@ export function BoardTelegramDialog({
                     <ConnectionRow
                       key={connection.id}
                       connection={connection}
+                      canManage={data.canManage}
                       onChanged={() => {
                         load();
                         router.refresh();

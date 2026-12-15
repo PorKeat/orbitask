@@ -2,12 +2,19 @@ import { NextResponse } from "next/server";
 
 import { prisma } from "@/lib/db";
 import {
+  createTelegramMiniAppCard,
+} from "@/lib/telegram-mini-app";
+import {
   escapeTelegramHtml,
   getTelegramBotUsername,
   hashTelegramToken,
   sendTelegramMessage,
   telegramWebhookSecret,
 } from "@/lib/telegram";
+import {
+  applyTelegramDescriptionPattern,
+  applyTelegramTitlePattern,
+} from "@/lib/telegram-shared";
 
 export const runtime = "nodejs";
 
@@ -88,11 +95,14 @@ async function miniAppReplyMarkup(
     };
   }
 
+  // Inline web_app buttons are private-chat only. In groups and channels,
+  // open the bot's private chat and let its welcome message show the
+  // Mini App button. This works without a BotFather "main Mini App" name.
   const url = username
-    ? `https://t.me/${username}?startapp=${encodeURIComponent(startParam)}`
+    ? `https://t.me/${username}?start=${encodeURIComponent(startParam)}`
     : `${appUrl}/telegram/app`;
   return {
-    inline_keyboard: [[{ text: "Create card", url }]],
+    inline_keyboard: [[{ text: "Open Orbitask bot", url }]],
   };
 }
 
@@ -373,6 +383,110 @@ async function handleNew(message: TelegramMessage) {
   );
 }
 
+
+async function handleTemplateCommand(
+  message: TelegramMessage,
+  command: string,
+  args: string[],
+) {
+  if (!message.from) return false;
+  const chatId = String(message.chat.id);
+  const threadId = message.message_thread_id ?? null;
+
+  const connections = await prisma.telegramConnection.findMany({
+    where: {
+      chatId,
+      isActive: true,
+      ...(threadId ? { messageThreadId: threadId } : { messageThreadId: null }),
+    },
+    select: { workspaceId: true, boardId: true },
+  });
+  if (connections.length === 0) return false;
+  if (connections.length > 1) {
+    await reply(
+      chatId,
+      threadId,
+      "This chat has more than one Orbitask destination. Use /new to create the card from the Mini App instead.",
+    );
+    return true;
+  }
+
+  const connection = connections[0];
+  const template = await prisma.telegramTemplate.findFirst({
+    where: {
+      workspaceId: connection.workspaceId,
+      command,
+      ...(connection.boardId ? { boardId: connection.boardId } : {}),
+    },
+    select: {
+      titlePattern: true,
+      descriptionPattern: true,
+      listId: true,
+      defaultPriority: true,
+    },
+  });
+  if (!template) return false;
+
+  const link = await prisma.telegramUserLink.findUnique({
+    where: { telegramUserId: String(message.from.id) },
+    select: { userId: true },
+  });
+  if (!link) {
+    await reply(
+      chatId,
+      threadId,
+      "Link your Telegram account to Orbitask first. Open Orbitask Settings → Telegram and click Link Telegram account.",
+    );
+    return true;
+  }
+
+  const raw = args.join(" ").trim();
+  if (!raw) {
+    await reply(
+      chatId,
+      threadId,
+      `Send /${command} with a title, for example: /${command} Checkout button fails`,
+    );
+    return true;
+  }
+
+  const [firstLine, ...rest] = raw.split(/\r?\n/);
+  const title = applyTelegramTitlePattern(template.titlePattern, firstLine.trim());
+  const description = applyTelegramDescriptionPattern(
+    template.descriptionPattern,
+    rest.join("\n").trim(),
+  );
+
+  try {
+    const card = await createTelegramMiniAppCard(
+      { id: link.userId },
+      {
+        listId: template.listId,
+        title,
+        description,
+        priority: template.defaultPriority,
+      },
+    );
+    await reply(
+      chatId,
+      threadId,
+      `Card created: <b>${escapeTelegramHtml(title)}</b>`,
+      {
+        inline_keyboard: [[{ text: "Open card", url: card.url }]],
+      },
+    );
+  } catch (error) {
+    await reply(
+      chatId,
+      threadId,
+      error instanceof Error
+        ? escapeTelegramHtml(error.message)
+        : "Could not create the card.",
+    );
+  }
+  return true;
+}
+
 async function handleCommand(message: TelegramMessage) {
   const text = message.text?.trim();
   if (!text?.startsWith("/")) return;
@@ -384,6 +498,10 @@ async function handleCommand(message: TelegramMessage) {
   if (command === "/start") return handleStart(message);
   if (command === "/connect") return handleConnect(message, args);
   if (command === "/new") return handleNew(message);
+
+  if (await handleTemplateCommand(message, command.slice(1), args)) {
+    return;
+  }
 
   await reply(
     String(message.chat.id),

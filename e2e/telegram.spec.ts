@@ -15,6 +15,13 @@ import {
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
 const API_BASE = process.env.TELEGRAM_API_BASE ?? "";
 const RUN_TELEGRAM = Boolean(BOT_TOKEN && API_BASE);
+const WEBHOOK_SECRET =
+  process.env.TELEGRAM_WEBHOOK_SECRET?.trim() ||
+  (process.env.AUTH_SECRET
+    ? createHmac("sha256", process.env.AUTH_SECRET)
+        .update("telegram-webhook")
+        .digest("hex")
+    : "");
 
 test.skip(
   !RUN_TELEGRAM,
@@ -61,21 +68,15 @@ test("workspace Telegram settings connect a topic and manage templates", async (
   const token = (await connectDialog.locator("code").last().textContent())?.trim();
   expect(token).toBeTruthy();
 
-  const secret =
-    process.env.TELEGRAM_WEBHOOK_SECRET?.trim() ||
-    (process.env.AUTH_SECRET
-      ? createHmac("sha256", process.env.AUTH_SECRET)
-          .update("telegram-webhook")
-          .digest("hex")
-      : "");
   const webhook = async (body: unknown) => {
     const response = await page.request.post("/api/telegram/webhook", {
-      headers: { "x-telegram-bot-api-secret-token": secret },
+      headers: { "x-telegram-bot-api-secret-token": WEBHOOK_SECRET },
       data: body,
     });
     expect(response.ok()).toBe(true);
   };
   const updateBase = Date.now() * 10;
+  const groupChatId = -1_007_000_000_000 - (Date.now() % 1_000_000);
   await webhook({
     update_id: updateBase + 1,
     message: {
@@ -93,7 +94,7 @@ test("workspace Telegram settings connect a topic and manage templates", async (
       is_topic_message: true,
       from: { id: 888, first_name: "Alice", username: "alice_settings" },
       chat: {
-        id: -100777000222,
+        id: groupChatId,
         type: "supergroup",
         title: "Settings Test Group",
         is_forum: true,
@@ -205,6 +206,7 @@ test("Telegram Mini App creates a card from a template and alerts the topic", as
     data: {
       workspaceId,
       name: "Bug report",
+      command: "bug",
       boardId,
       listId: list.id,
       titlePattern: "[Bug] {title}",
@@ -213,16 +215,20 @@ test("Telegram Mini App creates a card from a template and alerts the topic", as
     },
   });
 
+  const alertChatId = String(
+    -1_009_000_000_000 - (Date.now() % 1_000_000),
+  );
+  const alertThreadId = 7;
   await prisma.telegramConnection.deleteMany({ where: { workspaceId } });
   await prisma.telegramConnection.create({
     data: {
       workspaceId,
-      chatId: "-100999000111",
+      chatId: alertChatId,
       chatTitle: "Mini App Test Chat",
-      messageThreadId: 7,
+      messageThreadId: alertThreadId,
       createdById: alice.id,
     },
- });
+  });
 
   await fetch(`${API_BASE}/mock/reset`).catch(() => undefined);
 
@@ -307,8 +313,8 @@ test("Telegram Mini App creates a card from a template and alerts the topic", as
         }>;
         return messages.some(
           (message) =>
-            message.chat_id === "-100999000111" &&
-            message.message_thread_id === 7 &&
+            message.chat_id === alertChatId &&
+            message.message_thread_id === alertThreadId &&
             message.text?.includes("[Bug] Checkout button fails"),
         );
       },
@@ -317,6 +323,53 @@ test("Telegram Mini App creates a card from a template and alerts the topic", as
     .toBe(true);
 
   await page.getByRole("button", { name: "Open card" }).waitFor();
+
+  // Template commands use the same template in chat.
+  const commandText = `Command line bug ${Date.now()}`;
+  const commandCardTitle = `[Bug] ${commandText}`;
+  const commandResponse = await page.request.post("/api/telegram/webhook", {
+    headers: { "x-telegram-bot-api-secret-token": WEBHOOK_SECRET },
+    data: {
+      update_id: Date.now() * 10 + 1,
+      message: {
+        message_id: 900,
+        message_thread_id: alertThreadId,
+        is_topic_message: true,
+        from: { id: 777, first_name: "Alice", username: "alice_tg" },
+        chat: {
+          id: Number(alertChatId),
+          type: "supergroup",
+          title: "Mini App Test Chat",
+          is_forum: true,
+        },
+        text: `/bug ${commandText}`,
+      },
+    },
+  });
+  expect(commandResponse.ok()).toBe(true);
+  await expect
+    .poll(
+      () =>
+        prisma.card.count({
+          where: { boardId, title: commandCardTitle },
+        }),
+      { timeout: 15_000 },
+    )
+    .toBe(1);
+  await expect
+    .poll(
+      async () => {
+        const messages = (await (
+          await fetch(`${API_BASE}/mock/messages`)
+        ).json()) as Array<{ text?: string }>;
+        return messages.some((message) =>
+          message.text?.includes("Card created"),
+        );
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+
   await deleteWorkspace(page, workspaceId);
   await prisma.telegramUserLink.deleteMany({
     where: { telegramUserId: "777" },
