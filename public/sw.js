@@ -3,7 +3,7 @@
 // Bump this whenever a deploy changes client chunks. Activation removes every
 // cache that does not match the current version, preventing stale JS chunks
 // from being paired with a newer server build.
-const VERSION = "orbitask-v44";
+const VERSION = "orbitask-v45";
 const STATIC_CACHE = `${VERSION}-static`;
 const PAGE_CACHE = `${VERSION}-pages`;
 const OFFLINE_URL = "/offline";
@@ -20,22 +20,39 @@ self.addEventListener("install", (event) => {
   );
 });
 
+function staticCacheVersion(key) {
+  const match = /^orbitask-v(\d+)-static$/.exec(key);
+  return match ? Number(match[1]) : -1;
+}
+
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) =>
-        Promise.all(
+      .then((keys) => {
+        // Keep the previous build's static chunks for open tabs whose lazy
+        // imports may still reference the old hashes during an update.
+        const previousStatic = keys
+          .filter(
+            (key) =>
+              key !== STATIC_CACHE &&
+              key.startsWith("orbitask-") &&
+              key.endsWith("-static"),
+          )
+          .sort((a, b) => staticCacheVersion(a) - staticCacheVersion(b))
+          .pop();
+        return Promise.all(
           keys
             .filter(
               (key) =>
                 key !== STATIC_CACHE &&
                 key !== PAGE_CACHE &&
+                key !== previousStatic &&
                 !key.startsWith(`${VERSION}-pages-`),
             )
             .map((key) => caches.delete(key)),
-        ),
-      )
+        );
+      })
       .then(() => self.clients.claim()),
   );
 });

@@ -36,6 +36,13 @@ export function boardVisibilityWhere(userId: string): Prisma.BoardWhereInput {
   };
 }
 
+/** Boards a user can open by link in recent/favorite lists. */
+export function accessibleBoardWhere(userId: string): Prisma.BoardWhereInput {
+  return {
+    OR: [boardVisibilityWhere(userId), { visibility: "PUBLIC" }],
+  };
+}
+
 export function canViewBoard({
   userId,
   role,

@@ -18,7 +18,7 @@ export const BOARD_VISIBILITY_OPTIONS = [
     label: "Private",
     icon: Lock,
     description:
-      "Only you and workspace admins can see this board.",
+      "Only you, workspace admins, and invited board collaborators can open this board.",
   },
   {
     value: "WORKSPACE",
@@ -32,7 +32,7 @@ export const BOARD_VISIBILITY_OPTIONS = [
     label: "Public",
     icon: Globe2,
     description:
-      "Anyone with the link can view this board. Only workspace members can edit.",
+      "Anyone with the link can view this board in read-only mode. Workspace members can edit.",
   },
 ] as const satisfies ReadonlyArray<{
   value: BoardVisibility;

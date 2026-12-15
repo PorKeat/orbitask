@@ -28,6 +28,7 @@ import {
   ArrowRightLeft,
   CalendarDays,
   CheckCircle2,
+  Eye,
   Flag,
   Hash,
   Loader2,
@@ -705,6 +706,19 @@ export function BoardView({
           archivedCards={archivedCards}
         />
       </div>
+
+      {accessLevel === "VIEW" && (
+        <div className="flex shrink-0 items-center justify-center gap-2 border-b border-border/60 bg-muted/30 px-4 py-2 text-center text-xs text-muted-foreground">
+          <Eye className="size-3.5 shrink-0" aria-hidden />
+          View only — you can browse this board but not make changes.
+        </div>
+      )}
+      {accessLevel === "COMMENT" && (
+        <div className="flex shrink-0 items-center justify-center gap-2 border-b border-border/60 bg-muted/30 px-4 py-2 text-center text-xs text-muted-foreground">
+          <Eye className="size-3.5 shrink-0" aria-hidden />
+          You can comment on cards, but not edit this board.
+        </div>
+      )}
 
       {view === "backlog" && (
         <BacklogView

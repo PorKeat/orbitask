@@ -259,7 +259,7 @@ export function BoardShareDialog({
                     {publicNow
                       ? "Anyone with the link can view this board without joining the workspace."
                       : visibility === "PRIVATE"
-                        ? "This board is private. Only workspace admins and its creator can open it. Make it public to create a view-only link."
+                        ? "This board is private. Only workspace admins, its creator, and invited board collaborators can open it. Make it public to create a view-only link."
                         : "Workspace members can open this board. Make it public to create a view-only link for people outside the workspace."}
                   </p>
 

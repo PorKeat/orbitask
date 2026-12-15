@@ -3,7 +3,10 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { addDays, endOfDay, format, startOfDay } from "date-fns";
 
-import { boardVisibilityWhere } from "@/lib/board-visibility";
+import {
+  accessibleBoardWhere,
+  boardVisibilityWhere,
+} from "@/lib/board-visibility";
 import { prisma } from "@/lib/db";
 
 export const boardInclude = (userId: string) =>
@@ -474,8 +477,7 @@ export async function getRecentBoards(userId: string, limit = 3) {
       userId,
       board: {
         archivedAt: null,
-        workspace: { members: { some: { userId } } },
-        ...boardVisibilityWhere(userId),
+        ...accessibleBoardWhere(userId),
       },
     },
     orderBy: { viewedAt: "desc" },
@@ -526,7 +528,7 @@ export async function getHomeData(userId: string) {
     prisma.boardView.findMany({
       where: {
         userId,
-        board: { archivedAt: null, ...boardVisibilityWhere(userId) },
+        board: { archivedAt: null, ...accessibleBoardWhere(userId) },
       },
       orderBy: { viewedAt: "desc" },
       take: 4,
@@ -717,8 +719,7 @@ export async function getFavoriteBoards(userId: string) {
     where: {
       archivedAt: null,
       stars: { some: { userId } },
-      workspace: { members: { some: { userId } } },
-      ...boardVisibilityWhere(userId),
+      ...accessibleBoardWhere(userId),
     },
     orderBy: { updatedAt: "desc" },
     select: {

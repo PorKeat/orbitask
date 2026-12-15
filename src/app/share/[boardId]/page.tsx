@@ -17,6 +17,7 @@ import { Logo } from "@/components/brand/logo";
 import { BoardCover } from "@/features/boards/components/board-card";
 import { formatDueDate } from "@/lib/format";
 import { priorityMeta } from "@/lib/priorities";
+import { getCurrentUser } from "@/lib/auth";
 import { getPublicBoardData } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -44,7 +45,10 @@ export default async function PublicBoardPage({
   params: Promise<{ boardId: string }>;
 }) {
   const { boardId } = await params;
-  const board = await getPublicBoardData(boardId);
+  const [board, user] = await Promise.all([
+    getPublicBoardData(boardId),
+    getCurrentUser(),
+  ]);
   if (!board) notFound();
 
   return (
@@ -60,9 +64,18 @@ export default async function PublicBoardPage({
               <Globe2 className="size-3" />
               Public board
             </Badge>
-            <Button asChild size="sm" variant="outline">
-              <Link href="/login">Sign in</Link>
-            </Button>
+            {user ? (
+              <Button asChild size="sm" variant="outline">
+                <Link href={`/b/${board.id}`}>
+                  Open board
+                  <ArrowUpRight className="size-3.5" />
+                </Link>
+              </Button>
+            ) : (
+              <Button asChild size="sm" variant="outline">
+                <Link href="/login">Sign in</Link>
+              </Button>
+            )}
           </div>
         </div>
       </header>
@@ -102,8 +115,8 @@ export default async function PublicBoardPage({
             size="sm"
             className="w-full sm:ml-auto sm:w-auto"
           >
-            <Link href={`/login?next=/b/${board.id}`}>
-              Open in Orbitask
+            <Link href={user ? `/b/${board.id}` : `/login?next=/b/${board.id}`}>
+              {user ? "Open board" : "Open in Orbitask"}
               <ArrowUpRight className="size-3.5" />
             </Link>
           </Button>

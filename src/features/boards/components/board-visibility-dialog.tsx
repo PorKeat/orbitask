@@ -109,8 +109,8 @@ export function BoardVisibilityDialog({
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
               {visibility === "PUBLIC"
-                ? "Anyone with this link can view the board. Only workspace members can edit."
-                : "Save to enable this link. Anyone with it will be able to view the board."}
+                ? "Anyone with this link can view the board read-only, even if they are not in the workspace."
+                : "Save to enable this link. Anyone with it will be able to view the board read-only."}
             </p>
           </div>
         )}

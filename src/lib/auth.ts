@@ -90,7 +90,14 @@ export async function getBoardAccess(userId: string, boardId: string) {
   const boardLevel = boardMember
     ? boardRoleAccessLevel(boardMember.role)
     : null;
-  const accessLevel = maxBoardAccessLevel(workspaceLevel, boardLevel);
+  // Public boards are readable by any signed-in user who has the link,
+  // without giving them workspace or edit access.
+  const publicLevel: BoardAccessLevel | null =
+    board.visibility === "PUBLIC" ? "VIEW" : null;
+  const accessLevel = maxBoardAccessLevel(
+    maxBoardAccessLevel(workspaceLevel, boardLevel),
+    publicLevel,
+  );
   if (!accessLevel) return null;
 
   return { board, membership, boardMember, accessLevel };
@@ -140,7 +147,12 @@ export async function requireBoardAccess(
   const boardLevel = boardMember
     ? boardRoleAccessLevel(boardMember.role)
     : null;
-  const accessLevel = maxBoardAccessLevel(workspaceLevel, boardLevel);
+  const publicLevel: BoardAccessLevel | null =
+    board.visibility === "PUBLIC" ? "VIEW" : null;
+  const accessLevel = maxBoardAccessLevel(
+    maxBoardAccessLevel(workspaceLevel, boardLevel),
+    publicLevel,
+  );
 
   if (!accessLevel) {
     throw new Error("You do not have access to this board.");
