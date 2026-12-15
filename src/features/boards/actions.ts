@@ -35,6 +35,10 @@ import {
   normalizeWorkflow,
   type BoardWorkflow,
 } from "@/lib/workflow";
+import {
+  ensureDefaultLabelsForBoard,
+  ensureWorkflowRoleLabels,
+} from "@/lib/workflow-labels";
 
 const boardName = z
   .string()
@@ -90,6 +94,7 @@ const workflowNodeSchema = z.object({
   color: z.string().regex(/^#[0-9a-f]{6}$/i),
   role: z.enum(["normal", "done", "issue", "error"]).optional(),
   isDone: z.boolean().optional(),
+  autoLabelId: z.string().trim().min(1).max(120).nullable().optional(),
   position: z.object({
     x: z.number().finite(),
     y: z.number().finite(),
@@ -161,6 +166,8 @@ export async function createBoard(input: {
         });
         previousPosition = position;
       }
+
+      await ensureDefaultLabelsForBoard(tx, created.id);
 
       return created;
     });
@@ -978,16 +985,36 @@ export async function saveBoardWorkflow(input: {
       .parse(input);
     const { user, board } = await requireBoardAccess(data.boardId, "ADMIN");
 
-    const lists = await prisma.list.findMany({
-      where: { boardId: board.id, archivedAt: null },
-      orderBy: { position: "asc" },
-      select: { id: true, title: true, color: true },
-    });
-    const workflow = normalizeWorkflow(data.workflow, lists);
+    const [lists, boardLabels] = await Promise.all([
+      prisma.list.findMany({
+        where: { boardId: board.id, archivedAt: null },
+        orderBy: { position: "asc" },
+        select: { id: true, title: true, color: true },
+      }),
+      prisma.label.findMany({
+        where: { boardId: board.id },
+        select: { id: true },
+      }),
+    ]);
+    const validLabelIds = new Set(boardLabels.map((label) => label.id));
+    const sanitizedWorkflow = {
+      ...data.workflow,
+      nodes: data.workflow.nodes.map((node) => ({
+        ...node,
+        ...(typeof node.autoLabelId === "string" &&
+        !validLabelIds.has(node.autoLabelId)
+          ? { autoLabelId: null }
+          : {}),
+      })),
+    };
+    const workflow = normalizeWorkflow(sanitizedWorkflow, lists);
 
-    await prisma.board.update({
-      where: { id: board.id },
-      data: { workflow: workflow as unknown as Prisma.InputJsonValue },
+    await prisma.$transaction(async (tx) => {
+      await ensureWorkflowRoleLabels(tx, board.id, workflow);
+      await tx.board.update({
+        where: { id: board.id },
+        data: { workflow: workflow as unknown as Prisma.InputJsonValue },
+      });
     });
     await recordAudit({
       workspaceId: board.workspaceId,

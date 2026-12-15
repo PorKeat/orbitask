@@ -1244,6 +1244,7 @@ export function BoardHeader({
           title: list.title,
           color: list.color,
         }))}
+        labels={board.labels}
         workflow={workflow}
         open={flowOpen}
         onOpenChange={setFlowOpen}

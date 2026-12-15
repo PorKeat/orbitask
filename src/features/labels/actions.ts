@@ -7,6 +7,7 @@ import type { ActionResult } from "@/lib/action-state";
 import { requireBoardAccess } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { notifyBoard } from "@/lib/realtime";
+import { ensureDefaultLabelsForBoard } from "@/lib/workflow-labels";
 
 const colorSchema = z
   .string()
@@ -30,6 +31,27 @@ export async function createLabel(input: {
     const label = await prisma.label.create({ data });
     await notifyBoard(data.boardId, user.id);
     return { labelId: label.id };
+  });
+}
+
+export async function ensureDefaultBoardLabels(boardId: string): Promise<
+  ActionResult<{
+    labels: Array<{ id: string; name: string; color: string }>;
+  }>
+> {
+  return safeAction(async () => {
+    const id = z.string().min(1).parse(boardId);
+    const { user, board } = await requireBoardAccess(id);
+    const labels = await prisma.$transaction(async (tx) => {
+      await ensureDefaultLabelsForBoard(tx, board.id);
+      return tx.label.findMany({
+        where: { boardId: board.id },
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, color: true },
+      });
+    });
+    await notifyBoard(board.id, user.id);
+    return { labels };
   });
 }
 

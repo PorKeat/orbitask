@@ -11,6 +11,13 @@ export type WorkflowNode = {
   listId: string | null;
   color: string;
   role: WorkflowNodeRole;
+  /**
+   * Label automatically attached when a card moves into this step.
+   * - string: a specific board label id
+   * - null: no automatic label
+   * - undefined: use the default label for the step type (Done/Issue/Error)
+   */
+  autoLabelId?: string | null;
   position: { x: number; y: number };
 };
 
@@ -32,6 +39,78 @@ export type WorkflowList = {
   title: string;
   color?: string | null;
 };
+
+export type WorkflowLabelLike = {
+  id: string;
+  name: string;
+  color: string;
+};
+
+export type ResolvedWorkflowLabel = {
+  id: string | null;
+  name: string;
+  color: string;
+  isDefault: boolean;
+};
+
+export type DefaultWorkflowLabel = {
+  name: string;
+  color: string;
+};
+
+/**
+ * Labels created on new boards and available from the flow label picker.
+ * Keep this list focused on workflow status labels rather than arbitrary tags.
+ */
+export const DEFAULT_BOARD_LABELS: readonly DefaultWorkflowLabel[] = [
+  { name: "Issue", color: "#DC2626" },
+  { name: "Done", color: "#16A34A" },
+  { name: "Planning", color: "#2563EB" },
+  { name: "Info", color: "#0891B2" },
+];
+
+export const WORKFLOW_ROLE_DEFAULT_LABELS: Record<
+  WorkflowNodeRole,
+  DefaultWorkflowLabel | null
+> = {
+  normal: null,
+  done: { name: "Done", color: "#16A34A" },
+  issue: { name: "Issue", color: "#DC2626" },
+  error: { name: "Error", color: "#B91C1C" },
+};
+
+export function defaultWorkflowLabelForRole(
+  role: WorkflowNodeRole,
+): DefaultWorkflowLabel | null {
+  return WORKFLOW_ROLE_DEFAULT_LABELS[role];
+}
+
+export function resolveWorkflowNodeAutoLabel(
+  node: Pick<WorkflowNode, "role" | "autoLabelId">,
+  labels: WorkflowLabelLike[],
+): ResolvedWorkflowLabel | null {
+  if (node.autoLabelId === null) return null;
+  if (typeof node.autoLabelId === "string") {
+    const label = labels.find((entry) => entry.id === node.autoLabelId);
+    return label
+      ? {
+          id: label.id,
+          name: label.name,
+          color: label.color,
+          isDefault: false,
+        }
+      : null;
+  }
+  const fallback = defaultWorkflowLabelForRole(node.role);
+  return fallback
+    ? {
+        id: null,
+        name: fallback.name,
+        color: fallback.color,
+        isDefault: true,
+      }
+    : null;
+}
 
 const DEFAULT_COLOR = LABEL_COLORS[2].value;
 const NODE_GAP = 240;
@@ -221,6 +300,12 @@ function parseWorkflow(raw: unknown): BoardWorkflow | null {
     }
     const pos = position as Record<string, unknown>;
     if (typeof pos.x !== "number" || typeof pos.y !== "number") continue;
+    const autoLabelId =
+      typeof node.autoLabelId === "string" && node.autoLabelId.length > 0
+        ? node.autoLabelId
+        : node.autoLabelId === null
+          ? null
+          : undefined;
     nodes.push({
       id: node.id,
       label: node.label,
@@ -228,6 +313,7 @@ function parseWorkflow(raw: unknown): BoardWorkflow | null {
       listId: typeof node.listId === "string" ? node.listId : null,
       color: normalizeColor(node.color) ?? DEFAULT_COLOR,
       role: normalizeRole(node.role, node.isDone),
+      ...(autoLabelId !== undefined ? { autoLabelId } : {}),
       position: { x: pos.x, y: pos.y },
     });
   }

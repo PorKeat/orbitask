@@ -22,6 +22,7 @@ import {
   workflowNodeForList,
   type WorkflowNode,
 } from "@/lib/workflow";
+import { syncCardWorkflowAutoLabel } from "@/lib/workflow-labels";
 import type { CardDetails } from "@/features/boards/types";
 
 const cardTitle = z
@@ -504,19 +505,28 @@ export async function moveCard(input: {
       select: { id: true, title: true, color: true },
     });
     const workflow = normalizeWorkflow(card.board.workflow, lists);
+    const sourceNode = cardWorkflowNode(workflow, card);
     const workflowNode = workflowNodeForList(workflow, targetList.id);
     const outcome = resolveMoveCompletion(card, workflowNode);
 
-    await prisma.card.update({
-      where: { id: card.id },
-      data: {
-        listId: targetList.id,
-        position: data.position,
-        workflowNodeId: workflowNode?.id ?? null,
-        completed: outcome.completed,
-        completedAt: outcome.completedAt,
-        ...(outcome.dueAt !== undefined ? { dueAt: outcome.dueAt } : {}),
-      },
+    await prisma.$transaction(async (tx) => {
+      await tx.card.update({
+        where: { id: card.id },
+        data: {
+          listId: targetList.id,
+          position: data.position,
+          workflowNodeId: workflowNode?.id ?? null,
+          completed: outcome.completed,
+          completedAt: outcome.completedAt,
+          ...(outcome.dueAt !== undefined ? { dueAt: outcome.dueAt } : {}),
+        },
+      });
+      await syncCardWorkflowAutoLabel(tx, {
+        cardId: card.id,
+        boardId: card.boardId,
+        sourceNode,
+        targetNode: workflowNode,
+      });
     });
     const destinationId = workflowNode?.id ?? listWorkflowNodeId(targetList.id);
     const destinationLabel = workflowNode?.label ?? targetList.title;
@@ -634,17 +644,25 @@ export async function transitionCardWorkflow(input: {
       position = generateKeyBetween(last?.position ?? null, null);
     }
 
-    await prisma.card.update({
-      where: { id: card.id },
-      data: {
-        workflowNodeId: target.id,
-        ...(target.kind === "list" && target.listId
-          ? { listId: target.listId, position }
-          : {}),
-        ...(outcome.dueAt !== undefined ? { dueAt: outcome.dueAt } : {}),
-        completed: outcome.completed,
-        completedAt: outcome.completedAt,
-      },
+    await prisma.$transaction(async (tx) => {
+      await tx.card.update({
+        where: { id: card.id },
+        data: {
+          workflowNodeId: target.id,
+          ...(target.kind === "list" && target.listId
+            ? { listId: target.listId, position }
+            : {}),
+          ...(outcome.dueAt !== undefined ? { dueAt: outcome.dueAt } : {}),
+          completed: outcome.completed,
+          completedAt: outcome.completedAt,
+        },
+      });
+      await syncCardWorkflowAutoLabel(tx, {
+        cardId: card.id,
+        boardId: card.boardId,
+        sourceNode: current,
+        targetNode: target,
+      });
     });
 
     await recordAudit({
@@ -1205,6 +1223,7 @@ export async function bulkUpdateCards(input: {
         completedAt: true,
         dueAt: true,
         recurrence: true,
+        workflowNodeId: true,
         board: { select: { workspaceId: true, workflow: true } },
       },
     });
@@ -1238,34 +1257,43 @@ export async function bulkUpdateCards(input: {
       });
       const workflow = normalizeWorkflow(cards[0].board.workflow, lists);
       const workflowNode = workflowNodeForList(workflow, data.listId);
-      const last = await prisma.card.findFirst({
-        where: { listId: data.listId },
-        orderBy: { position: "desc" },
-        select: { position: true },
-      });
-      let position = last?.position ?? null;
-      for (const card of cards) {
-        position = generateKeyBetween(position, null);
-        if (card.listId === data.listId) {
-          await prisma.card.update({
-            where: { id: card.id },
-            data: { position },
-          });
-          continue;
-        }
-        const outcome = resolveMoveCompletion(card, workflowNode);
-        await prisma.card.update({
-          where: { id: card.id },
-          data: {
-            listId: data.listId,
-            position,
-            workflowNodeId: workflowNode?.id ?? null,
-            completed: outcome.completed,
-            completedAt: outcome.completedAt,
-            ...(outcome.dueAt !== undefined ? { dueAt: outcome.dueAt } : {}),
-          },
+      await prisma.$transaction(async (tx) => {
+        const last = await tx.card.findFirst({
+          where: { listId: data.listId },
+          orderBy: { position: "desc" },
+          select: { position: true },
         });
-      }
+        let position = last?.position ?? null;
+        for (const card of cards) {
+          position = generateKeyBetween(position, null);
+          if (card.listId === data.listId) {
+            await tx.card.update({
+              where: { id: card.id },
+              data: { position },
+            });
+            continue;
+          }
+          const sourceNode = cardWorkflowNode(workflow, card);
+          const outcome = resolveMoveCompletion(card, workflowNode);
+          await tx.card.update({
+            where: { id: card.id },
+            data: {
+              listId: data.listId,
+              position,
+              workflowNodeId: workflowNode?.id ?? null,
+              completed: outcome.completed,
+              completedAt: outcome.completedAt,
+              ...(outcome.dueAt !== undefined ? { dueAt: outcome.dueAt } : {}),
+            },
+          });
+          await syncCardWorkflowAutoLabel(tx, {
+            cardId: card.id,
+            boardId,
+            sourceNode,
+            targetNode: workflowNode,
+          });
+        }
+      });
     }
 
     if (data.priority) {
@@ -1443,6 +1471,7 @@ export async function moveCardToEnd(input: {
       select: { id: true, title: true, color: true },
     });
     const workflow = normalizeWorkflow(card.board.workflow, lists);
+    const sourceNode = cardWorkflowNode(workflow, card);
     const workflowNode = workflowNodeForList(workflow, data.listId);
     const last = await prisma.card.findFirst({
       where: { listId: data.listId },
@@ -1461,16 +1490,24 @@ export async function moveCardToEnd(input: {
     }
 
     const outcome = resolveMoveCompletion(card, workflowNode);
-    await prisma.card.update({
-      where: { id: card.id },
-      data: {
-        listId: data.listId,
-        position,
-        workflowNodeId: workflowNode?.id ?? null,
-        completed: outcome.completed,
-        completedAt: outcome.completedAt,
-        ...(outcome.dueAt !== undefined ? { dueAt: outcome.dueAt } : {}),
-      },
+    await prisma.$transaction(async (tx) => {
+      await tx.card.update({
+        where: { id: card.id },
+        data: {
+          listId: data.listId,
+          position,
+          workflowNodeId: workflowNode?.id ?? null,
+          completed: outcome.completed,
+          completedAt: outcome.completedAt,
+          ...(outcome.dueAt !== undefined ? { dueAt: outcome.dueAt } : {}),
+        },
+      });
+      await syncCardWorkflowAutoLabel(tx, {
+        cardId: card.id,
+        boardId: card.boardId,
+        sourceNode,
+        targetNode: workflowNode,
+      });
     });
     const destinationId = workflowNode?.id ?? listWorkflowNodeId(data.listId);
     const destinationLabel = workflowNode?.label ?? list.title;

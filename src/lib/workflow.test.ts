@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  DEFAULT_BOARD_LABELS,
   cardWorkflowNode,
   defaultWorkflow,
   normalizeWorkflow,
   outgoingTransitions,
+  resolveWorkflowNodeAutoLabel,
 } from "@/lib/workflow";
 
 const lists = [
@@ -110,6 +112,76 @@ describe("board workflow", () => {
       "done",
     );
     expect(workflow.nodes.filter((node) => node.role === "done")).toHaveLength(1);
+  });
+
+  it("preserves auto-label overrides and exposes focused default labels", () => {
+    expect(DEFAULT_BOARD_LABELS.map((label) => label.name)).toEqual([
+      "Issue",
+      "Done",
+      "Planning",
+      "Info",
+    ]);
+
+    expect(
+      resolveWorkflowNodeAutoLabel({ role: "done" }, []),
+    ).toMatchObject({ name: "Done", isDefault: true });
+    expect(
+      resolveWorkflowNodeAutoLabel({ role: "issue" }, []),
+    ).toMatchObject({ name: "Issue", isDefault: true });
+    expect(resolveWorkflowNodeAutoLabel({ role: "normal" }, [])).toBeNull();
+    expect(
+      resolveWorkflowNodeAutoLabel(
+        { role: "done", autoLabelId: null },
+        [],
+      ),
+    ).toBeNull();
+    expect(
+      resolveWorkflowNodeAutoLabel(
+        { role: "normal", autoLabelId: "planning-label" },
+        [{ id: "planning-label", name: "Planning", color: "#2563EB" }],
+      ),
+    ).toEqual({
+      id: "planning-label",
+      name: "Planning",
+      color: "#2563EB",
+      isDefault: false,
+    });
+
+    const workflow = normalizeWorkflow(
+      {
+        version: 1,
+        nodes: [
+          {
+            id: "list:backlog",
+            label: "Backlog",
+            kind: "list",
+            listId: "backlog",
+            color: "#3B82F6",
+            role: "normal",
+            autoLabelId: "planning-label",
+            position: { x: 0, y: 0 },
+          },
+          {
+            id: "list:done",
+            label: "Done",
+            kind: "list",
+            listId: "done",
+            color: "#22C55E",
+            role: "done",
+            autoLabelId: null,
+            position: { x: 240, y: 0 },
+          },
+        ],
+        edges: [],
+      },
+      lists,
+    );
+    expect(
+      workflow.nodes.find((node) => node.id === "list:backlog")?.autoLabelId,
+    ).toBe("planning-label");
+    expect(
+      workflow.nodes.find((node) => node.id === "list:done")?.autoLabelId,
+    ).toBeNull();
   });
 
   it("uses the saved virtual status before the list fallback", () => {

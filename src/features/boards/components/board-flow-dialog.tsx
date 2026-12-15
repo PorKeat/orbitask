@@ -42,6 +42,7 @@ import {
   Plus,
   RotateCcw,
   Spline,
+  Tag,
   Trash2,
   WandSparkles,
   Workflow,
@@ -86,10 +87,18 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { saveBoardWorkflow } from "@/features/boards/actions";
-import { LABEL_COLORS } from "@/lib/covers";
+import type { BoardLabel } from "@/features/boards/types";
+import {
+  createLabel,
+  ensureDefaultBoardLabels,
+} from "@/features/labels/actions";
+import { LABEL_COLORS, readableOn } from "@/lib/covers";
 import { cn } from "@/lib/utils";
 import {
+  DEFAULT_BOARD_LABELS,
   defaultWorkflow,
+  defaultWorkflowLabelForRole,
+  resolveWorkflowNodeAutoLabel,
   type BoardWorkflow,
   type WorkflowList,
   type WorkflowNode,
@@ -103,6 +112,7 @@ type FlowNodeData = {
   listId: string | null;
   color: string;
   role: WorkflowNodeRole;
+  autoLabelId?: string | null;
 };
 
 type FlowNode = Node<FlowNodeData, "workflow">;
@@ -142,6 +152,7 @@ type FlowActions = {
   select: (id: string) => void;
   setRole: (id: string, role: WorkflowNodeRole) => void;
   delete: (id: string) => void;
+  labels: BoardLabel[];
 };
 
 const FlowActionsContext = createContext<FlowActions | null>(null);
@@ -163,6 +174,10 @@ function WorkflowFlowNode({ id, data, selected }: NodeProps<FlowNode>) {
   const role = ROLE_META[data.role];
   const RoleIcon = role.icon;
   const actions = useContext(FlowActionsContext);
+  const autoLabel = resolveWorkflowNodeAutoLabel(
+    data,
+    actions?.labels ?? [],
+  );
 
   return (
     <ContextMenu>
@@ -207,6 +222,12 @@ function WorkflowFlowNode({ id, data, selected }: NodeProps<FlowNode>) {
               </span>
             )}
           </div>
+          {autoLabel && (
+            <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
+              <Tag className="size-3 shrink-0" />
+              <span className="truncate">Label: {autoLabel.name}</span>
+            </div>
+          )}
           <Handle
             type="source"
             position={Position.Right}
@@ -290,6 +311,7 @@ function toFlowNodes(workflow: BoardWorkflow): FlowNode[] {
       listId: node.listId,
       color: node.color,
       role: node.role,
+      autoLabelId: node.autoLabelId,
     },
     deletable: node.kind === "status",
   }));
@@ -312,6 +334,9 @@ function serialize(nodes: FlowNode[], edges: Edge[]): BoardWorkflow {
         listId: node.data.listId,
         color: node.data.color,
         role: node.data.role,
+        ...(node.data.autoLabelId !== undefined
+          ? { autoLabelId: node.data.autoLabelId }
+          : {}),
         position: node.position,
       }),
     ),
@@ -397,18 +422,28 @@ function arrangeNodes(nodes: FlowNode[], edges: Edge[]): FlowNode[] {
 export function BoardFlowDialog({
   boardId,
   lists,
+  labels,
   workflow,
   open,
   onOpenChange,
 }: {
   boardId: string;
   lists: WorkflowList[];
+  labels: BoardLabel[];
   workflow: BoardWorkflow;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [labelPending, startLabelTransition] = useTransition();
+  const [addedLabels, setAddedLabels] = useState<BoardLabel[]>([]);
+  const labelsChangedRef = useRef(false);
+  const [creatingLabel, setCreatingLabel] = useState(false);
+  const [newLabelName, setNewLabelName] = useState("");
+  const [newLabelColor, setNewLabelColor] = useState<string>(
+    LABEL_COLORS[0].value,
+  );
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -419,11 +454,25 @@ export function BoardFlowDialog({
   } | null>(null);
   const flowRef = useRef<ReactFlowInstance<FlowNode, Edge> | null>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
+  const wasOpenRef = useRef(false);
+  const workflowRef = useRef(workflow);
 
   useEffect(() => {
-    if (!open) return;
-    setNodes(toFlowNodes(workflow));
-    setEdges(toFlowEdges(workflow));
+    workflowRef.current = workflow;
+  }, [workflow]);
+
+  useEffect(() => {
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
+    // Only hydrate when the dialog opens. Realtime board refreshes while the
+    // flow editor is open must not discard unsaved node/edge edits.
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
+    const currentWorkflow = workflowRef.current;
+    setNodes(toFlowNodes(currentWorkflow));
+    setEdges(toFlowEdges(currentWorkflow));
     setSelectedNodeId(null);
     const frame = requestAnimationFrame(() => {
       flowRef.current?.fitView({
@@ -443,11 +492,45 @@ export function BoardFlowDialog({
       cancelAnimationFrame(frame);
       window.clearTimeout(timer);
     };
-  }, [open, workflow, setNodes, setEdges]);
+  }, [open, setNodes, setEdges]);
+
+  const boardLabels = useMemo(() => {
+    const byId = new Map<string, BoardLabel>();
+    for (const label of labels) byId.set(label.id, label);
+    for (const label of addedLabels) byId.set(label.id, label);
+    return [...byId.values()].sort((left, right) =>
+      left.name.localeCompare(right.name),
+    );
+  }, [labels, addedLabels]);
 
   const selectedNode = useMemo(
     () => nodes.find((node) => node.id === selectedNodeId) ?? null,
     [nodes, selectedNodeId],
+  );
+
+  const selectedAutoLabel = selectedNode
+    ? resolveWorkflowNodeAutoLabel(selectedNode.data, boardLabels)
+    : null;
+  const selectedDefaultLabel = selectedNode
+    ? defaultWorkflowLabelForRole(selectedNode.data.role)
+    : null;
+  const selectedAutoLabelValue = !selectedNode
+    ? "__none__"
+    : selectedNode.data.autoLabelId === undefined
+      ? "__default__"
+      : selectedNode.data.autoLabelId === null
+        ? "__none__"
+        : boardLabels.some(
+              (label) => label.id === selectedNode.data.autoLabelId,
+            )
+          ? selectedNode.data.autoLabelId
+          : "__none__";
+  const missingDefaultLabels = DEFAULT_BOARD_LABELS.filter(
+    (defaultLabel) =>
+      !boardLabels.some(
+        (label) =>
+          label.name.trim().toLowerCase() === defaultLabel.name.toLowerCase(),
+      ),
   );
 
   const orderedNodes = useMemo(
@@ -500,15 +583,75 @@ export function BoardFlowDialog({
     );
   }, [edges, orderedNodes, selectedNode]);
 
-  function updateSelected(patch: Partial<FlowNodeData>) {
-    if (!selectedNode) return;
+  function updateNodeData(id: string, patch: Partial<FlowNodeData>) {
     setNodes((current) =>
       current.map((node) =>
-        node.id === selectedNode.id
+        node.id === id
           ? { ...node, data: { ...node.data, ...patch } }
           : node,
       ),
     );
+  }
+
+  function updateSelected(patch: Partial<FlowNodeData>) {
+    if (!selectedNodeId) return;
+    updateNodeData(selectedNodeId, patch);
+  }
+
+  function setAutoLabelValue(value: string) {
+    if (value === "__default__") updateSelected({ autoLabelId: undefined });
+    else if (value === "__none__") updateSelected({ autoLabelId: null });
+    else updateSelected({ autoLabelId: value });
+  }
+
+  function submitNewLabel() {
+    const trimmed = newLabelName.trim();
+    if (!trimmed || !selectedNodeId) return;
+    const nodeId = selectedNodeId;
+    startLabelTransition(async () => {
+      const result = await createLabel({
+        boardId,
+        name: trimmed,
+        color: newLabelColor,
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      const created: BoardLabel = {
+        id: result.data.labelId,
+        name: trimmed,
+        color: newLabelColor,
+      };
+      setAddedLabels((current) => [...current, created]);
+      labelsChangedRef.current = true;
+      updateNodeData(nodeId, { autoLabelId: created.id });
+      setCreatingLabel(false);
+      setNewLabelName("");
+      setNewLabelColor(LABEL_COLORS[0].value);
+      toast.success(`Label “${trimmed}” created and applied.`);
+    });
+  }
+
+  function addDefaultLabels() {
+    startLabelTransition(async () => {
+      const result = await ensureDefaultBoardLabels(boardId);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      setAddedLabels(result.data.labels);
+      labelsChangedRef.current = true;
+      toast.success("Default labels added.");
+    });
+  }
+
+  function handleOpenChange(next: boolean) {
+    onOpenChange(next);
+    if (!next && labelsChangedRef.current) {
+      labelsChangedRef.current = false;
+      router.refresh();
+    }
   }
 
   function setRole(node: FlowNode, role: WorkflowNodeRole) {
@@ -713,6 +856,7 @@ export function BoardFlowDialog({
         return;
       }
       toast.success("Board flow updated.");
+      labelsChangedRef.current = false;
       router.refresh();
       onOpenChange(false);
     });
@@ -779,7 +923,7 @@ export function BoardFlowDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="flex h-[min(94dvh,860px)] w-[calc(100vw-1rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[1240px]">
         <DialogHeader className="shrink-0 border-b border-border/70 px-5 py-4 pr-12">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -815,6 +959,7 @@ export function BoardFlowDialog({
                 select: setSelectedNodeId,
                 setRole: setRoleById,
                 delete: deleteNodeById,
+                labels: boardLabels,
               }}
             >
             <ReactFlow<FlowNode, Edge>
@@ -1113,6 +1258,151 @@ export function BoardFlowDialog({
                       },
                     )}
                   </div>
+                </div>
+
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="workflow-node-auto-label">
+                      Label when card moves here
+                    </Label>
+                    <Select
+                      value={selectedAutoLabelValue}
+                      onValueChange={setAutoLabelValue}
+                    >
+                      <SelectTrigger
+                        id="workflow-node-auto-label"
+                        size="sm"
+                        className="w-full"
+                        aria-label="Auto label for this step"
+                      >
+                        <SelectValue placeholder="Choose a label" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__default__">
+                          Default
+                          {selectedDefaultLabel
+                            ? ` · ${selectedDefaultLabel.name}`
+                            : " · no label"}
+                        </SelectItem>
+                        <SelectItem value="__none__">No label</SelectItem>
+                        {boardLabels.map((label) => (
+                          <SelectItem key={label.id} value={label.id}>
+                            {label.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {selectedAutoLabel ? (
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="inline-flex max-w-full items-center truncate rounded-md px-2 py-0.5 text-[11px] font-medium shadow-sm ring-1 ring-foreground/10"
+                          style={{
+                            backgroundColor: selectedAutoLabel.color,
+                            color: readableOn(selectedAutoLabel.color),
+                          }}
+                        >
+                          {selectedAutoLabel.name}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground">
+                          {selectedAutoLabel.isDefault
+                            ? "Default flow label"
+                            : "Board label"}
+                        </span>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-muted-foreground">
+                        No label is added for this step.
+                      </p>
+                    )}
+                    <p className="text-[11px] leading-relaxed text-muted-foreground">
+                      {selectedNode.data.role === "done"
+                        ? "Moving a card here ticks it complete and applies the label. Moving it out reopens it."
+                        : selectedNode.data.role === "issue"
+                          ? "Moving a card here applies the label without completing it."
+                          : selectedNode.data.role === "error"
+                            ? "Marks a blocked or failed step and applies the label without completing the card."
+                            : "Moving a card here applies the selected label. The previous flow step's label is replaced."}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 gap-1.5 px-2.5 text-[11px]"
+                      disabled={labelPending}
+                      onClick={() => setCreatingLabel((current) => !current)}
+                    >
+                      <Plus className="size-3.5" />
+                      New label
+                    </Button>
+                    {missingDefaultLabels.length > 0 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 max-w-full gap-1.5 px-2.5 text-[11px]"
+                        disabled={labelPending}
+                        onClick={addDefaultLabels}
+                      >
+                        Add defaults
+                        <span className="truncate text-muted-foreground">
+                          {missingDefaultLabels
+                            .map((label) => label.name)
+                            .join(", ")}
+                        </span>
+                      </Button>
+                    )}
+                  </div>
+                  {creatingLabel && (
+                    <div className="space-y-2 rounded-lg border border-border/70 bg-background/50 p-2.5">
+                      <Input
+                        value={newLabelName}
+                        onChange={(event) =>
+                          setNewLabelName(event.target.value)
+                        }
+                        placeholder="Label name (Planning, Info…)"
+                        aria-label="New label name"
+                        maxLength={40}
+                        disabled={labelPending}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            submitNewLabel();
+                          }
+                        }}
+                      />
+                      <ColorPicker
+                        value={newLabelColor}
+                        onChange={setNewLabelColor}
+                        presets={LABEL_COLORS}
+                        disabled={labelPending}
+                      />
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={labelPending}
+                          onClick={() => {
+                            setCreatingLabel(false);
+                            setNewLabelName("");
+                            setNewLabelColor(LABEL_COLORS[0].value);
+                          }}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={labelPending || !newLabelName.trim()}
+                          onClick={submitNewLabel}
+                        >
+                          {labelPending ? "Saving…" : "Create & apply"}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-2">

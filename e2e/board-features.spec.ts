@@ -24,12 +24,14 @@ test("board settings, labels, lists, and every card action", async ({ page }) =>
   await page.getByRole("button", { name: "Create board" }).click();
   await page.waitForURL(/\/b\//, { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: boardName })).toBeVisible();
+  const boardId = new URL(page.url()).pathname.split("/")[2];
 
   // Star is per-user and persists once the server action settles.
   const starResponse = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
-      response.url().endsWith(`/b/${new URL(page.url()).pathname.split("/")[2]}`),
+      response.url().endsWith(`/b/${boardId}`) &&
+      response.headers()["x-action-revalidated"] !== undefined,
   );
   await page.getByRole("button", { name: "Star board" }).click();
   await starResponse;
@@ -42,7 +44,8 @@ test("board settings, labels, lists, and every card action", async ({ page }) =>
   const unstarResponse = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
-      response.url().endsWith(`/b/${new URL(page.url()).pathname.split("/")[2]}`),
+      response.url().endsWith(`/b/${boardId}`) &&
+      response.headers()["x-action-revalidated"] !== undefined,
   );
   await page.getByRole("button", { name: "Unstar board" }).click();
   await unstarResponse;
