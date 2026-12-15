@@ -7,10 +7,6 @@ metadata:
     {{- include "orbitask.labels" . | nindent 4 }}
   annotations:
     {{- toYaml .Values.ingress.annotations | nindent 4 }}
-    traefik.ingress.kubernetes.io/service.sticky.cookie: "true"
-    traefik.ingress.kubernetes.io/service.sticky.cookie.name: "orbitask_web"
-    traefik.ingress.kubernetes.io/service.sticky.cookie.secure: "true"
-    traefik.ingress.kubernetes.io/service.sticky.cookie.httpOnly: "true"
     argocd.argoproj.io/sync-wave: "4"
 spec:
   ingressClassName: {{ .Values.ingress.className }}

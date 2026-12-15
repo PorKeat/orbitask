@@ -340,11 +340,6 @@ async function main() {
     return activeCycle;
   }
 
-  await queueCycle();
-  workerTimer = setInterval(() => {
-    void queueCycle();
-  }, intervalMs);
-
   async function shutdown(signal: string) {
     if (shuttingDown) return;
     shuttingDown = true;
@@ -367,6 +362,11 @@ async function main() {
 
   process.on("SIGINT", () => void shutdown("SIGINT"));
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
+
+  await queueCycle();
+  workerTimer = setInterval(() => {
+    void queueCycle();
+  }, intervalMs);
 }
 
 main().catch(async (error) => {

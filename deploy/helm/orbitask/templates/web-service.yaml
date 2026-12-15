@@ -5,6 +5,11 @@ metadata:
   labels:
     {{- include "orbitask.labels" . | nindent 4 }}
     app.kubernetes.io/component: web
+  annotations:
+    traefik.ingress.kubernetes.io/service.sticky.cookie: "true"
+    traefik.ingress.kubernetes.io/service.sticky.cookie.name: "orbitask_web"
+    traefik.ingress.kubernetes.io/service.sticky.cookie.secure: "true"
+    traefik.ingress.kubernetes.io/service.sticky.cookie.httpOnly: "true"
 spec:
   type: ClusterIP
   selector:

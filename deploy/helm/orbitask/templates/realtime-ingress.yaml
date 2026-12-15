@@ -8,10 +8,6 @@ metadata:
     app.kubernetes.io/component: realtime
   annotations:
     {{- toYaml .Values.ingress.annotations | nindent 4 }}
-    traefik.ingress.kubernetes.io/service.sticky.cookie: "true"
-    traefik.ingress.kubernetes.io/service.sticky.cookie.name: "orbitask_realtime"
-    traefik.ingress.kubernetes.io/service.sticky.cookie.secure: "true"
-    traefik.ingress.kubernetes.io/service.sticky.cookie.httpOnly: "true"
     argocd.argoproj.io/sync-wave: "3"
 spec:
   ingressClassName: {{ .Values.ingress.className }}

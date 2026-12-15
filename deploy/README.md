@@ -277,7 +277,7 @@ The chart defaults to two replicas each for `web`, `realtime`, and `worker`:
 - Realtime presence lives in the `RealtimePresence` Postgres table and syncs
   between replicas with Postgres `NOTIFY`, so multiple realtime pods show the
   same presence. Websocket/polling traffic uses Traefik sticky-cookie sessions.
-- Web ingress also uses a sticky-cookie session so an open browser tab keeps
+- The web Service also uses a sticky-cookie session so an open browser tab keeps
   talking to the same build while old pods are still running. Stale client
   chunks recover with a one-time reload on chunk-load errors, and realtime
   sockets refresh the board once after reconnecting.
