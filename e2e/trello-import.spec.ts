@@ -18,6 +18,12 @@ test("imports a Trello board and maps its members", async ({ page }) => {
     await expect(
       page.getByRole("heading", { name: "Import from Trello" }),
     ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Connect Trello", exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Upload JSON export instead" })
+      .click();
 
     await page
       .locator('input[type="file"]')

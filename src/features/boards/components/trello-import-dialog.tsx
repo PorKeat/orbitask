@@ -10,6 +10,7 @@ import {
   FileJson,
   ImageIcon,
   Info,
+  Link2,
   Loader2,
   ListTree,
   Sparkles,
@@ -43,11 +44,17 @@ import {
   getWorkspaceImportMembers,
   importTrelloBoard,
 } from "@/features/boards/actions";
+import {
+  fetchTrelloBoardImport,
+  listTrelloBoards,
+} from "@/features/trello/actions";
 import { formatBytes, initials } from "@/lib/format";
 import {
   parseTrelloBoard,
   TRELLO_APP_KEY,
   trelloAuthorizeUrl,
+  type TrelloAccountSummary,
+  type TrelloBoardSummary,
   type TrelloImportData,
   type TrelloImportMember,
 } from "@/lib/trello-import";
@@ -123,6 +130,19 @@ export function TrelloImportPanel({
   const [membersError, setMembersError] = useState<string | null>(null);
   const [imagesOpen, setImagesOpen] = useState(false);
   const [trelloToken, setTrelloToken] = useState("");
+  const [trelloAccount, setTrelloAccount] =
+    useState<TrelloAccountSummary | null>(null);
+  const [trelloBoards, setTrelloBoards] = useState<TrelloBoardSummary[]>([]);
+  const [boardsLoading, setBoardsLoading] = useState(false);
+  const [boardsError, setBoardsError] = useState<string | null>(null);
+  const [boardsRetry, setBoardsRetry] = useState(0);
+  const [source, setSource] = useState<"trello" | "json" | null>(null);
+  const [jsonFallbackOpen, setJsonFallbackOpen] = useState(false);
+  const [selectedBoardId, setSelectedBoardId] = useState("");
+  const [boardLoading, setBoardLoading] = useState(false);
+  const [boardError, setBoardError] = useState<string | null>(null);
+  const [manualTokenOpen, setManualTokenOpen] = useState(false);
+  const [manualToken, setManualToken] = useState("");
 
   useEffect(() => {
     function onMessage(event: MessageEvent) {
@@ -132,12 +152,54 @@ export function TrelloImportPanel({
       const token =
         typeof payload.token === "string" ? payload.token.trim() : "";
       if (!token) return;
-      setTrelloToken(token);
-      toast.success("Trello connected. Card images will be copied.");
+      startTrelloSession(token);
+      setManualTokenOpen(false);
+      toast.success("Trello connected.");
     }
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, []);
+
+  function startTrelloSession(token: string) {
+    setTrelloToken(token);
+    setTrelloAccount(null);
+    setTrelloBoards([]);
+    setBoardsError(null);
+    setBoardsLoading(true);
+  }
+
+  function retryTrelloBoards() {
+    setTrelloAccount(null);
+    setTrelloBoards([]);
+    setBoardsError(null);
+    setBoardsLoading(true);
+    setBoardsRetry((current) => current + 1);
+  }
+
+  useEffect(() => {
+    const token = trelloToken.trim();
+    if (!token) return;
+    let cancelled = false;
+    void listTrelloBoards(token)
+      .then((result) => {
+        if (cancelled) return;
+        setBoardsLoading(false);
+        if (!result.ok) {
+          setBoardsError(result.error);
+          return;
+        }
+        setTrelloAccount(result.data.account);
+        setTrelloBoards(result.data.boards);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setBoardsLoading(false);
+        setBoardsError("Could not load Trello boards. Try again.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [trelloToken, boardsRetry]);
 
   useEffect(() => {
     let active = true;
@@ -242,12 +304,16 @@ export function TrelloImportPanel({
         throw new Error("That file isn’t valid JSON.");
       }
       const parsed = parseTrelloBoard(raw);
+      setSource("json");
+      setJsonFallbackOpen(true);
       setData(parsed);
       setBoardName(parsed.name);
       setFileName(file.name);
       setFileSize(file.size);
       setMapping({});
-      setImagesOpen(parsed.counts.attachments > 0);
+      setImagesOpen(
+        parsed.counts.attachments > 0 && !trelloToken.trim(),
+      );
     } catch (error) {
       const message =
         error instanceof Error
@@ -262,12 +328,78 @@ export function TrelloImportPanel({
 
   function clearFile() {
     setData(null);
+    setSource(null);
+    setSelectedBoardId("");
+    setBoardError(null);
     setBoardName("");
     setFileName(null);
     setFileSize(0);
     setMapping({});
     setFileError(null);
     setImagesOpen(false);
+  }
+
+  function changeBoard() {
+    setData(null);
+    setSource(null);
+    setSelectedBoardId("");
+    setBoardName("");
+    setFileName(null);
+    setFileSize(0);
+    setMapping({});
+    setBoardError(null);
+    setImagesOpen(false);
+  }
+
+  function disconnectTrello() {
+    if (source === "trello") {
+      setData(null);
+      setSource(null);
+      setBoardName("");
+      setFileName(null);
+      setFileSize(0);
+      setMapping({});
+      setImagesOpen(false);
+    }
+    setTrelloToken("");
+    setTrelloAccount(null);
+    setTrelloBoards([]);
+    setBoardsError(null);
+    setBoardsLoading(false);
+    setManualToken("");
+    setManualTokenOpen(false);
+    setSelectedBoardId("");
+    setBoardError(null);
+  }
+
+  async function chooseTrelloBoard(boardId: string) {
+    const token = trelloToken.trim();
+    setSelectedBoardId(boardId);
+    setBoardError(null);
+    if (!token || !boardId) return;
+    setBoardLoading(true);
+    try {
+      const result = await fetchTrelloBoardImport({ token, boardId });
+      if (!result.ok) {
+        setData(null);
+        setSelectedBoardId("");
+        setBoardError(result.error);
+        return;
+      }
+      setSource("trello");
+      setData(result.data);
+      setBoardName(result.data.name);
+      setMapping({});
+      setImagesOpen(false);
+      setFileName(result.data.name);
+      setFileSize(0);
+    } catch {
+      setData(null);
+      setSelectedBoardId("");
+      setBoardError("Could not read that Trello board. Try again.");
+    } finally {
+      setBoardLoading(false);
+    }
   }
 
   function assign(member: TrelloImportMember, userId: string) {
@@ -359,8 +491,10 @@ export function TrelloImportPanel({
     data &&
       boardName.trim() &&
       !reading &&
+      !boardLoading &&
       !pending &&
-      members !== null,
+      members !== null &&
+      (source !== "trello" || trelloToken.trim().length > 0),
   );
   const trelloConnected = trelloToken.trim().length > 0;
   const manualAuthorizeUrl = trelloAuthorizeUrl({ key: TRELLO_APP_KEY });
@@ -373,10 +507,22 @@ export function TrelloImportPanel({
       "popup=yes,width=520,height=760",
     );
     if (!popup) {
-      toast.info("Allow popups for Orbitask, or paste a token below.");
+      toast.info("Allow popups for Orbitask, or enter a token manually.");
+      setManualTokenOpen(true);
       return;
     }
     popup.focus();
+  }
+
+  function connectManualToken() {
+    const token = manualToken.trim();
+    if (!token) {
+      toast.error("Paste a Trello token first.");
+      return;
+    }
+    startTrelloSession(token);
+    setManualToken("");
+    setManualTokenOpen(false);
   }
 
   function submit() {
@@ -450,87 +596,362 @@ export function TrelloImportPanel({
               </div>
             )}
 
-            <div
-              {...dropzone.getRootProps({
-                tabIndex: -1,
-                "aria-hidden": data ? true : undefined,
-              })}
-              className={cn(
-                "relative rounded-xl border border-dashed border-border/80 bg-muted/20 transition-colors",
-                dropzone.isDragActive &&
-                  "border-foreground/40 bg-muted/40 ring-2 ring-ring/30",
-                data && "hidden",
-              )}
-            >
-              <input {...dropzone.getInputProps()} />
-              <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
-                <span className="grid size-12 place-items-center rounded-xl border border-border/70 bg-background shadow-sm">
-                  {reading ? (
-                    <Loader2 className="size-5 animate-spin text-muted-foreground" />
-                  ) : (
-                    <Upload className="size-5 text-muted-foreground" />
-                  )}
-                </span>
-                <p className="mt-4 text-sm font-medium">
-                  Drop your Trello export here
-                </p>
-                <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
-                  In Trello, open Menu → Print, export and share → Export as
-                  JSON. The file stays in your browser until you import.
+            {!data && !jsonFallbackOpen && (
+              <section className="rounded-xl border border-border/70 bg-muted/10 p-4 sm:p-5">
+                <div className="flex items-start gap-3">
+                  <span className="grid size-12 shrink-0 place-items-center rounded-xl border border-border/70 bg-background shadow-sm">
+                    <Link2 className="size-5 text-muted-foreground" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-sm font-semibold">Connect Trello</h3>
+                    <p className="mt-1 max-w-lg text-xs leading-relaxed text-muted-foreground">
+                      Sign in to Trello to pick a board and import its lists,
+                      cards, labels, checklists, due dates, and images directly.
+                      Orbitask only requests read access.
+                    </p>
+                  </div>
+                </div>
+
+                {boardsLoading ||
+                (trelloToken && !trelloAccount && !boardsError) ? (
+                  <div className="mt-4 flex items-center gap-2 rounded-lg border border-border/70 bg-background/60 px-3 py-2.5 text-xs text-muted-foreground">
+                    <Loader2 className="size-4 animate-spin" />
+                    Loading your Trello boards…
+                  </div>
+                ) : trelloToken && boardsError ? (
+                  <div className="mt-4 space-y-2">
+                    <div
+                      role="alert"
+                      className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-xs leading-relaxed text-destructive"
+                    >
+                      {boardsError}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={retryTrelloBoards}
+                      >
+                        Try again
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={disconnectTrello}
+                      >
+                        Disconnect
+                      </Button>
+                    </div>
+                  </div>
+                ) : trelloToken && trelloAccount ? (
+                  <div className="mt-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          aria-hidden
+                          className="grid size-8 shrink-0 place-items-center rounded-full bg-emerald-600 text-[10px] font-semibold text-white"
+                        >
+                          {initials(
+                            trelloAccount.fullName ||
+                              trelloAccount.username ||
+                              "Trello",
+                          )}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-medium text-emerald-800 dark:text-emerald-200">
+                            {trelloAccount.fullName ||
+                              trelloAccount.username ||
+                              "Trello account"}
+                          </p>
+                          {trelloAccount.username && (
+                            <p className="truncate text-[11px] text-emerald-700 dark:text-emerald-300">
+                              @{trelloAccount.username}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        className="shrink-0 text-emerald-700 hover:bg-emerald-500/10 hover:text-emerald-800 dark:text-emerald-300"
+                        onClick={disconnectTrello}
+                      >
+                        Disconnect
+                      </Button>
+                    </div>
+
+                    {trelloBoards.length === 0 ? (
+                      <p className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5 text-xs text-muted-foreground">
+                        No open Trello boards were found on this account.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        <Label htmlFor="trello-connect-board">
+                          Choose a Trello board
+                        </Label>
+                        <Select
+                          value={selectedBoardId}
+                          onValueChange={(value) => {
+                            void chooseTrelloBoard(value);
+                          }}
+                          disabled={boardLoading}
+                          searchable
+                          searchPlaceholder="Search Trello boards…"
+                        >
+                          <SelectTrigger
+                            id="trello-connect-board"
+                            className="w-full"
+                            aria-label="Choose a Trello board"
+                          >
+                            <SelectValue placeholder="Choose a Trello board…" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {trelloBoards.map((board) => (
+                              <SelectItem key={board.id} value={board.id}>
+                                {board.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
+
+                    {boardLoading && (
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <Loader2 className="size-4 animate-spin" />
+                        Reading board from Trello…
+                      </div>
+                    )}
+                    {boardError && (
+                      <div
+                        role="alert"
+                        className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-xs leading-relaxed text-destructive"
+                      >
+                        {boardError}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <div className="mt-4 flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        className="h-9 gap-1.5"
+                        onClick={connectTrello}
+                        disabled={reading || pending}
+                      >
+                        <Link2 className="size-4" />
+                        Connect Trello
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8"
+                        onClick={() =>
+                          setManualTokenOpen((current) => !current)
+                        }
+                      >
+                        {manualTokenOpen
+                          ? "Hide token field"
+                          : "Enter token manually"}
+                      </Button>
+                    </div>
+
+                    {manualTokenOpen && (
+                      <div className="mt-3 space-y-2 rounded-lg border border-border/70 bg-background/50 p-3">
+                        <Label htmlFor="trello-connect-token">
+                          Read-only Trello token
+                        </Label>
+                        <Input
+                          id="trello-connect-token"
+                          value={manualToken}
+                          onChange={(event) =>
+                            setManualToken(event.target.value)
+                          }
+                          type="password"
+                          placeholder="Trello token"
+                          aria-label="Trello connection token"
+                          autoComplete="off"
+                          spellCheck={false}
+                          className="h-9 font-mono text-xs"
+                        />
+                        <div className="flex items-center justify-between gap-2">
+                          <a
+                            href={manualAuthorizeUrl}
+                            target="_blank"
+                            rel="noreferrer noopener"
+                            className="text-[11px] font-medium text-brand underline decoration-brand/40 underline-offset-2 hover:decoration-brand"
+                          >
+                            Authorize in a new tab
+                          </a>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="h-8"
+                            disabled={!manualToken.trim()}
+                            onClick={connectManualToken}
+                          >
+                            Connect
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="my-4 flex items-center gap-3">
+                      <span className="h-px flex-1 bg-border" />
+                      <span className="text-[11px] font-medium text-muted-foreground">
+                        or
+                      </span>
+                      <span className="h-px flex-1 bg-border" />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-9 w-full gap-1.5"
+                      onClick={() => setJsonFallbackOpen(true)}
+                    >
+                      <FileJson className="size-4" />
+                      Upload JSON export instead
+                    </Button>
+                  </>
+                )}
+              </section>
+            )}
+
+            {jsonFallbackOpen && !data && (
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">
+                  Upload a Trello JSON export
                 </p>
                 <Button
                   type="button"
-                  variant="outline"
-                  className="mt-4 h-9 gap-1.5"
-                  onClick={() => dropzone.open()}
-                  disabled={reading || pending}
+                  variant="ghost"
+                  size="xs"
+                  className="gap-1"
+                  onClick={() => setJsonFallbackOpen(false)}
                 >
-                  {reading ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <FileJson className="size-4" />
-                  )}
-                  Choose JSON file
+                  <ArrowLeft className="size-3.5" />
+                  Connect Trello instead
                 </Button>
               </div>
-            </div>
+            )}
 
-            {data && (
-              <>
-                <div className="flex items-start gap-3 rounded-xl border border-border/70 bg-muted/20 p-3">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-border/60 bg-background">
-                    <FileJson className="size-5 text-muted-foreground" />
+            {(jsonFallbackOpen || source === "json") && (
+              <div
+                {...dropzone.getRootProps({
+                  tabIndex: -1,
+                  "aria-hidden": data ? true : undefined,
+                })}
+                className={cn(
+                  "relative rounded-xl border border-dashed border-border/80 bg-muted/20 transition-colors",
+                  dropzone.isDragActive &&
+                    "border-foreground/40 bg-muted/40 ring-2 ring-ring/30",
+                  data && "hidden",
+                )}
+              >
+                <input {...dropzone.getInputProps()} />
+                <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
+                  <span className="grid size-12 place-items-center rounded-xl border border-border/70 bg-background shadow-sm">
+                    {reading ? (
+                      <Loader2 className="size-5 animate-spin text-muted-foreground" />
+                    ) : (
+                      <Upload className="size-5 text-muted-foreground" />
+                    )}
                   </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">
-                      {fileName ?? "Trello export"}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">
-                      {formatBytes(fileSize)} · Trello board export
-                    </p>
-                  </div>
+                  <p className="mt-4 text-sm font-medium">
+                    Drop your Trello export here
+                  </p>
+                  <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
+                    In Trello, open Menu → Print, export and share → Export as
+                    JSON. The file stays in your browser until you import.
+                  </p>
                   <Button
                     type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 shrink-0"
+                    variant="outline"
+                    className="mt-4 h-9 gap-1.5"
                     onClick={() => dropzone.open()}
                     disabled={reading || pending}
                   >
-                    Replace
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className="shrink-0 text-muted-foreground"
-                    onClick={clearFile}
-                    disabled={pending}
-                    aria-label="Remove selected file"
-                  >
-                    <X className="size-4" />
+                    {reading ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <FileJson className="size-4" />
+                    )}
+                    Choose JSON file
                   </Button>
                 </div>
+              </div>
+            )}
+
+            {data && (
+              <>
+                {source === "trello" ? (
+                  <div className="flex items-start gap-3 rounded-xl border border-border/70 bg-muted/20 p-3">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-border/60 bg-background">
+                      <ListTree className="size-5 text-muted-foreground" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">
+                        {data.name}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        Imported from Trello
+                        {trelloAccount?.username
+                          ? ` · @${trelloAccount.username}`
+                          : ""}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 shrink-0"
+                      onClick={changeBoard}
+                      disabled={pending}
+                    >
+                      Change board
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex items-start gap-3 rounded-xl border border-border/70 bg-muted/20 p-3">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-border/60 bg-background">
+                      <FileJson className="size-5 text-muted-foreground" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">
+                        {fileName ?? "Trello export"}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        {formatBytes(fileSize)} · Trello board export
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 shrink-0"
+                      onClick={() => dropzone.open()}
+                      disabled={reading || pending}
+                    >
+                      Replace
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      className="shrink-0 text-muted-foreground"
+                      onClick={clearFile}
+                      disabled={pending}
+                      aria-label="Remove selected file"
+                    >
+                      <X className="size-4" />
+                    </Button>
+                  </div>
+                )}
 
                 <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_230px]">
                   <div className="space-y-1.5">
@@ -769,6 +1190,23 @@ export function TrelloImportPanel({
                   )}
                 </section>
 
+                {source === "trello" ? (
+                  <div className="flex items-start gap-3 rounded-xl border border-border/70 bg-muted/10 p-3">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-emerald-500/30 bg-emerald-500/10">
+                      <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">
+                        Card images will be copied
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        {data.counts.attachments > 0
+                          ? `${data.counts.attachments} ${data.counts.attachments === 1 ? "image attachment will be copied" : "image attachments will be copied"} automatically from Trello during import.`
+                          : "This Trello board has no image attachments to copy."}
+                      </p>
+                    </div>
+                  </div>
+                ) : (
                 <section className="rounded-xl border border-border/70 bg-muted/10">
                   <button
                     type="button"
@@ -813,7 +1251,7 @@ export function TrelloImportPanel({
                           <button
                             type="button"
                             className="text-[11px] font-medium text-emerald-700 underline underline-offset-2 hover:no-underline dark:text-emerald-300"
-                            onClick={() => setTrelloToken("")}
+                            onClick={disconnectTrello}
                           >
                             Disconnect
                           </button>
@@ -842,18 +1280,29 @@ export function TrelloImportPanel({
                               Authorize in a new tab
                             </a>
                           </div>
-                          <Input
-                            value={trelloToken}
-                            onChange={(event) =>
-                              setTrelloToken(event.target.value)
-                            }
-                            type="password"
-                            placeholder="Trello token"
-                            aria-label="Trello token"
-                            autoComplete="off"
-                            spellCheck={false}
-                            className="h-9 font-mono text-xs"
-                          />
+                          <div className="flex items-center gap-2">
+                            <Input
+                              value={manualToken}
+                              onChange={(event) =>
+                                setManualToken(event.target.value)
+                              }
+                              type="password"
+                              placeholder="Trello token"
+                              aria-label="Trello token"
+                              autoComplete="off"
+                              spellCheck={false}
+                              className="h-9 font-mono text-xs"
+                            />
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              className="h-9 shrink-0"
+                              disabled={!manualToken.trim()}
+                              onClick={connectManualToken}
+                            >
+                              Use token
+                            </Button>
+                          </div>
                         </>
                       )}
                       <p className="text-[11px] leading-relaxed text-muted-foreground">
@@ -863,12 +1312,14 @@ export function TrelloImportPanel({
                     </div>
                   )}
                 </section>
+                )}
 
                 <p className="flex items-start gap-2 text-[11px] leading-relaxed text-muted-foreground">
                   <Info className="mt-0.5 size-3.5 shrink-0" />
                   Lists, cards, labels, checklists, due dates, and workflow
                   steps are imported. Comments and custom fields stay in
-                  Trello; connect Trello above to copy card images.
+                  Trello. Connected Trello boards copy images automatically;
+                  JSON uploads can connect Trello separately to copy images.
                 </p>
               </>
             )}

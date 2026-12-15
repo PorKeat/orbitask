@@ -19,5 +19,8 @@ export default defineConfig({
     url: "http://localhost:3000/login",
     reuseExistingServer: true,
     timeout: 120_000,
+    env: {
+      TRELLO_API_BASE: "http://127.0.0.1:4011",
+    },
   },
 });

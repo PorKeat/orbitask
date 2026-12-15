@@ -126,6 +126,21 @@ export type TrelloImportMember = {
   cardCount: number;
 };
 
+export type TrelloBoardSummary = {
+  id: string;
+  name: string;
+  closed: boolean;
+  dateLastActivity: string | null;
+  url: string | null;
+};
+
+export type TrelloAccountSummary = {
+  id: string;
+  fullName: string;
+  username: string;
+  avatarUrl: string | null;
+};
+
 export type TrelloImportCounts = {
   lists: number;
   archivedLists: number;
