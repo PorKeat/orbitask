@@ -7,6 +7,7 @@ import type { BoardVisibility, Role } from "@prisma/client";
 import {
   Archive,
   ArchiveRestore,
+  ArrowLeft,
   ArrowRightLeft,
   CheckCircle2,
   CheckSquare,
@@ -333,6 +334,14 @@ export function BoardHeader({
     }
   }
 
+  function goBack() {
+    if (typeof window !== "undefined" && window.history.length > 1) {
+      router.back();
+      return;
+    }
+    router.push(isGuest ? "/boards" : `/w/${board.workspace.id}`);
+  }
+
   function toggleStar() {
     const next = !starred;
     setStarred(next);
@@ -352,6 +361,20 @@ export function BoardHeader({
     <header className="px-4 sm:px-6">
       <div className="flex h-14 items-center gap-2.5 sm:h-[60px]">
         <div className="flex min-w-0 flex-1 items-center gap-2">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground"
+                onClick={goBack}
+                aria-label="Go back"
+              >
+                <ArrowLeft className="size-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Go back</TooltipContent>
+          </Tooltip>
           {canManageBoard ? (
             <Tooltip>
               <TooltipTrigger asChild>

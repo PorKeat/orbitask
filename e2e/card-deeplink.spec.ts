@@ -51,6 +51,10 @@ test("closing a card opened from My work clears the card param", async ({
     await page.reload();
     await expect(page.getByRole("dialog")).toBeHidden();
 
+    // The board header back button returns to the previous app page.
+    await page.getByRole("button", { name: "Go back" }).click();
+    await page.waitForURL(/\/my-work$/, { timeout: 30_000 });
+
     // Keep unrelated query params such as the selected view.
     await page.goto(`/b/${boardId}?view=table&card=${card.id}`);
     await expect(page.getByRole("dialog")).toBeVisible();
