@@ -3,7 +3,7 @@
 // Bump this whenever a deploy changes client chunks. Activation removes every
 // cache that does not match the current version, preventing stale JS chunks
 // from being paired with a newer server build.
-const VERSION = "orbitask-v40";
+const VERSION = "orbitask-v41";
 const STATIC_CACHE = `${VERSION}-static`;
 const PAGE_CACHE = `${VERSION}-pages`;
 const OFFLINE_URL = "/offline";

@@ -547,10 +547,16 @@ export async function getHomeData(userId: string) {
           select: {
             id: true,
             name: true,
+            workflow: true,
+            lists: {
+              where: { archivedAt: null },
+              select: { id: true, title: true, color: true },
+            },
             workspace: { select: { id: true, name: true, color: true } },
           },
         },
         list: { select: { id: true, title: true } },
+        labels: { include: { label: true } },
       },
     }),
     prisma.card.count({ where: myCardsWhere(userId) }),
@@ -616,6 +622,11 @@ export async function getMyWorkCards(userId: string) {
         select: {
           id: true,
           name: true,
+          workflow: true,
+          lists: {
+            where: { archivedAt: null },
+            select: { id: true, title: true, color: true },
+          },
           workspace: { select: { id: true, name: true, color: true } },
         },
       },
