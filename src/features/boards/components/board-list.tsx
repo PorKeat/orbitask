@@ -839,15 +839,17 @@ function AddCardComposer({
   }
 
   return (
-    <div className="rounded-lg border border-border bg-muted/40 p-1.5">
+    <div className="kanban-card rounded-xl p-2 transition-colors focus-within:border-foreground/20">
       <Textarea
         value={value}
         onChange={(event) => setValue(event.target.value)}
         placeholder="Enter a title…"
-        rows={2}
+        rows={1}
+        maxLength={250}
         autoFocus
         disabled={pending}
-        className="min-h-14 resize-none border-0 bg-transparent p-1.5 text-sm text-foreground shadow-none placeholder:text-muted-foreground focus-visible:ring-0"
+        aria-label="New card title"
+        className="min-h-9 max-h-32 resize-none border-0 bg-transparent px-1 py-0.5 text-sm leading-snug text-foreground shadow-none placeholder:text-muted-foreground focus-visible:ring-0 dark:bg-transparent"
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
@@ -856,15 +858,20 @@ function AddCardComposer({
           if (event.key === "Escape") onDone();
         }}
       />
-      <div className="flex items-center gap-1.5 px-1 pb-0.5">
-        <Button size="sm" onClick={submit} disabled={pending}>
+      <div className="mt-1.5 flex items-center gap-1.5">
+        <Button
+          size="sm"
+          className="h-7 px-2.5"
+          onClick={submit}
+          disabled={pending}
+        >
           {pending ? <Loader2 className="size-3.5 animate-spin" /> : null}
           Add card
         </Button>
         <Button
           size="sm"
           variant="ghost"
-          className="text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="h-7 px-2 text-muted-foreground hover:bg-muted/70 hover:text-foreground"
           onClick={onDone}
         >
           Cancel
