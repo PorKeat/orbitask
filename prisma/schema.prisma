@@ -689,6 +689,7 @@ model TelegramConnection {
   chatId          String
   chatTitle       String?
   chatType        String   @default("supergroup")
+  isForum         Boolean?
   messageThreadId Int?
   topicName       String?
   events          String[] @default(["card.created", "card.moved", "card.completed", "comment.created"])
@@ -782,6 +783,18 @@ model TelegramOutbox {
 model TelegramUpdate {
   updateId   String   @id
   receivedAt DateTime @default(now())
+}
+
+model TelegramChatTopic {
+  id        String   @id @default(cuid())
+  chatId    String
+  threadId  Int
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([chatId, threadId])
+  @@index([chatId])
 }
 
 model TelegramBoardRoute {

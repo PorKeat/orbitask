@@ -13,9 +13,11 @@ export async function getWorkspaceTelegramSettings(
       orderBy: { createdAt: "asc" },
       select: {
         id: true,
+        chatId: true,
         chatTitle: true,
         topicName: true,
         chatType: true,
+        isForum: true,
         messageThreadId: true,
         events: true,
         isActive: true,
@@ -30,9 +32,11 @@ export async function getWorkspaceTelegramSettings(
       select: {
         id: true,
         boardId: true,
+        chatId: true,
         chatTitle: true,
         topicName: true,
         chatType: true,
+        isForum: true,
         messageThreadId: true,
         events: true,
         isActive: true,

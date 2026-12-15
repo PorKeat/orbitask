@@ -79,7 +79,7 @@ test("workspace Telegram settings connect a topic and manage templates", async (
   await page.goto(`/w/${workspaceId}/settings`);
   await page.getByRole("button", { name: "Connect destination" }).click();
   const connectDialog = page.getByRole("dialog").filter({
-    hasText: "Add Orbitask to Telegram",
+    hasText: "Connect Telegram",
   });
   await expect(connectDialog).toBeVisible();
   const groupHref = await connectDialog
@@ -96,15 +96,16 @@ test("workspace Telegram settings connect a topic and manage templates", async (
   };
   const updateBase = Date.now() * 10;
   const groupChatId = -1_007_000_000_000 - (Date.now() % 1_000_000);
+  const groupChat = {
+    id: groupChatId,
+    type: "supergroup",
+    title: "Settings Test Group",
+    is_forum: true,
+  };
   await webhook({
     update_id: updateBase + 1,
     my_chat_member: {
-      chat: {
-        id: groupChatId,
-        type: "supergroup",
-        title: "Settings Test Group",
-        is_forum: true,
-      },
+      chat: groupChat,
       from: { id: 888, first_name: "Alice", username: "alice_settings" },
       date: Math.floor(Date.now() / 1000),
       old_chat_member: { status: "left" },
@@ -112,10 +113,18 @@ test("workspace Telegram settings connect a topic and manage templates", async (
     },
   });
 
-  await connectDialog.getByRole("button", { name: "Refresh" }).click();
+  // Adding a forum group connects to the auto-created topic and opens the topic picker.
+  const topicDialog = page.getByRole("dialog").filter({
+    hasText: "Choose Telegram topic",
+  });
+  await expect(topicDialog).toBeVisible({ timeout: 15_000 });
   await expect(
-    page.getByText("Settings Test Group · Orbitask"),
-  ).toBeVisible({ timeout: 15_000 });
+    topicDialog.getByRole("combobox", { name: "Telegram topic" }),
+  ).toContainText("Orbitask");
+  await topicDialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("Group · Orbitask · 4 alerts")).toBeVisible({
+    timeout: 15_000,
+  });
 
   // A second /connect is helpful, not an error.
   await webhook({
@@ -123,12 +132,7 @@ test("workspace Telegram settings connect a topic and manage templates", async (
     message: {
       message_id: 505,
       from: { id: 888, first_name: "Alice", username: "alice_settings" },
-      chat: {
-        id: groupChatId,
-        type: "supergroup",
-        title: "Settings Test Group",
-        is_forum: true,
-      },
+      chat: groupChat,
       text: "/connect",
     },
   });
@@ -158,7 +162,7 @@ test("workspace Telegram settings connect a topic and manage templates", async (
   // Channel add link auto-connects via my_chat_member.
   await page.getByRole("button", { name: "Connect destination" }).click();
   const channelDialog = page.getByRole("dialog").filter({
-    hasText: "Add Orbitask to Telegram",
+    hasText: "Connect Telegram",
   });
   await expect(
     channelDialog.getByRole("link", { name: /Add to channel/ }),
@@ -177,85 +181,132 @@ test("workspace Telegram settings connect a topic and manage templates", async (
       new_chat_member: { status: "administrator" },
     },
   });
-  await channelDialog.getByRole("button", { name: "Refresh" }).click();
-  await expect(page.getByText("Settings Test Channel")).toBeVisible({
+  await expect(page.getByText("Settings Test Channel", { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(
+    page.getByRole("dialog").filter({ hasText: "Connect Telegram" }),
+  ).toHaveCount(0, { timeout: 15_000 });
+
+  // Topics seen by the bot become selectable in the picker.
+  await webhook({
+    update_id: updateBase + 6,
+    message: {
+      message_id: 506,
+      message_thread_id: 77,
+      is_topic_message: true,
+      forum_topic_created: { name: "Sales" },
+      from: { id: 888, first_name: "Alice", username: "alice_settings" },
+      chat: groupChat,
+    },
+  });
+
+  // Change the workspace destination to an existing topic by pasting its link.
+  await page
+    .getByRole("button", { name: "More options for Settings Test Group" })
+    .click();
+  await page.getByRole("menuitem", { name: "Change topic" }).click();
+  const destinationTopicDialog = page.getByRole("dialog").filter({
+    hasText: "Choose Telegram topic",
+  });
+  await expect(
+    destinationTopicDialog.getByRole("combobox", { name: "Telegram topic" }),
+  ).toContainText("Orbitask");
+  await destinationTopicDialog
+    .getByRole("combobox", { name: "Telegram topic" })
+    .click();
+  await page
+    .getByRole("option", { name: /Use a topic link/ })
+    .click();
+  await destinationTopicDialog
+    .getByLabel("Topic link or ID")
+    .fill(
+      `https://t.me/c/${String(groupChatId).replace(/^-100/, "")}/88`,
+    );
+  await destinationTopicDialog
+    .getByRole("button", { name: "Save topic" })
+    .click();
+  await expect(page.getByText("Group · Topic 88 · 4 alerts")).toBeVisible({
     timeout: 15_000,
   });
 
-  // Per-board controls and a secure topic link.
+  // Per-board controls and a topic picked from the workspace group.
   const boardSwitch = page.getByRole("switch", {
     name: `Telegram alerts for ${boardName}`,
   });
   await expect(boardSwitch).toBeChecked();
   await boardSwitch.click();
-  await expect(page.getByText("Muted")).toBeVisible();
+  await expect(page.getByText("Muted", { exact: true })).toBeVisible();
   await boardSwitch.click();
   await expect(page.getByText("Workspace destination").first()).toBeVisible();
 
-  await page.getByRole("button", { name: "Choose topic" }).click();
-  const topicDialog = page.getByRole("dialog").filter({
-    hasText: `Route ${boardName} to a topic`,
+  await page
+    .getByRole("button", { name: `Telegram options for ${boardName}` })
+    .click();
+  await page.getByRole("menuitem", { name: "Choose topic" }).click();
+  const boardTopicDialog = page.getByRole("dialog").filter({
+    hasText: "Choose Telegram topic",
   });
-  const topicHref = await topicDialog
-    .getByRole("link", { name: /Open Telegram/ })
-    .getAttribute("href");
-  const topicToken = topicHref?.match(/start=connect_([^&]+)/)?.[1];
-  expect(topicToken).toBeTruthy();
-
-  await webhook({
-    update_id: updateBase + 3,
-    message: {
-      message_id: 503,
-      from: { id: 888, first_name: "Alice", username: "alice_settings" },
-      chat: { id: 888, type: "private" },
-      text: `/start connect_${topicToken}`,
-    },
-  });
-  await webhook({
-    update_id: updateBase + 4,
-    message: {
-      message_id: 504,
-      message_thread_id: 77,
-      is_topic_message: true,
-      from: { id: 888, first_name: "Alice", username: "alice_settings" },
-      chat: {
-        id: groupChatId,
-        type: "supergroup",
-        title: "Settings Test Group",
-        is_forum: true,
-      },
-      text: "/connect",
-    },
-  });
-  await topicDialog.getByRole("button", { name: "Refresh" }).click();
   await expect(
-    page.getByText("Custom: Settings Test Group · Topic 77"),
+    boardTopicDialog.getByRole("combobox", { name: "Telegram topic" }),
+  ).toContainText("General topic");
+  await boardTopicDialog.getByRole("combobox", { name: "Telegram topic" }).click();
+  await page.getByRole("option", { name: "Sales", exact: true }).click();
+  await boardTopicDialog.getByRole("button", { name: "Save topic" }).click();
+  await expect(
+    page.getByText("Custom: Settings Test Group · Sales"),
   ).toBeVisible({ timeout: 15_000 });
 
   await page
-    .getByRole("button", { name: "Use workspace topic" })
+    .getByRole("button", { name: `Telegram options for ${boardName}` })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Use workspace destination" })
     .click();
   await expect(
-    page.getByText("Workspace destination").first(),
-  ).toBeVisible({ timeout: 15_000 });
-  expect(
-    await prisma.telegramConnection.count({
-      where: { boardId },
-    }),
-  ).toBe(0);
+    page.getByText("Custom: Settings Test Group · Sales"),
+  ).toHaveCount(0, { timeout: 15_000 });
+  await expect
+    .poll(
+      () => prisma.telegramConnection.count({ where: { boardId } }),
+      { timeout: 15_000 },
+    )
+    .toBe(0);
+  await expect(page.getByText("Workspace destination").first()).toBeVisible();
 
-  const comments = page
-    .getByRole("checkbox", { name: "New comments" })
-    .first();
+  // Alert types and send test live in the destination menu.
+  await page
+    .getByRole("button", { name: "More options for Settings Test Group" })
+    .click();
+  await page.getByRole("menuitem", { name: "Alert types" }).click();
+  const alertDialog = page.getByRole("dialog").filter({
+    hasText: "Alert types",
+  });
+  const comments = alertDialog.getByRole("checkbox", {
+    name: "New comments",
+  });
   await expect(comments).toBeChecked();
   await comments.click();
   await expect(comments).not.toBeChecked();
-  await page.reload();
-  await expect(
-    page.getByRole("checkbox", { name: "New comments" }).first(),
-  ).not.toBeChecked();
+  await alertDialog.getByRole("button", { name: "Done" }).click();
 
-  await page.getByRole("button", { name: "Send test message" }).first().click();
+  await page.reload();
+  await page
+    .getByRole("button", { name: "More options for Settings Test Group" })
+    .click();
+  await page.getByRole("menuitem", { name: "Alert types" }).click();
+  const reloadedAlertDialog = page.getByRole("dialog").filter({
+    hasText: "Alert types",
+  });
+  await expect(
+    reloadedAlertDialog.getByRole("checkbox", { name: "New comments" }),
+  ).not.toBeChecked();
+  await reloadedAlertDialog.getByRole("button", { name: "Done" }).click();
+
+  await page
+    .getByRole("button", { name: "More options for Settings Test Group" })
+    .click();
+  await page.getByRole("menuitem", { name: "Send test" }).click();
   await expect
     .poll(
       async () => {

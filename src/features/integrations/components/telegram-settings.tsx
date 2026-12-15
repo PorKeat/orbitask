@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
+  Bell,
   ExternalLink,
   Loader2,
-  MessageSquarePlus,
+  MessageSquare,
+  MoreHorizontal,
   Plus,
   RefreshCw,
   Send,
@@ -34,6 +36,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -46,34 +55,41 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  clearTelegramBoardDestination,
   createTelegramAddLinks,
-  createTelegramConnectionTopic,
   createTelegramLinkToken,
   createTelegramTemplate,
   deleteTelegramConnection,
-  createTelegramBoardTopicLink,
   deleteTelegramTemplate,
   getBoardTelegramSettings,
+  getTelegramTopicPicker,
+  saveTelegramBoardTopic,
   setTelegramBoardEnabled,
+  setTelegramDestinationTopic,
   testTelegramConnection,
   unlinkTelegramAccount,
   updateTelegramConnection,
   updateTelegramTemplate,
   type BoardTelegramSettingsData,
+  type TelegramTopicPickerData,
+  type TelegramTopicSelection,
 } from "@/features/integrations/actions";
 import {
   applyTelegramDescriptionPattern,
   applyTelegramTitlePattern,
   TELEGRAM_EVENT_OPTIONS,
   telegramPriorityLabel,
+  telegramTopicLabel,
 } from "@/lib/telegram-shared";
 
 type Connection = {
   id: string;
   boardId?: string | null;
+  chatId: string;
   chatTitle: string | null;
   topicName: string | null;
   chatType: string;
+  isForum: boolean | null;
   messageThreadId: number | null;
   events: string[];
   isActive: boolean;
@@ -116,47 +132,105 @@ type LinkTokenInfo = {
   botUsername: string;
 };
 
-function connectionLabel(connection: Connection) {
-  const chat = connection.chatTitle || "Telegram chat";
-  return connection.topicName ? `${chat} · ${connection.topicName}` : chat;
+type ChatOption = {
+  chatId: string;
+  chatTitle: string | null;
+  chatType: string;
+};
+
+type TopicTarget = {
+  workspaceId: string;
+  boardId?: string | null;
+  contextLabel?: string;
+  connection?: Connection;
+  chatOptions?: ChatOption[];
+};
+
+function chatKindLabel(chatType: string) {
+  if (chatType === "channel") return "Channel";
+  if (chatType === "supergroup" || chatType === "group") return "Group";
+  return "Chat";
 }
 
-function ConnectionRow({
+function connectionTitle(connection: {
+  chatTitle: string | null;
+}) {
+  return connection.chatTitle || "Telegram chat";
+}
+
+function connectionTopicLabel(connection: {
+  chatType: string;
+  topicName: string | null;
+  messageThreadId: number | null;
+}) {
+  if (connection.chatType === "channel") return null;
+  return telegramTopicLabel(connection.topicName, connection.messageThreadId);
+}
+
+function connectionLabel(connection: {
+  chatTitle: string | null;
+  chatType: string;
+  topicName: string | null;
+  messageThreadId: number | null;
+}) {
+  const title = connectionTitle(connection);
+  const topic = connectionTopicLabel(connection);
+  return topic ? `${title} · ${topic}` : title;
+}
+
+function connectionSubtitle(connection: {
+  chatType: string;
+  topicName: string | null;
+  messageThreadId: number | null;
+  events: string[];
+}) {
+  const parts = [chatKindLabel(connection.chatType)];
+  const topic = connectionTopicLabel(connection);
+  if (topic) parts.push(topic);
+  parts.push(
+    `${connection.events.length} alert${connection.events.length === 1 ? "" : "s"}`,
+  );
+  return parts.join(" · ");
+}
+
+function uniqueSupergroupChats(
+  connections: Array<{
+    chatId: string;
+    chatTitle: string | null;
+    chatType: string;
+  }>,
+): ChatOption[] {
+  const seen = new Map<string, ChatOption>();
+  for (const connection of connections) {
+    if (connection.chatType !== "supergroup") continue;
+    if (!seen.has(connection.chatId)) {
+      seen.set(connection.chatId, {
+        chatId: connection.chatId,
+        chatTitle: connection.chatTitle,
+        chatType: connection.chatType,
+      });
+    }
+  }
+  return Array.from(seen.values());
+}
+
+function DestinationRow({
   connection,
   canManage,
   onChanged,
+  onChangeTopic,
+  onEditEvents,
   onRequestDelete,
-  onCreateTopic,
 }: {
   connection: Connection;
   canManage: boolean;
   onChanged: () => void;
-  onRequestDelete: (id: string) => void;
-  onCreateTopic?: (id: string) => void;
+  onChangeTopic: () => void;
+  onEditEvents: () => void;
+  onRequestDelete: () => void;
 }) {
   const [pending, startTransition] = useTransition();
   const [testing, startTest] = useTransition();
-
-  function setEvents(next: string[]) {
-    startTransition(async () => {
-      const result = await updateTelegramConnection({
-        connectionId: connection.id,
-        events: next,
-      });
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      onChanged();
-    });
-  }
-
-  function toggleEvent(event: string, checked: boolean) {
-    const next = checked
-      ? Array.from(new Set([...connection.events, event]))
-      : connection.events.filter((entry) => entry !== event);
-    setEvents(next);
-  }
 
   function toggleActive(checked: boolean) {
     startTransition(async () => {
@@ -184,199 +258,161 @@ function ConnectionRow({
   }
 
   return (
-    <div className="rounded-lg border border-border/70 bg-background/60 p-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="truncate text-sm font-medium">
-              {connectionLabel(connection)}
-            </p>
-            <Badge variant="secondary" className="text-[10px]">
-              {connection.messageThreadId
-                ? "Topic"
-                : connection.chatType === "channel"
-                  ? "Channel"
-                  : "Group"}
-            </Badge>
-            {!connection.isActive && (
-              <Badge variant="outline" className="text-[10px]">
-                Paused
-              </Badge>
-            )}
-          </div>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {connection.events.length} event
-            {connection.events.length === 1 ? "" : "s"} enabled
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-background/60 px-3 py-2.5">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="truncate text-sm font-medium">
+            {connectionTitle(connection)}
           </p>
+          {!connection.isActive && (
+            <Badge variant="outline" className="text-[10px]">
+              Paused
+            </Badge>
+          )}
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <Switch
-            aria-label={`Alerts active for ${connectionLabel(connection)}`}
-            checked={connection.isActive}
-            disabled={!canManage || pending}
-            onCheckedChange={toggleActive}
-          />
-          {canManage &&
-            connection.chatType === "supergroup" &&
-            !connection.messageThreadId && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-7 gap-1 px-1.5 text-[11px]"
-                disabled={pending}
-                onClick={() => onCreateTopic?.(connection.id)}
-              >
-                <MessageSquarePlus className="size-3" />
-                Topic
-              </Button>
-            )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Send test message"
-            title="Send test message"
-            disabled={!canManage || testing}
-            onClick={sendTest}
-          >
-            {testing ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <Send className="size-3.5" />
-            )}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Remove Telegram destination"
-            title="Remove destination"
-            disabled={!canManage || pending}
-            onClick={() => onRequestDelete(connection.id)}
-          >
-            <Trash2 className="size-3.5" />
-          </Button>
-        </div>
+        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+          {connectionSubtitle(connection)}
+        </p>
       </div>
-
-      <div className="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-        {TELEGRAM_EVENT_OPTIONS.map((option) => {
-          const checked = connection.events.includes(option.value);
-          return (
-            <label
-              key={option.value}
-              className="flex cursor-pointer items-start gap-2 rounded-md px-1 py-1 text-xs transition-colors hover:bg-muted/40"
+      <div className="flex shrink-0 items-center gap-1">
+        <Switch
+          aria-label={`Alerts active for ${connectionLabel(connection)}`}
+          checked={connection.isActive}
+          disabled={!canManage || pending}
+          onCheckedChange={toggleActive}
+        />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`More options for ${connectionTitle(connection)}`}
+              title="More options"
+              disabled={!canManage || pending}
             >
-              <Checkbox
-                checked={checked}
-                disabled={!canManage || pending}
-                onCheckedChange={(value) =>
-                  toggleEvent(option.value, Boolean(value))
-                }
-                aria-label={option.label}
-                className="mt-0.5"
-              />
-              <span>
-                <span className="block font-medium">{option.label}</span>
-                <span className="block text-[11px] text-muted-foreground">
-                  {option.description}
-                </span>
-              </span>
-            </label>
-          );
-        })}
+              <MoreHorizontal className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48">
+            {connection.chatType === "supergroup" && (
+              <DropdownMenuItem
+                disabled={pending}
+                onSelect={onChangeTopic}
+              >
+                <MessageSquare className="size-4" />
+                Change topic
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem disabled={pending} onSelect={onEditEvents}>
+              <Bell className="size-4" />
+              Alert types
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={testing} onSelect={sendTest}>
+              {testing ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Send className="size-4" />
+              )}
+              {testing ? "Sending…" : "Send test"}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={pending}
+              onSelect={onRequestDelete}
+            >
+              <Trash2 className="size-4" />
+              Remove
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
   );
 }
 
-function ConnectDialog({
+function AlertTypesDialog({
+  connection,
   open,
   onOpenChange,
-  info,
-  onRefresh,
+  onChanged,
 }: {
+  connection: Connection | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  info: ConnectInfo | null;
-  onRefresh: () => void;
+  onChanged: () => void;
 }) {
+  const [events, setEvents] = useState<string[]>([]);
+  const [pending, startTransition] = useTransition();
+  const eventKey = connection?.events.join(",") ?? "";
+
+  useEffect(() => {
+    if (connection) setEvents(connection.events);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connection?.id, eventKey]);
+
+  function toggleEvent(event: string, checked: boolean) {
+    if (!connection) return;
+    const previous = events;
+    const next = checked
+      ? Array.from(new Set([...events, event]))
+      : events.filter((entry) => entry !== event);
+    setEvents(next);
+    startTransition(async () => {
+      const result = await updateTelegramConnection({
+        connectionId: connection.id,
+        events: next,
+      });
+      if (!result.ok) {
+        setEvents(previous);
+        toast.error(result.error);
+        return;
+      }
+      onChanged();
+    });
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Add Orbitask to Telegram</DialogTitle>
+          <DialogTitle>Alert types</DialogTitle>
           <DialogDescription>
-            Pick a group or channel in Telegram and Orbitask will connect it automatically.
+            Choose which activity is sent to{" "}
+            {connection ? connectionLabel(connection) : "Telegram"}.
           </DialogDescription>
         </DialogHeader>
-
-        {info && (
-          <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              Telegram will ask you to pick a group or channel. Orbitask
-              connects it automatically after you confirm the bot.
-            </p>
-
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Button asChild size="lg" className="gap-1.5">
-                <a
-                  href={info.groupUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Add to group
-                  <ExternalLink className="size-3.5" />
-                </a>
-              </Button>
-              <Button asChild size="lg" variant="outline" className="gap-1.5">
-                <a
-                  href={info.channelUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Add to channel
-                  <ExternalLink className="size-3.5" />
-                </a>
-              </Button>
-            </div>
-
-            <ul className="space-y-1 text-xs text-muted-foreground">
-              <li>
-                • Group: add the bot as admin. In forum groups it creates a
-                dedicated Orbitask topic automatically.
-              </li>
-              <li>
-                • Channel: the bot is added as admin so it can post.
-              </li>
-              <li>
-                • Use a specific forum topic? Add the group first, then open
-                Telegram and send <code className="rounded bg-muted px-1">/connect</code>{" "}
-                inside that topic.
-              </li>
-            </ul>
-
-            <p className="text-xs text-muted-foreground">
-              Keep this dialog open — the destination appears here as soon as
-              Telegram finishes adding the bot.
-            </p>
-          </div>
-        )}
-
+        <div className="space-y-1">
+          {TELEGRAM_EVENT_OPTIONS.map((option) => {
+            const checked = events.includes(option.value);
+            return (
+              <label
+                key={option.value}
+                className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-2 text-sm transition-colors hover:bg-muted/40"
+              >
+                <Checkbox
+                  checked={checked}
+                  disabled={pending}
+                  onCheckedChange={(value) =>
+                    toggleEvent(option.value, Boolean(value))
+                  }
+                  aria-label={option.label}
+                  className="mt-0.5"
+                />
+                <span>
+                  <span className="block font-medium">{option.label}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {option.description}
+                  </span>
+                </span>
+              </label>
+            );
+          })}
+        </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Close
-          </Button>
-          <Button
-            className="gap-1.5"
-            onClick={() => {
-              onRefresh();
-              onOpenChange(false);
-            }}
-          >
-            <RefreshCw className="size-3.5" />
-            Refresh
+            Done
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -384,71 +420,410 @@ function ConnectDialog({
   );
 }
 
-type TopicLinkInfo = {
-  deepLink: string;
-  boardName: string;
-};
-
-function TopicLinkDialog({
+function ConnectDialog({
   open,
   onOpenChange,
   info,
+  connections,
+  baselineIds,
   onRefresh,
+  onConnected,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  info: TopicLinkInfo | null;
+  info: ConnectInfo | null;
+  connections: Connection[];
+  baselineIds: string[];
   onRefresh: () => void;
+  onConnected: (connection: Connection) => void;
 }) {
+  const seenFreshRef = useRef<string | null>(null);
+  const refreshRef = useRef(onRefresh);
+  const connectedRef = useRef(onConnected);
+
+  useEffect(() => {
+    refreshRef.current = onRefresh;
+    connectedRef.current = onConnected;
+  }, [onRefresh, onConnected]);
+
+  useEffect(() => {
+    if (!open) seenFreshRef.current = null;
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !info) return;
+    const fresh = connections.find(
+      (connection) => !baselineIds.includes(connection.id),
+    );
+    if (fresh && seenFreshRef.current !== fresh.id) {
+      seenFreshRef.current = fresh.id;
+      connectedRef.current(fresh);
+    }
+  }, [open, info, connections, baselineIds]);
+
+  useEffect(() => {
+    if (!open || !info) return;
+    const timer = window.setInterval(() => refreshRef.current(), 2000);
+    return () => window.clearInterval(timer);
+  }, [open, info]);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Route {info?.boardName ?? "board"} to a topic</DialogTitle>
+          <DialogTitle>Connect Telegram</DialogTitle>
           <DialogDescription>
-            Each board can post to its own forum topic inside your workspace
-            group.
+            Add the Orbitask bot as an admin to a group or channel. This dialog
+            finishes automatically.
           </DialogDescription>
         </DialogHeader>
 
-        <ol className="space-y-2 text-sm text-muted-foreground">
-          <li>1. Open the Orbitask bot in Telegram.</li>
-          <li>2. Go to the topic in your workspace group.</li>
-          <li>
-            3. Send{" "}
-            <code className="rounded bg-muted px-1">/connect</code> in that
-            topic.
-          </li>
-        </ol>
-
         {info && (
-          <Button asChild className="w-full gap-1.5" size="lg">
-            <a href={info.deepLink} target="_blank" rel="noreferrer">
-              Open Telegram
-              <ExternalLink className="size-3.5" />
-            </a>
-          </Button>
-        )}
+          <div className="space-y-3">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button asChild size="lg" className="gap-1.5">
+                <a href={info.groupUrl} target="_blank" rel="noreferrer">
+                  Add to group
+                  <ExternalLink className="size-3.5" />
+                </a>
+              </Button>
+              <Button asChild size="lg" variant="outline" className="gap-1.5">
+                <a href={info.channelUrl} target="_blank" rel="noreferrer">
+                  Add to channel
+                  <ExternalLink className="size-3.5" />
+                </a>
+              </Button>
+            </div>
 
-        <p className="text-xs text-muted-foreground">
-          The secure link expires in 15 minutes and only works for your linked
-          Telegram account.
-        </p>
+            <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 shrink-0 animate-spin" />
+              Waiting for you to add the bot in Telegram…
+            </div>
+
+            <p className="text-xs text-muted-foreground">
+              Pick a group where you can add admins. Forum groups get an
+              Orbitask topic automatically, and you can choose another topic
+              next.
+            </p>
+          </div>
+        )}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Close
           </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function TopicPickerDialog({
+  open,
+  onOpenChange,
+  target,
+  onSaved,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  target: TopicTarget | null;
+  onSaved: () => void;
+}) {
+  const [selectedChatId, setSelectedChatId] = useState("");
+  const [info, setInfo] = useState<TelegramTopicPickerData | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
+  const [selection, setSelection] = useState("general");
+  const [newName, setNewName] = useState("");
+  const [link, setLink] = useState("");
+  const [pending, startTransition] = useTransition();
+
+  const chatOptions = target?.chatOptions ?? [];
+  const chatKey = chatOptions.map((chat) => chat.chatId).join(",");
+  const connection = target?.connection;
+  const resolvedChatId = connection?.chatId ?? selectedChatId;
+
+  useEffect(() => {
+    if (!open) return;
+    setSelectedChatId(connection?.chatId ?? chatOptions[0]?.chatId ?? "");
+    setNewName("");
+    setLink("");
+    setInfo(null);
+    setReloadTick(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, connection?.id, chatKey]);
+
+  useEffect(() => {
+    if (!open || !target) return;
+    if (!connection && !resolvedChatId) return;
+    let cancelled = false;
+    setLoading(true);
+    getTelegramTopicPicker({
+      workspaceId: target.workspaceId,
+      boardId: target.boardId ?? undefined,
+      connectionId: connection?.id ?? undefined,
+      chatId: connection ? undefined : resolvedChatId,
+    })
+      .then((result) => {
+        if (cancelled) return;
+        if (!result.ok) {
+          toast.error(result.error);
+          setInfo(null);
+          return;
+        }
+        setInfo(result.data);
+        const current = result.data.current;
+        setSelection(
+          current?.messageThreadId
+            ? `topic:${current.messageThreadId}`
+            : "general",
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    open,
+    target?.workspaceId,
+    target?.boardId,
+    connection?.id,
+    resolvedChatId,
+    reloadTick,
+  ]);
+
+  function buildSelection(forceGeneral: boolean): TelegramTopicSelection | null {
+    if (forceGeneral || selection === "general") {
+      return { mode: "general" };
+    }
+    if (selection.startsWith("topic:")) {
+      const threadId = Number(selection.slice("topic:".length));
+      if (!Number.isInteger(threadId) || threadId <= 0) {
+        toast.error("Choose a topic.");
+        return null;
+      }
+      return { mode: "existing", threadId };
+    }
+    if (selection === "__new") {
+      const name = newName.trim();
+      if (!name) {
+        toast.error("Enter a topic name.");
+        return null;
+      }
+      return { mode: "new", name };
+    }
+    if (selection === "__link") {
+      const value = link.trim();
+      if (!value) {
+        toast.error("Paste a Telegram topic link or topic ID.");
+        return null;
+      }
+      return { mode: "link", link: value };
+    }
+    return null;
+  }
+
+  function save(forceGeneral = false) {
+    if (!target || !info) return;
+    const payload = buildSelection(forceGeneral);
+    if (!payload) return;
+    startTransition(async () => {
+      const result = connection
+        ? await setTelegramDestinationTopic({
+            connectionId: connection.id,
+            selection: payload,
+          })
+        : target.boardId
+          ? await saveTelegramBoardTopic({
+              workspaceId: target.workspaceId,
+              boardId: target.boardId,
+              chatId: info.chatId,
+              selection: payload,
+            })
+          : null;
+      if (!result) return;
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Telegram topic updated.");
+      onOpenChange(false);
+      onSaved();
+    });
+  }
+
+  const isChannel = info?.chatType === "channel";
+  const canUseGeneral = Boolean(info && !isChannel);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Choose Telegram topic</DialogTitle>
+          <DialogDescription>
+            {target?.contextLabel
+              ? `Where alerts for ${target.contextLabel} should be posted.`
+              : "Where alerts for this Telegram destination should be posted."}
+          </DialogDescription>
+        </DialogHeader>
+
+        {loading && !info ? (
+          <div className="flex items-center justify-center py-6">
+            <Loader2 className="size-5 animate-spin text-muted-foreground" />
+          </div>
+        ) : info ? (
+          <div className="space-y-4">
+            {chatOptions.length > 1 && !connection && (
+              <div className="space-y-1.5">
+                <Label>Group</Label>
+                <Select
+                  value={selectedChatId}
+                  onValueChange={setSelectedChatId}
+                  disabled={pending || loading}
+                >
+                  <SelectTrigger aria-label="Telegram group">
+                    <SelectValue placeholder="Select a group" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {chatOptions.map((chat) => (
+                      <SelectItem key={chat.chatId} value={chat.chatId}>
+                        {chat.chatTitle || "Telegram group"}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            <div className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2">
+              <p className="truncate text-sm font-medium">
+                {info.chatTitle || "Telegram chat"}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {chatKindLabel(info.chatType)}
+              </p>
+            </div>
+
+            {info.isForum ? (
+              <>
+                <div className="space-y-1.5">
+                  <Label>Topic</Label>
+                  <Select
+                    value={selection}
+                    onValueChange={setSelection}
+                    disabled={pending || loading}
+                  >
+                    <SelectTrigger aria-label="Telegram topic">
+                      <SelectValue placeholder="Select a topic" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="general">General topic</SelectItem>
+                      {info.topics.map((topic) => (
+                        <SelectItem
+                          key={topic.threadId}
+                          value={`topic:${topic.threadId}`}
+                        >
+                          {telegramTopicLabel(topic.name, topic.threadId)}
+                        </SelectItem>
+                      ))}
+                      <SelectItem value="__new">Create a new topic…</SelectItem>
+                      <SelectItem value="__link">Use a topic link…</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {selection === "__new" && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="telegram-new-topic">Topic name</Label>
+                    <Input
+                      id="telegram-new-topic"
+                      value={newName}
+                      onChange={(event) => setNewName(event.target.value)}
+                      placeholder="Orbitask"
+                      maxLength={128}
+                      disabled={pending}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      A new topic will be created in this group.
+                    </p>
+                  </div>
+                )}
+
+                {selection === "__link" && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="telegram-topic-link">
+                      Topic link or ID
+                    </Label>
+                    <Input
+                      id="telegram-topic-link"
+                      value={link}
+                      onChange={(event) => setLink(event.target.value)}
+                      placeholder="https://t.me/c/…"
+                      disabled={pending}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      In Telegram, copy a link to a message in the topic
+                      (right-click → Copy Message Link), or paste the topic
+                      link. Topics the bot has seen appear in the list above.
+                    </p>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="rounded-lg border border-border/60 bg-muted/30 p-3 text-xs text-muted-foreground">
+                {isChannel
+                  ? "Channels post to a single feed and don't use topics."
+                  : "Topics are off for this group. In Telegram, open the group settings and turn on Topics, then check again."}
+                {!isChannel && (
+                  <div className="mt-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      disabled={loading}
+                      onClick={() => setReloadTick((value) => value + 1)}
+                    >
+                      <RefreshCw className="size-3.5" />
+                      Check again
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        ) : null}
+
+        <DialogFooter>
           <Button
-            className="gap-1.5"
-            onClick={() => {
-              onRefresh();
-              onOpenChange(false);
-            }}
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={pending}
           >
-            <RefreshCw className="size-3.5" />
-            Refresh
+            Cancel
           </Button>
+          {info?.isForum ? (
+            <Button
+              onClick={() => save(false)}
+              disabled={pending || loading}
+              className="gap-1.5"
+            >
+              {pending && <Loader2 className="size-3.5 animate-spin" />}
+              Save topic
+            </Button>
+          ) : canUseGeneral ? (
+            <Button
+              onClick={() => save(true)}
+              disabled={pending || loading}
+              className="gap-1.5"
+            >
+              {pending && <Loader2 className="size-3.5 animate-spin" />}
+              Use general topic
+            </Button>
+          ) : null}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -496,9 +871,7 @@ function TemplateDialog({
     const initialBoard = template?.boardId ?? boards[0]?.id ?? "";
     const board = boards.find((entry) => entry.id === initialBoard);
     setBoardId(initialBoard);
-    setListId(
-      template?.listId ?? board?.lists[0]?.id ?? "",
-    );
+    setListId(template?.listId ?? board?.lists[0]?.id ?? "");
     setTitlePattern(template?.titlePattern ?? "{title}");
     setDescriptionPattern(template?.descriptionPattern ?? "");
     setPriority(template?.defaultPriority ?? "NONE");
@@ -539,7 +912,9 @@ function TemplateDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{template ? "Edit template" : "New card template"}</DialogTitle>
+          <DialogTitle>
+            {template ? "Edit template" : "New card template"}
+          </DialogTitle>
           <DialogDescription>
             Presets appear as chips in the Telegram Mini App and prefill the
             card form.
@@ -559,12 +934,16 @@ function TemplateDialog({
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="telegram-template-command">Command (optional)</Label>
+              <Label htmlFor="telegram-template-command">
+                Command (optional)
+              </Label>
               <Input
                 id="telegram-template-command"
                 value={command}
                 onChange={(event) =>
-                  setCommand(event.target.value.replace(/^\//, "").toLowerCase())
+                  setCommand(
+                    event.target.value.replace(/^\//, "").toLowerCase(),
+                  )
                 }
                 placeholder="bug"
                 maxLength={32}
@@ -671,7 +1050,10 @@ function TemplateDialog({
             </p>
             {descriptionPattern && (
               <p className="mt-1 whitespace-pre-line text-muted-foreground">
-                {applyTelegramDescriptionPattern(descriptionPattern, "Details…")}
+                {applyTelegramDescriptionPattern(
+                  descriptionPattern,
+                  "Details…",
+                )}
               </p>
             )}
           </div>
@@ -692,6 +1074,145 @@ function TemplateDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function BoardRow({
+  board,
+  workspaceId,
+  enabled,
+  boardConnection,
+  workspaceGroups,
+  canManage,
+  onChanged,
+  onConfigureTopic,
+}: {
+  board: BoardOption;
+  workspaceId: string;
+  enabled: boolean;
+  boardConnection?: Connection;
+  workspaceGroups: ChatOption[];
+  canManage: boolean;
+  onChanged: () => void;
+  onConfigureTopic: (target: TopicTarget) => void;
+}) {
+  const [pending, startTransition] = useTransition();
+
+  function toggleEnabled(value: boolean) {
+    startTransition(async () => {
+      const result = await setTelegramBoardEnabled({
+        workspaceId,
+        boardId: board.id,
+        enabled: value,
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      onChanged();
+    });
+  }
+
+  function useWorkspaceDestination() {
+    startTransition(async () => {
+      const result = await clearTelegramBoardDestination({
+        workspaceId,
+        boardId: board.id,
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Board uses the workspace destination.");
+      onChanged();
+    });
+  }
+
+  const canChangeTopic =
+    enabled &&
+    ((boardConnection &&
+      boardConnection.chatType === "supergroup") ||
+      (!boardConnection && workspaceGroups.length > 0));
+
+  const hasMenu = Boolean(boardConnection) || canChangeTopic;
+
+  return (
+    <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+      <div className="min-w-0">
+        <p className="truncate text-sm font-medium">{board.name}</p>
+        <p className="truncate text-xs text-muted-foreground">
+          {!enabled
+            ? "Muted"
+            : boardConnection
+              ? `Custom: ${connectionLabel(boardConnection)}`
+              : "Workspace destination"}
+        </p>
+      </div>
+      <div className="flex shrink-0 items-center gap-1">
+        <Switch
+          aria-label={`Telegram alerts for ${board.name}`}
+          checked={enabled}
+          disabled={!canManage || pending}
+          onCheckedChange={toggleEnabled}
+        />
+        {canManage && hasMenu ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Telegram options for ${board.name}`}
+                title="Telegram options"
+                disabled={pending}
+              >
+                <MoreHorizontal className="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              {canChangeTopic && boardConnection && (
+                <DropdownMenuItem
+                  onSelect={() =>
+                    onConfigureTopic({
+                      workspaceId,
+                      boardId: board.id,
+                      contextLabel: board.name,
+                      connection: boardConnection,
+                    })
+                  }
+                >
+                  <MessageSquare className="size-4" />
+                  Change topic
+                </DropdownMenuItem>
+              )}
+              {canChangeTopic && !boardConnection && (
+                <DropdownMenuItem
+                  onSelect={() =>
+                    onConfigureTopic({
+                      workspaceId,
+                      boardId: board.id,
+                      contextLabel: board.name,
+                      chatOptions: workspaceGroups,
+                    })
+                  }
+                >
+                  <MessageSquare className="size-4" />
+                  Choose topic
+                </DropdownMenuItem>
+              )}
+              {boardConnection && (
+                <>
+                  {canChangeTopic && <DropdownMenuSeparator />}
+                  <DropdownMenuItem onSelect={useWorkspaceDestination}>
+                    Use workspace destination
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
@@ -719,6 +1240,7 @@ export function WorkspaceTelegramPanel({
   const router = useRouter();
   const [connectOpen, setConnectOpen] = useState(false);
   const [connectInfo, setConnectInfo] = useState<ConnectInfo | null>(null);
+  const [connectBaselineIds, setConnectBaselineIds] = useState<string[]>([]);
   const [connecting, startConnect] = useTransition();
   const [linkInfo, setLinkInfo] = useState<LinkTokenInfo | null>(null);
   const [linking, startLink] = useTransition();
@@ -731,15 +1253,25 @@ export function WorkspaceTelegramPanel({
     null,
   );
   const [deleting, startDelete] = useTransition();
-  const [topicInfo, setTopicInfo] = useState<TopicLinkInfo | null>(null);
-  const [topicOpen, setTopicOpen] = useState(false);
-  const [boardBusy, startBoard] = useTransition();
+  const [alertConnectionId, setAlertConnectionId] = useState<string | null>(
+    null,
+  );
+  const [topicTarget, setTopicTarget] = useState<TopicTarget | null>(null);
+
+  const workspaceGroups = uniqueSupergroupChats(connections);
+  const alertConnection =
+    connections.find((connection) => connection.id === alertConnectionId) ??
+    null;
+  const deletingConnection =
+    connections.find((connection) => connection.id === deleteConnectionId) ??
+    null;
 
   function refresh() {
     router.refresh();
   }
 
   function beginConnect() {
+    setConnectBaselineIds(connections.map((connection) => connection.id));
     startConnect(async () => {
       const result = await createTelegramAddLinks({ workspaceId });
       if (!result.ok) {
@@ -753,6 +1285,19 @@ export function WorkspaceTelegramPanel({
       });
       setConnectOpen(true);
     });
+  }
+
+  function handleConnected(connection: Connection) {
+    setConnectOpen(false);
+    toast.success("Telegram connected.");
+    refresh();
+    if (connection.chatType === "supergroup" && connection.isForum) {
+      setTopicTarget({
+        workspaceId,
+        contextLabel: "this workspace",
+        connection,
+      });
+    }
   }
 
   function beginLink() {
@@ -813,60 +1358,6 @@ export function WorkspaceTelegramPanel({
     });
   }
 
-  function toggleBoardEnabled(boardId: string, enabled: boolean) {
-    startBoard(async () => {
-      const result = await setTelegramBoardEnabled({
-        workspaceId,
-        boardId,
-        enabled,
-      });
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      refresh();
-    });
-  }
-
-  function openTopicLink(boardId: string, boardName: string) {
-    startBoard(async () => {
-      const result = await createTelegramBoardTopicLink({
-        workspaceId,
-        boardId,
-      });
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      setTopicInfo({ deepLink: result.data.deepLink, boardName });
-      setTopicOpen(true);
-    });
-  }
-
-  function createConnectionTopic(connectionId: string) {
-    startBoard(async () => {
-      const result = await createTelegramConnectionTopic(connectionId);
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      toast.success("Orbitask topic created.");
-      refresh();
-    });
-  }
-
-  function removeBoardConnection(connectionId: string) {
-    startBoard(async () => {
-      const result = await deleteTelegramConnection(connectionId);
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      toast.success("Board will use the workspace destination.");
-      refresh();
-    });
-  }
-
   return (
     <div className="space-y-5">
       <section
@@ -877,8 +1368,8 @@ export function WorkspaceTelegramPanel({
           <div>
             <h2 className="text-base font-semibold">Telegram</h2>
             <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              Publish board activity to a Telegram channel or forum topic, and
-              let teammates create cards from the Telegram Mini App.
+              Publish board activity to Telegram and create cards from the
+              Telegram Mini App.
             </p>
           </div>
           {telegramConfigured ? (
@@ -891,27 +1382,26 @@ export function WorkspaceTelegramPanel({
         {!telegramConfigured && (
           <div className="mt-4 rounded-lg border border-border/70 bg-muted/40 p-3 text-sm">
             Telegram is not configured on this server yet. Add{" "}
-            <code className="rounded bg-muted px-1">TELEGRAM_BOT_TOKEN</code> and{" "}
-            <code className="rounded bg-muted px-1">
-              TELEGRAM_WEBHOOK_SECRET
-            </code>{" "}
+            <code className="rounded bg-muted px-1">TELEGRAM_BOT_TOKEN</code>{" "}
             to the deployment secrets, then reload this page.
           </div>
         )}
 
-        <div className="mt-5 space-y-2">
-          <h3 className="text-sm font-medium">Your Telegram account</h3>
+        <div className="mt-4 border-t border-border/60 pt-4">
           {link ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5">
-              <p className="text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-muted-foreground">
                 Linked as{" "}
-                <span className="font-medium">
-                  {link.username ? `@${link.username}` : link.firstName ?? "Telegram user"}
+                <span className="font-medium text-foreground">
+                  {link.username
+                    ? `@${link.username}`
+                    : link.firstName ?? "Telegram user"}
                 </span>
               </p>
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
+                className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
                 disabled={linking}
                 onClick={unlink}
               >
@@ -919,263 +1409,230 @@ export function WorkspaceTelegramPanel({
               </Button>
             </div>
           ) : (
-            <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
-              <p className="text-sm text-muted-foreground">
-                Link your account to create cards from the Telegram Mini App.
-              </p>
-              {linkInfo ? (
-                <div className="mt-3 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button asChild size="sm" className="gap-1.5">
-                      <a
-                        href={linkInfo.deepLink}
-                        target="_blank"
-                        rel="noreferrer"
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">Link your Telegram account</p>
+                <p className="text-xs text-muted-foreground">
+                  Needed to add destinations and create cards from the Mini App.
+                </p>
+                {linkInfo && (
+                  <div className="mt-2 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button asChild size="sm" className="gap-1.5">
+                        <a
+                          href={linkInfo.deepLink}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Open Telegram
+                          <ExternalLink className="size-3" />
+                        </a>
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={refresh}
+                        className="gap-1.5"
                       >
-                        Open Telegram
-                        <ExternalLink className="size-3" />
-                      </a>
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={refresh}
-                      className="gap-1.5"
-                    >
-                      <RefreshCw className="size-3" />
-                      Refresh status
-                    </Button>
+                        <RefreshCw className="size-3" />
+                        Refresh
+                      </Button>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Or paste this code into the Mini App link screen:{" "}
+                      <code className="rounded bg-muted px-1">
+                        {linkInfo.token}
+                      </code>
+                    </p>
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    Or paste this code into the Mini App link screen:{" "}
-                    <code className="rounded bg-muted px-1">
-                      {linkInfo.token}
-                    </code>
-                  </p>
-                </div>
-              ) : (
+                )}
+              </div>
+              {!linkInfo && (
                 <Button
                   size="sm"
                   variant="outline"
-                  className="mt-3"
                   disabled={!telegramConfigured || linking}
                   onClick={beginLink}
                 >
                   {linking && <Loader2 className="size-3.5 animate-spin" />}
-                  Link Telegram account
+                  Link account
                 </Button>
               )}
             </div>
           )}
         </div>
-      </section>
 
-      <section className="rounded-xl border border-border/70 bg-card/80 p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold">Workspace alerts</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Default destination for every board. A board can override this
-              from its board menu.
-            </p>
-          </div>
-          {canManage && (
-            <Button
-              size="sm"
-              className="gap-1.5"
-              disabled={!telegramConfigured || connecting || !link}
-              onClick={beginConnect}
-            >
-              {connecting ? (
-                <Loader2 className="size-3.5 animate-spin" />
-              ) : (
-                <Plus className="size-3.5" />
-              )}
-              Connect destination
-            </Button>
-          )}
-        </div>
-
-        <div className="mt-4 space-y-3">
-          {connections.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-border/70 px-4 py-6 text-center">
-              <p className="text-sm font-medium">No workspace destination</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Connect a group topic or channel to receive board alerts.
+        <div className="mt-5 border-t border-border/60 pt-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold">Destinations</h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Workspace alerts use these destinations by default.
               </p>
             </div>
-          ) : (
-            connections.map((connection) => (
-              <ConnectionRow
-                key={connection.id}
-                connection={connection}
-                canManage={canManage}
-                onChanged={refresh}
-                onRequestDelete={setDeleteConnectionId}
-                onCreateTopic={createConnectionTopic}
-              />
-            ))
-          )}
-        </div>
-      </section>
-
-      {connections.length > 0 && (
-        <section className="rounded-xl border border-border/70 bg-card/80 p-5">
-          <div>
-            <h2 className="text-base font-semibold">Boards</h2>
-            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              Every board uses the workspace group by default. Mute a board or
-              give it a dedicated topic.
-            </p>
-          </div>
-
-          <div className="mt-4 space-y-2">
-            {boards.map((board) => {
-              const route = boardRoutes.find(
-                (entry) => entry.boardId === board.id,
-              );
-              const enabled = route?.enabled ?? true;
-              const boardConnection = boardConnections.find(
-                (connection) => connection.boardId === board.id,
-              );
-
-              return (
-                <div
-                  key={board.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/60 px-3 py-2.5"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{board.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {!enabled
-                        ? "Muted"
-                        : boardConnection
-                          ? `Custom: ${connectionLabel(boardConnection)}`
-                          : "Workspace destination"}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    {enabled &&
-                      (boardConnection ? (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 text-xs"
-                          disabled={!canManage || boardBusy}
-                          onClick={() => removeBoardConnection(boardConnection.id)}
-                        >
-                          Use workspace topic
-                        </Button>
-                      ) : (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 text-xs"
-                          disabled={!canManage || boardBusy}
-                          onClick={() => openTopicLink(board.id, board.name)}
-                        >
-                          Choose topic
-                        </Button>
-                      ))}
-                    <Switch
-                      aria-label={`Telegram alerts for ${board.name}`}
-                      checked={enabled}
-                      disabled={!canManage || boardBusy}
-                      onCheckedChange={(value) =>
-                        toggleBoardEnabled(board.id, value)
-                      }
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      <section className="rounded-xl border border-border/70 bg-card/80 p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold">Card templates</h2>
-            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              Presets shown as chips in the Telegram Mini App. They prefill the
-              board, list, title, description, and priority.
-            </p>
-          </div>
-          {canManage && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="gap-1.5"
-              disabled={boards.length === 0}
-              onClick={() => {
-                setEditingTemplate(null);
-                setTemplateOpen(true);
-              }}
-            >
-              <Plus className="size-3.5" />
-              New template
-            </Button>
-          )}
-        </div>
-
-        <div className="mt-4 space-y-2">
-          {templates.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-border/70 px-4 py-6 text-center">
-              <p className="text-sm font-medium">No templates yet</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Add a template like “Bug report” to give teammates a one-tap
-                starting point in the Mini App.
-              </p>
-            </div>
-          ) : (
-            templates.map((template) => (
-              <div
-                key={template.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/60 bg-background/60 px-3 py-2.5"
+            {canManage && (
+              <Button
+                size="sm"
+                className="gap-1.5"
+                disabled={!telegramConfigured || connecting || !link}
+                onClick={beginConnect}
               >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-medium">{template.name}</p>
-                    {template.command && (
-                      <Badge variant="secondary" className="text-[10px]">
-                        /{template.command}
-                      </Badge>
-                    )}
-                    <Badge variant="outline" className="text-[10px]">
-                      {telegramPriorityLabel(template.defaultPriority)}
-                    </Badge>
-                  </div>
-                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                    {template.boardName} · {template.listName} ·{" "}
-                    {template.titlePattern}
-                  </p>
-                </div>
-                {canManage && (
-                  <div className="flex items-center gap-1">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setEditingTemplate(template);
-                        setTemplateOpen(true);
-                      }}
-                    >
-                      Edit
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Delete ${template.name}`}
-                      onClick={() => setDeleteTemplateId(template.id)}
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
-                  </div>
+                {connecting ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Plus className="size-3.5" />
                 )}
+                Connect destination
+              </Button>
+            )}
+          </div>
+
+          <div className="mt-3 space-y-2">
+            {connections.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-border/70 px-3 py-4 text-center">
+                <p className="text-sm font-medium">No destination yet</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Add a Telegram group or channel to start receiving board
+                  alerts.
+                </p>
               </div>
-            ))
-          )}
+            ) : (
+              connections.map((connection) => (
+                <DestinationRow
+                  key={connection.id}
+                  connection={connection}
+                  canManage={canManage}
+                  onChanged={refresh}
+                  onChangeTopic={() =>
+                    setTopicTarget({
+                      workspaceId,
+                      contextLabel: "this workspace",
+                      connection,
+                    })
+                  }
+                  onEditEvents={() => setAlertConnectionId(connection.id)}
+                  onRequestDelete={() => setDeleteConnectionId(connection.id)}
+                />
+              ))
+            )}
+          </div>
+        </div>
+
+        {connections.length > 0 && (
+          <div className="mt-5 border-t border-border/60 pt-5">
+            <h3 className="text-sm font-semibold">Boards</h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Use the workspace destination for every board, or give a board its
+              own topic.
+            </p>
+            <div className="mt-3 divide-y divide-border/50 overflow-hidden rounded-lg border border-border/60 bg-background/50">
+              {boards.map((board) => {
+                const route = boardRoutes.find(
+                  (entry) => entry.boardId === board.id,
+                );
+                const boardConnection = boardConnections.find(
+                  (connection) => connection.boardId === board.id,
+                );
+                return (
+                  <BoardRow
+                    key={board.id}
+                    board={board}
+                    workspaceId={workspaceId}
+                    enabled={route?.enabled ?? true}
+                    boardConnection={boardConnection}
+                    workspaceGroups={workspaceGroups}
+                    canManage={canManage}
+                    onChanged={refresh}
+                    onConfigureTopic={setTopicTarget}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="mt-5 border-t border-border/60 pt-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold">Card templates</h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Quick presets for creating cards in the Telegram Mini App.
+              </p>
+            </div>
+            {canManage && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="gap-1.5"
+                disabled={boards.length === 0}
+                onClick={() => {
+                  setEditingTemplate(null);
+                  setTemplateOpen(true);
+                }}
+              >
+                <Plus className="size-3.5" />
+                New template
+              </Button>
+            )}
+          </div>
+
+          <div className="mt-3">
+            {templates.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                No templates yet. Add one like “Bug report” to prefill cards in
+                the Mini App.
+              </p>
+            ) : (
+              <div className="divide-y divide-border/50 overflow-hidden rounded-lg border border-border/60 bg-background/50">
+                {templates.map((template) => (
+                  <div
+                    key={template.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-medium">{template.name}</p>
+                        {template.command && (
+                          <Badge variant="secondary" className="text-[10px]">
+                            /{template.command}
+                          </Badge>
+                        )}
+                        <Badge variant="outline" className="text-[10px]">
+                          {telegramPriorityLabel(template.defaultPriority)}
+                        </Badge>
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                        {template.boardName} · {template.listName} ·{" "}
+                        {template.titlePattern}
+                      </p>
+                    </div>
+                    {canManage && (
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setEditingTemplate(template);
+                            setTemplateOpen(true);
+                          }}
+                        >
+                          Edit
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Delete ${template.name}`}
+                          onClick={() => setDeleteTemplateId(template.id)}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </section>
 
@@ -1183,14 +1640,28 @@ export function WorkspaceTelegramPanel({
         open={connectOpen}
         onOpenChange={setConnectOpen}
         info={connectInfo}
+        connections={connections}
+        baselineIds={connectBaselineIds}
         onRefresh={refresh}
+        onConnected={handleConnected}
       />
 
-      <TopicLinkDialog
-        open={topicOpen}
-        onOpenChange={setTopicOpen}
-        info={topicInfo}
-        onRefresh={refresh}
+      <TopicPickerDialog
+        open={Boolean(topicTarget)}
+        onOpenChange={(open) => {
+          if (!open) setTopicTarget(null);
+        }}
+        target={topicTarget}
+        onSaved={refresh}
+      />
+
+      <AlertTypesDialog
+        open={Boolean(alertConnection)}
+        onOpenChange={(open) => {
+          if (!open) setAlertConnectionId(null);
+        }}
+        connection={alertConnection}
+        onChanged={refresh}
       />
 
       <TemplateDialog
@@ -1212,8 +1683,10 @@ export function WorkspaceTelegramPanel({
           <AlertDialogHeader>
             <AlertDialogTitle>Remove Telegram destination?</AlertDialogTitle>
             <AlertDialogDescription>
-              Alerts will stop being sent to this chat. You can connect it
-              again later.
+              {deletingConnection
+                ? `Alerts will stop being sent to ${connectionLabel(deletingConnection)}.`
+                : "Alerts will stop being sent to this chat."}{" "}
+              You can connect it again later.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1273,14 +1746,16 @@ export function BoardTelegramDialog({
   const [loading, setLoading] = useState(false);
   const [connectOpen, setConnectOpen] = useState(false);
   const [connectInfo, setConnectInfo] = useState<ConnectInfo | null>(null);
+  const [connectBaselineIds, setConnectBaselineIds] = useState<string[]>([]);
   const [connecting, startConnect] = useTransition();
   const [deleteConnectionId, setDeleteConnectionId] = useState<string | null>(
     null,
   );
   const [deleting, startDelete] = useTransition();
-  const [topicInfo, setTopicInfo] = useState<TopicLinkInfo | null>(null);
-  const [topicOpen, setTopicOpen] = useState(false);
-  const [boardBusy, startBoard] = useTransition();
+  const [alertConnectionId, setAlertConnectionId] = useState<string | null>(
+    null,
+  );
+  const [topicTarget, setTopicTarget] = useState<TopicTarget | null>(null);
 
   function load() {
     setLoading(true);
@@ -1301,8 +1776,18 @@ export function BoardTelegramDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, boardId]);
 
+  const connections = (data?.connections ?? []) as Connection[];
+  const workspaceGroups = uniqueSupergroupChats(data?.workspaceConnections ?? []);
+  const alertConnection =
+    connections.find((connection) => connection.id === alertConnectionId) ??
+    null;
+  const deletingConnection =
+    connections.find((connection) => connection.id === deleteConnectionId) ??
+    null;
+
   function beginConnect() {
     if (!data) return;
+    setConnectBaselineIds(data.connections.map((connection) => connection.id));
     startConnect(async () => {
       const result = await createTelegramAddLinks({
         workspaceId: data.workspaceId,
@@ -1321,17 +1806,24 @@ export function BoardTelegramDialog({
     });
   }
 
-  function createConnectionTopic(connectionId: string) {
-    startBoard(async () => {
-      const result = await createTelegramConnectionTopic(connectionId);
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      toast.success("Orbitask topic created.");
-      load();
-      router.refresh();
-    });
+  function handleConnected(connection: Connection) {
+    setConnectOpen(false);
+    toast.success("Telegram connected.");
+    load();
+    router.refresh();
+    if (connection.chatType === "supergroup" && connection.isForum) {
+      setTopicTarget({
+        workspaceId: data?.workspaceId ?? "",
+        boardId,
+        contextLabel: boardName,
+        connection,
+      });
+    }
+  }
+
+  function refreshAll() {
+    load();
+    router.refresh();
   }
 
   function confirmDeleteConnection() {
@@ -1345,10 +1837,16 @@ export function BoardTelegramDialog({
       }
       setDeleteConnectionId(null);
       toast.success("Board Telegram destination removed.");
-      load();
-      router.refresh();
+      refreshAll();
     });
   }
+
+  const workspaceSummary =
+    data && data.workspaceConnections.length > 0
+      ? data.workspaceConnections
+          .map((connection) => connectionLabel(connection))
+          .join(", ")
+      : null;
 
   return (
     <>
@@ -1363,7 +1861,7 @@ export function BoardTelegramDialog({
           <DialogHeader>
             <DialogTitle>Telegram alerts</DialogTitle>
             <DialogDescription>
-              Choose where activity from <b>{boardName}</b> is posted. A board
+              Post activity from <b>{boardName}</b> to Telegram. A board
               destination overrides the workspace default.
             </DialogDescription>
           </DialogHeader>
@@ -1380,67 +1878,99 @@ export function BoardTelegramDialog({
                 </div>
               )}
 
-              {data.connections.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-border/70 px-4 py-5 text-center">
-                  <p className="text-sm font-medium">
-                    No board destination
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {data.workspaceDefaultConnections > 0
-                      ? `Using the workspace destination (${data.workspaceDefaultConnections} connected).`
-                      : "No workspace destination is connected either, so this board will not post to Telegram."}
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {data.connections.map((connection) => (
-                    <ConnectionRow
+              {connections.length > 0 ? (
+                <div className="space-y-2">
+                  <h3 className="text-sm font-medium">Board destinations</h3>
+                  {connections.map((connection) => (
+                    <DestinationRow
                       key={connection.id}
                       connection={connection}
                       canManage={data.canManage}
-                      onChanged={() => {
-                        load();
-                        router.refresh();
-                      }}
-                      onRequestDelete={setDeleteConnectionId}
-                      onCreateTopic={createConnectionTopic}
+                      onChanged={refreshAll}
+                      onChangeTopic={() =>
+                        setTopicTarget({
+                          workspaceId: data.workspaceId,
+                          boardId,
+                          contextLabel: boardName,
+                          connection,
+                        })
+                      }
+                      onEditEvents={() =>
+                        setAlertConnectionId(connection.id)
+                      }
+                      onRequestDelete={() =>
+                        setDeleteConnectionId(connection.id)
+                      }
                     />
                   ))}
+                </div>
+              ) : (
+                <div className="rounded-lg border border-dashed border-border/70 px-3 py-4">
+                  <p className="text-sm font-medium">
+                    Using workspace destination
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {workspaceSummary ??
+                      "No workspace destination is connected yet, so this board will not post to Telegram."}
+                  </p>
                 </div>
               )}
 
               {!data.telegramLinked && (
                 <p className="rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
                   Link your Telegram account in Workspace Settings → Telegram
-                  before adding the bot to a board destination.
+                  before adding a board destination.
                 </p>
               )}
+
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-muted-foreground">
-                  {data.connections.length > 0
+                  {connections.length > 0
                     ? "Board alerts use these destinations instead of the workspace default."
-                    : data.workspaceDefaultConnections === 0
-                      ? "Connect a destination here or from workspace settings."
-                      : "Connect a board destination to override the workspace default."}
+                    : workspaceSummary
+                      ? "Choose a workspace topic to override the default for this board."
+                      : "Add a destination here or from workspace settings."}
                 </p>
                 {data.canManage && (
-                  <Button
-                    size="sm"
-                    className="gap-1.5"
-                    disabled={
-                      !data.telegramConfigured ||
-                      !data.telegramLinked ||
-                      connecting
-                    }
-                    onClick={beginConnect}
-                  >
-                    {connecting ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <Plus className="size-3.5" />
+                  <div className="flex flex-wrap items-center gap-2">
+                    {workspaceGroups.length > 0 && connections.length === 0 && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="gap-1.5"
+                        disabled={connecting}
+                        onClick={() =>
+                          setTopicTarget({
+                            workspaceId: data.workspaceId,
+                            boardId,
+                            contextLabel: boardName,
+                            chatOptions: workspaceGroups,
+                          })
+                        }
+                      >
+                        <MessageSquare className="size-3.5" />
+                        Choose workspace topic
+                      </Button>
                     )}
-                    Connect board destination
-                  </Button>
+                    <Button
+                      size="sm"
+                      className="gap-1.5"
+                      disabled={
+                        !data.telegramConfigured ||
+                        !data.telegramLinked ||
+                        connecting
+                      }
+                      onClick={beginConnect}
+                    >
+                      {connecting ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <Plus className="size-3.5" />
+                      )}
+                      Add destination
+                    </Button>
+                  </div>
                 )}
               </div>
             </div>
@@ -1458,10 +1988,28 @@ export function BoardTelegramDialog({
         open={connectOpen}
         onOpenChange={setConnectOpen}
         info={connectInfo}
-        onRefresh={() => {
-          load();
-          router.refresh();
+        connections={connections}
+        baselineIds={connectBaselineIds}
+        onRefresh={refreshAll}
+        onConnected={handleConnected}
+      />
+
+      <TopicPickerDialog
+        open={Boolean(topicTarget)}
+        onOpenChange={(next) => {
+          if (!next) setTopicTarget(null);
         }}
+        target={topicTarget}
+        onSaved={refreshAll}
+      />
+
+      <AlertTypesDialog
+        open={Boolean(alertConnection)}
+        onOpenChange={(next) => {
+          if (!next) setAlertConnectionId(null);
+        }}
+        connection={alertConnection}
+        onChanged={refreshAll}
       />
 
       <AlertDialog
@@ -1474,8 +2022,9 @@ export function BoardTelegramDialog({
           <AlertDialogHeader>
             <AlertDialogTitle>Remove board destination?</AlertDialogTitle>
             <AlertDialogDescription>
-              This board will fall back to the workspace destination (if one is
-              connected).
+              {deletingConnection
+                ? `This board will stop posting to ${connectionLabel(deletingConnection)} and fall back to the workspace destination (if one is connected).`
+                : "This board will fall back to the workspace destination (if one is connected)."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -9,6 +9,8 @@ import {
   applyTelegramDescriptionPattern,
   applyTelegramTitlePattern,
   normalizeTelegramEvents,
+  parseTelegramTopicLink,
+  telegramTopicLabel,
   validateTelegramPattern,
 } from "@/lib/telegram-shared";
 
@@ -121,5 +123,55 @@ describe("Telegram template helpers", () => {
     expect(applyTelegramDescriptionPattern(null, "Safari only")).toBe(
       "Safari only",
     );
+  });
+});
+
+describe("Telegram topic links", () => {
+  it("parses private topic and message links", () => {
+    expect(parseTelegramTopicLink("https://t.me/c/1234567890/42")).toEqual({
+      ok: true,
+      threadId: 42,
+      chatInternalId: "1234567890",
+    });
+    expect(
+      parseTelegramTopicLink("https://t.me/c/1234567890/42/900?single"),
+    ).toEqual({
+      ok: true,
+      threadId: 42,
+      chatInternalId: "1234567890",
+    });
+    expect(
+      parseTelegramTopicLink("https://t.me/c/1234567890/900?thread=42"),
+    ).toEqual({
+      ok: true,
+      threadId: 42,
+      chatInternalId: "1234567890",
+    });
+  });
+
+  it("parses public topic links", () => {
+    expect(parseTelegramTopicLink("t.me/teamchat/15/800")).toEqual({
+      ok: true,
+      threadId: 15,
+      chatUsername: "teamchat",
+    });
+    expect(parseTelegramTopicLink("https://t.me/teamchat/15")).toEqual({
+      ok: true,
+      threadId: 15,
+      chatUsername: "teamchat",
+    });
+  });
+
+  it("accepts numeric topic IDs and rejects unrelated links", () => {
+    expect(parseTelegramTopicLink("77")).toEqual({ ok: true, threadId: 77 });
+    expect(parseTelegramTopicLink("https://example.com/c/1/2").ok).toBe(false);
+    expect(parseTelegramTopicLink("https://t.me/c/123").ok).toBe(false);
+    expect(parseTelegramTopicLink("").ok).toBe(false);
+  });
+
+  it("labels topics with a readable fallback", () => {
+    expect(telegramTopicLabel("Orbitask", 12)).toBe("Orbitask");
+    expect(telegramTopicLabel(null, 12)).toBe("Topic 12");
+    expect(telegramTopicLabel("Anything", null)).toBe("General topic");
   });
 });

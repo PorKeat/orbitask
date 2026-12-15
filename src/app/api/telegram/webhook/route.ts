@@ -44,6 +44,8 @@ type TelegramMessage = {
   from?: TelegramUser;
   chat: TelegramChat;
   text?: string;
+  forum_topic_created?: { name?: string };
+  forum_topic_edited?: { name?: string };
   reply_to_message?: {
     forum_topic_created?: { name?: string };
   };
@@ -161,12 +163,59 @@ async function linkTelegramUser(
 
 type ConnectToken = NonNullable<Awaited<ReturnType<typeof findToken>>>;
 
+function normalizedThreadId(threadId: number | null | undefined) {
+  return threadId && threadId > 1 ? threadId : null;
+}
+
+function topicNameFromMessage(message: TelegramMessage) {
+  return (
+    message.forum_topic_edited?.name ??
+    message.forum_topic_created?.name ??
+    message.reply_to_message?.forum_topic_created?.name ??
+    null
+  );
+}
+
+async function rememberTelegramChatTopic(
+  chatId: string,
+  threadId: number | null,
+  name?: string | null,
+) {
+  if (!threadId) return;
+  const trimmed = name?.trim() || null;
+  try {
+    await prisma.telegramChatTopic.upsert({
+      where: { chatId_threadId: { chatId, threadId } },
+      create: { chatId, threadId, name: trimmed },
+      update: trimmed ? { name: trimmed } : {},
+    });
+  } catch (error) {
+    console.error("Could not remember Telegram topic", error);
+  }
+}
+
+async function rememberTopicFromMessage(message: TelegramMessage) {
+  if (message.chat.type !== "supergroup") return;
+  const threadId = normalizedThreadId(
+    message.message_thread_id ??
+      (message.forum_topic_created ? message.message_id : null),
+  );
+  if (!threadId) return;
+  await rememberTelegramChatTopic(
+    String(message.chat.id),
+    threadId,
+    topicNameFromMessage(message),
+  );
+}
+
 async function createConnectionFromToken(
   token: ConnectToken,
   chat: TelegramChat,
-  threadId: number | null,
-  topicName: string | null,
+  rawThreadId: number | null,
+  rawTopicName: string | null,
 ) {
+  const threadId = normalizedThreadId(rawThreadId);
+  const topicName = threadId ? rawTopicName : null;
   if (!token.workspaceId) {
     throw new Error("This connection link is incomplete.");
   }
@@ -216,7 +265,14 @@ async function createConnectionFromToken(
   if (existing) {
     await prisma.telegramConnection.update({
       where: { id: existing.id },
-      data: { chatTitle: title, topicName, isActive: true },
+      data: {
+        chatTitle: title,
+        chatType: chat.type,
+        isForum: chat.is_forum ?? null,
+        messageThreadId: threadId,
+        topicName,
+        isActive: true,
+      },
     });
   } else {
     await prisma.telegramConnection.create({
@@ -226,11 +282,16 @@ async function createConnectionFromToken(
         chatId,
         chatTitle: title,
         chatType: chat.type,
+        isForum: chat.is_forum ?? null,
         messageThreadId: threadId,
         topicName,
         createdById: token.userId,
       },
     });
+  }
+
+  if (threadId) {
+    await rememberTelegramChatTopic(chatId, threadId, topicName);
   }
 
   await prisma.telegramToken.update({
@@ -925,6 +986,8 @@ export async function POST(request: Request) {
 
     const message = update.message ?? update.channel_post;
     if (!message) return NextResponse.json({ ok: true });
+
+    await rememberTopicFromMessage(message);
 
     if (update.channel_post) {
       // Channel posts cannot use the private-chat pending-token flow, so they

@@ -27,6 +27,8 @@ import {
 } from "@/lib/telegram";
 import {
   normalizeTelegramEvents,
+  parseTelegramTopicLink,
+  telegramChatIdWithoutPrefix,
   validateTelegramPattern,
 } from "@/lib/telegram-shared";
 
@@ -61,6 +63,182 @@ async function assertConnectionAccess(connection: {
 function revalidateTelegramPaths(workspaceId: string, boardId?: string | null) {
   revalidatePath(`/w/${workspaceId}/settings`);
   if (boardId) revalidatePath(`/b/${boardId}`);
+}
+
+const topicSelectionSchema = z.discriminatedUnion("mode", [
+  z.object({ mode: z.literal("general") }),
+  z.object({
+    mode: z.literal("existing"),
+    threadId: z.number().int().positive(),
+  }),
+  z.object({
+    mode: z.literal("new"),
+    name: z.string().trim().min(1).max(128),
+  }),
+  z.object({ mode: z.literal("link"), link: z.string().trim().min(1).max(500) }),
+]);
+
+export type TelegramTopicSelection = z.infer<typeof topicSelectionSchema>;
+
+export type TelegramTopicPickerData = {
+  chatId: string;
+  chatTitle: string | null;
+  chatType: string;
+  isForum: boolean;
+  topics: Array<{ threadId: number; name: string | null }>;
+  current: {
+    connectionId: string | null;
+    messageThreadId: number | null;
+    topicName: string | null;
+  } | null;
+};
+
+async function inspectTelegramChat(chatId: string) {
+  const response = await telegramApi<{ is_forum?: boolean; username?: string }>(
+    "getChat",
+    { chat_id: chatId },
+  );
+  if (!response.ok) {
+    throw new Error(
+      response.description ?? "Could not inspect this Telegram chat.",
+    );
+  }
+  const result =
+    response.result && typeof response.result === "object"
+      ? response.result
+      : null;
+  return {
+    isForum: Boolean(result?.is_forum),
+    username: result?.username ?? null,
+  };
+}
+
+async function rememberTelegramTopic(
+  chatId: string,
+  threadId: number,
+  name: string | null,
+) {
+  await prisma.telegramChatTopic.upsert({
+    where: { chatId_threadId: { chatId, threadId } },
+    create: { chatId, threadId, name },
+    update: name ? { name } : {},
+  });
+}
+
+async function assertTopicAvailable(input: {
+  workspaceId: string;
+  boardId: string | null;
+  chatId: string;
+  messageThreadId: number | null;
+  excludeConnectionId?: string;
+}) {
+  const conflict = await prisma.telegramConnection.findFirst({
+    where: {
+      chatId: input.chatId,
+      messageThreadId: input.messageThreadId,
+      isActive: true,
+      ...(input.excludeConnectionId
+        ? { NOT: { id: input.excludeConnectionId } }
+        : {}),
+    },
+    select: { workspaceId: true, boardId: true },
+  });
+  if (
+    conflict &&
+    (conflict.workspaceId !== input.workspaceId ||
+      conflict.boardId !== input.boardId)
+  ) {
+    throw new Error(
+      "This topic is already connected to another Orbitask destination.",
+    );
+  }
+}
+
+async function resolveTelegramTopicSelection(input: {
+  chatId: string;
+  chatType: string;
+  isForum: boolean;
+  username: string | null;
+  selection: TelegramTopicSelection;
+}) {
+  const { chatId, chatType, isForum, username, selection } = input;
+  if (chatType === "channel" || chatType === "private") {
+    throw new Error("Channels and private chats do not have topics.");
+  }
+  if (selection.mode === "general") {
+    return { messageThreadId: null as number | null, topicName: null as string | null };
+  }
+  if (!isForum) {
+    throw new Error(
+      "This group does not have Topics enabled. Turn on Topics in the group settings, then try again.",
+    );
+  }
+  if (selection.mode === "existing") {
+    const topic = await prisma.telegramChatTopic.findUnique({
+      where: {
+        chatId_threadId: { chatId, threadId: selection.threadId },
+      },
+      select: { threadId: true, name: true },
+    });
+    if (!topic) {
+      throw new Error(
+        "Choose a topic from the list or paste its Telegram link.",
+      );
+    }
+    return { messageThreadId: topic.threadId, topicName: topic.name };
+  }
+  if (selection.mode === "new") {
+    const topic = await createTelegramForumTopic(chatId, selection.name);
+    if (!topic.ok || !topic.result?.message_thread_id) {
+      throw new Error(
+        "Could not create a topic. Make the bot an admin with Manage topics, then try again.",
+      );
+    }
+    const threadId = topic.result.message_thread_id;
+    const name = topic.result.name?.trim() || selection.name;
+    await rememberTelegramTopic(chatId, threadId, name);
+    return { messageThreadId: threadId, topicName: name };
+  }
+
+  const parsed = parseTelegramTopicLink(selection.link);
+  if (!parsed.ok) throw new Error(parsed.error);
+  if (
+    parsed.chatInternalId &&
+    parsed.chatInternalId !== telegramChatIdWithoutPrefix(chatId)
+  ) {
+    throw new Error("That link is for a different Telegram group.");
+  }
+  if (
+    parsed.chatUsername &&
+    (!username ||
+      parsed.chatUsername.toLowerCase() !== username.toLowerCase())
+  ) {
+    throw new Error("That link is for a different Telegram group.");
+  }
+  if (parsed.threadId === 1) {
+    return { messageThreadId: null as number | null, topicName: null as string | null };
+  }
+  const check = await telegramApi("sendChatAction", {
+    chat_id: chatId,
+    action: "typing",
+    message_thread_id: parsed.threadId,
+  });
+  if (!check.ok) {
+    throw new Error(
+      check.description ?? "Could not find that topic in this group.",
+    );
+  }
+  const existing = await prisma.telegramChatTopic.findUnique({
+    where: { chatId_threadId: { chatId, threadId: parsed.threadId } },
+    select: { name: true },
+  });
+  if (!existing) {
+    await rememberTelegramTopic(chatId, parsed.threadId, null);
+  }
+  return {
+    messageThreadId: parsed.threadId,
+    topicName: existing?.name ?? null,
+  };
 }
 
 export async function createTelegramConnectToken(input: {
@@ -237,63 +415,6 @@ export async function setTelegramBoardEnabled(input: {
   });
 }
 
-export async function createTelegramBoardTopicLink(input: {
-  workspaceId: string;
-  boardId: string;
-}): Promise<ActionResult<{ deepLink: string; boardName: string }>> {
-  return safeAction(async () => {
-    const data = z
-      .object({
-        workspaceId: z.string().min(1),
-        boardId: z.string().min(1),
-      })
-      .parse(input);
-    const { user, board, accessLevel } = await requireBoardAccess(
-      data.boardId,
-      "EDIT",
-    );
-    if (board.workspaceId !== data.workspaceId) {
-      throw new Error("Board does not belong to this workspace.");
-    }
-    if (board.createdById !== user.id && accessLevel !== "MANAGE") {
-      throw new Error("You cannot manage Telegram alerts for this board.");
-    }
-    if (!telegramConfigured()) {
-      throw new Error("Telegram is not configured on this server.");
-    }
-    const link = await prisma.telegramUserLink.findUnique({
-      where: { userId: user.id },
-      select: { telegramUserId: true },
-    });
-    if (!link) {
-      throw new Error("Link your Telegram account first.");
-    }
-    if (!checkRateLimit(`telegram-token:${user.id}`, 10, 10 * 60 * 1000)) {
-      throw new Error("Too many Telegram connection attempts. Try again later.");
-    }
-    await ensureTelegramWebhook();
-    const botUsername = await getTelegramBotUsername();
-    if (!botUsername) throw new Error("Could not resolve the Telegram bot.");
-
-    const token = createTelegramTokenValue();
-    await prisma.telegramToken.create({
-      data: {
-        tokenHash: hashTelegramToken(token),
-        purpose: "connect",
-        userId: user.id,
-        workspaceId: board.workspaceId,
-        boardId: board.id,
-        telegramUserId: link.telegramUserId,
-        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
-      },
-    });
-    return {
-      deepLink: `https://t.me/${botUsername}?start=connect_${token}`,
-      boardName: board.name,
-    };
-  });
-}
-
 export async function createTelegramLinkToken(): Promise<
   ActionResult<{ token: string; deepLink: string; botUsername: string }>
 > {
@@ -370,63 +491,338 @@ export async function updateTelegramConnection(input: {
 }
 
 
-export async function createTelegramConnectionTopic(
-  connectionId: string,
-): Promise<ActionResult<undefined>> {
+export async function getTelegramTopicPicker(input: {
+  workspaceId: string;
+  boardId?: string | null;
+  connectionId?: string | null;
+  chatId?: string | null;
+}): Promise<ActionResult<TelegramTopicPickerData>> {
   return safeAction(async () => {
-    const id = z.string().min(1).parse(connectionId);
+    const data = z
+      .object({
+        workspaceId: z.string().min(1),
+        boardId: z.string().min(1).nullable().optional(),
+        connectionId: z.string().min(1).nullable().optional(),
+        chatId: z.string().min(1).nullable().optional(),
+      })
+      .parse(input);
+
+    if (!data.connectionId && !data.chatId) {
+      throw new Error("Choose a Telegram chat first.");
+    }
+
+    let chatId: string;
+    let chatTitle: string | null;
+    let chatType: string;
+    let storedIsForum: boolean | null = null;
+    let current: TelegramTopicPickerData["current"] = null;
+
+    if (data.connectionId) {
+      const connection = await prisma.telegramConnection.findUnique({
+        where: { id: data.connectionId },
+        select: {
+          id: true,
+          workspaceId: true,
+          boardId: true,
+          chatId: true,
+          chatTitle: true,
+          chatType: true,
+          isForum: true,
+          messageThreadId: true,
+          topicName: true,
+        },
+      });
+      if (!connection || connection.workspaceId !== data.workspaceId) {
+        throw new Error("Telegram destination not found.");
+      }
+      if (data.boardId && connection.boardId !== data.boardId) {
+        throw new Error("Telegram destination not found for this board.");
+      }
+      await assertConnectionAccess(connection);
+      chatId = connection.chatId;
+      chatTitle = connection.chatTitle;
+      chatType = connection.chatType;
+      storedIsForum = connection.isForum;
+      current = {
+        connectionId: connection.id,
+        messageThreadId: connection.messageThreadId,
+        topicName: connection.topicName,
+      };
+    } else {
+      if (data.boardId) {
+        const { board } = await assertBoardAppearanceAccess(
+          data.boardId,
+          data.workspaceId,
+        );
+        if (board.workspaceId !== data.workspaceId) {
+          throw new Error("Board does not belong to this workspace.");
+        }
+      } else {
+        await requireWorkspaceAccess(data.workspaceId, "ADMIN");
+      }
+      const source = await prisma.telegramConnection.findFirst({
+        where: { workspaceId: data.workspaceId, chatId: data.chatId! },
+        orderBy: { updatedAt: "desc" },
+        select: {
+          chatId: true,
+          chatTitle: true,
+          chatType: true,
+          isForum: true,
+        },
+      });
+      if (!source) {
+        throw new Error("This Telegram chat is not connected to the workspace.");
+      }
+      chatId = source.chatId;
+      chatTitle = source.chatTitle;
+      chatType = source.chatType;
+      storedIsForum = source.isForum;
+    }
+
+    let isForum = storedIsForum ?? false;
+    if (chatType === "supergroup") {
+      const info = await inspectTelegramChat(chatId);
+      isForum = info.isForum;
+    }
+
+    const storedTopics = await prisma.telegramChatTopic.findMany({
+      where: { chatId },
+      orderBy: { threadId: "asc" },
+      select: { threadId: true, name: true },
+    });
+    const topicMap = new Map<number, string | null>();
+    for (const topic of storedTopics) {
+      if (topic.threadId > 1) topicMap.set(topic.threadId, topic.name);
+    }
+    if (
+      current?.messageThreadId &&
+      current.messageThreadId > 1 &&
+      !topicMap.has(current.messageThreadId)
+    ) {
+      topicMap.set(current.messageThreadId, current.topicName);
+    }
+
+    return {
+      chatId,
+      chatTitle,
+      chatType,
+      isForum,
+      topics: Array.from(topicMap, ([threadId, name]) => ({
+        threadId,
+        name,
+      })).sort((a, b) =>
+        (a.name ?? `Topic ${a.threadId}`).localeCompare(
+          b.name ?? `Topic ${b.threadId}`,
+        ),
+      ),
+      current,
+    };
+  });
+}
+
+export async function setTelegramDestinationTopic(input: {
+  connectionId: string;
+  selection: TelegramTopicSelection;
+}): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const data = z
+      .object({
+        connectionId: z.string().min(1),
+        selection: topicSelectionSchema,
+      })
+      .parse(input);
     const connection = await prisma.telegramConnection.findUnique({
-      where: { id },
+      where: { id: data.connectionId },
       select: {
         id: true,
         workspaceId: true,
         boardId: true,
         chatId: true,
         chatType: true,
-        chatTitle: true,
-        messageThreadId: true,
+        isForum: true,
       },
     });
     if (!connection) throw new Error("Telegram destination not found.");
-    if (connection.messageThreadId) {
-      throw new Error("This destination already uses a topic.");
-    }
-    if (connection.chatType === "channel" || connection.chatType === "private") {
-      throw new Error("Channels and private chats do not support topics.");
-    }
-
     const user = await assertConnectionAccess(connection);
+    if (connection.chatType === "channel" || connection.chatType === "private") {
+      throw new Error("Channels and private chats do not have topics.");
+    }
 
-    const chatInfo = await telegramApi<{ is_forum?: boolean }>("getChat", {
-      chat_id: connection.chatId,
+    const needsTopics = data.selection.mode !== "general";
+    const info = needsTopics
+      ? await inspectTelegramChat(connection.chatId)
+      : { isForum: connection.isForum ?? false, username: null };
+    const selection = await resolveTelegramTopicSelection({
+      chatId: connection.chatId,
+      chatType: connection.chatType,
+      isForum: info.isForum,
+      username: info.username,
+      selection: data.selection,
     });
-    if (!chatInfo.ok) {
-      throw new Error(
-        chatInfo.description ?? "Could not inspect this Telegram chat.",
-      );
-    }
-    if (!chatInfo.result?.is_forum) {
-      throw new Error(
-        "This group does not have Topics enabled. Turn on Topics in the group settings, then try again.",
-      );
-    }
-
-    const topic = await createTelegramForumTopic(connection.chatId, "Orbitask");
-    if (!topic.ok || !topic.result?.message_thread_id) {
-      throw new Error(
-        "Could not create a topic. Make @orbitask_app_bot an admin with Manage topics, then try again.",
-      );
-    }
-
+    await assertTopicAvailable({
+      workspaceId: connection.workspaceId,
+      boardId: connection.boardId,
+      chatId: connection.chatId,
+      messageThreadId: selection.messageThreadId,
+      excludeConnectionId: connection.id,
+    });
     await prisma.telegramConnection.update({
       where: { id: connection.id },
       data: {
-        messageThreadId: topic.result.message_thread_id,
-        topicName: topic.result.name ?? "Orbitask",
+        messageThreadId: selection.messageThreadId,
+        topicName: selection.topicName,
+        ...(needsTopics ? { isForum: info.isForum } : {}),
       },
     });
     await notifyWorkspace(connection.workspaceId, user.id);
     revalidateTelegramPaths(connection.workspaceId, connection.boardId);
+    return undefined;
+  });
+}
+
+export async function saveTelegramBoardTopic(input: {
+  workspaceId: string;
+  boardId: string;
+  connectionId?: string | null;
+  chatId?: string | null;
+  selection: TelegramTopicSelection;
+}): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const data = z
+      .object({
+        workspaceId: z.string().min(1),
+        boardId: z.string().min(1),
+        connectionId: z.string().min(1).nullable().optional(),
+        chatId: z.string().min(1).nullable().optional(),
+        selection: topicSelectionSchema,
+      })
+      .parse(input);
+    const { user, board } = await assertBoardAppearanceAccess(
+      data.boardId,
+      data.workspaceId,
+    );
+
+    if (data.connectionId) {
+      const connection = await prisma.telegramConnection.findUnique({
+        where: { id: data.connectionId },
+        select: {
+          id: true,
+          workspaceId: true,
+          boardId: true,
+          chatId: true,
+          chatType: true,
+          isForum: true,
+        },
+      });
+      if (
+        !connection ||
+        connection.workspaceId !== board.workspaceId ||
+        connection.boardId !== board.id
+      ) {
+        throw new Error("Board Telegram destination not found.");
+      }
+      if (
+        connection.chatType === "channel" ||
+        connection.chatType === "private"
+      ) {
+        throw new Error("Channels and private chats do not have topics.");
+      }
+      const needsTopics = data.selection.mode !== "general";
+      const info = needsTopics
+        ? await inspectTelegramChat(connection.chatId)
+        : { isForum: connection.isForum ?? false, username: null };
+      const selection = await resolveTelegramTopicSelection({
+        chatId: connection.chatId,
+        chatType: connection.chatType,
+        isForum: info.isForum,
+        username: info.username,
+        selection: data.selection,
+      });
+      await assertTopicAvailable({
+        workspaceId: board.workspaceId,
+        boardId: board.id,
+        chatId: connection.chatId,
+        messageThreadId: selection.messageThreadId,
+        excludeConnectionId: connection.id,
+      });
+      await prisma.telegramConnection.update({
+        where: { id: connection.id },
+        data: {
+          messageThreadId: selection.messageThreadId,
+          topicName: selection.topicName,
+          ...(needsTopics ? { isForum: info.isForum } : {}),
+        },
+      });
+      await notifyWorkspace(board.workspaceId, user.id);
+      revalidateTelegramPaths(board.workspaceId, board.id);
+      return undefined;
+    }
+
+    if (!data.chatId) throw new Error("Choose a Telegram chat first.");
+    const source = await prisma.telegramConnection.findFirst({
+      where: { workspaceId: board.workspaceId, chatId: data.chatId },
+      orderBy: { updatedAt: "desc" },
+      select: { chatTitle: true, chatType: true, isForum: true },
+    });
+    if (!source) {
+      throw new Error("This Telegram chat is not connected to the workspace.");
+    }
+    if (source.chatType === "channel" || source.chatType === "private") {
+      throw new Error("Channels and private chats do not have topics.");
+    }
+    const info = await inspectTelegramChat(data.chatId);
+    const selection = await resolveTelegramTopicSelection({
+      chatId: data.chatId,
+      chatType: source.chatType,
+      isForum: info.isForum,
+      username: info.username,
+      selection: data.selection,
+    });
+    await assertTopicAvailable({
+      workspaceId: board.workspaceId,
+      boardId: board.id,
+      chatId: data.chatId,
+      messageThreadId: selection.messageThreadId,
+    });
+    await prisma.telegramConnection.create({
+      data: {
+        workspaceId: board.workspaceId,
+        boardId: board.id,
+        chatId: data.chatId,
+        chatTitle: source.chatTitle,
+        chatType: source.chatType,
+        isForum: info.isForum,
+        messageThreadId: selection.messageThreadId,
+        topicName: selection.topicName,
+        createdById: user.id,
+      },
+    });
+    await notifyWorkspace(board.workspaceId, user.id);
+    revalidateTelegramPaths(board.workspaceId, board.id);
+    return undefined;
+  });
+}
+
+export async function clearTelegramBoardDestination(input: {
+  workspaceId: string;
+  boardId: string;
+}): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const data = z
+      .object({
+        workspaceId: z.string().min(1),
+        boardId: z.string().min(1),
+      })
+      .parse(input);
+    const { user, board } = await assertBoardAppearanceAccess(
+      data.boardId,
+      data.workspaceId,
+    );
+    await prisma.telegramConnection.deleteMany({
+      where: { workspaceId: board.workspaceId, boardId: board.id },
+    });
+    await notifyWorkspace(board.workspaceId, user.id);
+    revalidateTelegramPaths(board.workspaceId, board.id);
     return undefined;
   });
 }
@@ -645,32 +1041,29 @@ export async function deleteTelegramTemplate(
   });
 }
 
+export type BoardTelegramConnection = {
+  id: string;
+  boardId?: string | null;
+  chatId: string;
+  chatTitle: string | null;
+  topicName: string | null;
+  chatType: string;
+  isForum: boolean | null;
+  messageThreadId: number | null;
+  events: string[];
+  isActive: boolean;
+};
+
 export type BoardTelegramSettingsData = {
   workspaceId: string;
   boardId: string;
   canManage: boolean;
   telegramConfigured: boolean;
-  connections: Array<{
-    id: string;
-    chatTitle: string | null;
-    topicName: string | null;
-    chatType: string;
-    messageThreadId: number | null;
-    events: string[];
-    isActive: boolean;
-  }>;
+  connections: BoardTelegramConnection[];
+  workspaceConnections: BoardTelegramConnection[];
   workspaceDefaultConnections: number;
   telegramLinked: boolean;
-  boardConnections: Array<{
-    id: string;
-    boardId: string | null;
-    chatTitle: string | null;
-    topicName: string | null;
-    chatType: string;
-    messageThreadId: number | null;
-    events: string[];
-    isActive: boolean;
-  }>;
+  boardConnections: BoardTelegramConnection[];
   boardRoutes: Array<{ boardId: string; enabled: boolean }>;
 };
 
@@ -682,6 +1075,7 @@ export async function getBoardTelegramSettings(
     const { user, board, accessLevel } = await requireBoardAccess(id, "EDIT");
     const [
       connections,
+      workspaceConnections,
       boardConnections,
       boardRoutes,
       workspaceDefaultConnections,
@@ -692,54 +1086,80 @@ export async function getBoardTelegramSettings(
         orderBy: { createdAt: "asc" },
         select: {
           id: true,
+          boardId: true,
+          chatId: true,
           chatTitle: true,
           topicName: true,
           chatType: true,
+          isForum: true,
           messageThreadId: true,
           events: true,
           isActive: true,
         },
       }),
-        prisma.telegramConnection.findMany({
-          where: {
-            workspaceId: board.workspaceId,
-            boardId: { not: null },
-            isActive: true,
-          },
-          orderBy: { createdAt: "asc" },
-          select: {
-            id: true,
-            boardId: true,
-            chatTitle: true,
-            topicName: true,
-            chatType: true,
-            messageThreadId: true,
-            events: true,
-            isActive: true,
-          },
-        }),
-        prisma.telegramBoardRoute.findMany({
-          where: { workspaceId: board.workspaceId },
-          select: { boardId: true, enabled: true },
-        }),
-        prisma.telegramConnection.count({
-          where: {
-            workspaceId: board.workspaceId,
-            boardId: null,
-            isActive: true,
-          },
-        }),
-        prisma.telegramUserLink.findUnique({
-          where: { userId: user.id },
-          select: { telegramUserId: true },
-        }),
-      ]);
+      prisma.telegramConnection.findMany({
+        where: {
+          workspaceId: board.workspaceId,
+          boardId: null,
+          isActive: true,
+        },
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          boardId: true,
+          chatId: true,
+          chatTitle: true,
+          topicName: true,
+          chatType: true,
+          isForum: true,
+          messageThreadId: true,
+          events: true,
+          isActive: true,
+        },
+      }),
+      prisma.telegramConnection.findMany({
+        where: {
+          workspaceId: board.workspaceId,
+          boardId: { not: null },
+          isActive: true,
+        },
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          boardId: true,
+          chatId: true,
+          chatTitle: true,
+          topicName: true,
+          chatType: true,
+          isForum: true,
+          messageThreadId: true,
+          events: true,
+          isActive: true,
+        },
+      }),
+      prisma.telegramBoardRoute.findMany({
+        where: { workspaceId: board.workspaceId },
+        select: { boardId: true, enabled: true },
+      }),
+      prisma.telegramConnection.count({
+        where: {
+          workspaceId: board.workspaceId,
+          boardId: null,
+          isActive: true,
+        },
+      }),
+      prisma.telegramUserLink.findUnique({
+        where: { userId: user.id },
+        select: { telegramUserId: true },
+      }),
+    ]);
     return {
       workspaceId: board.workspaceId,
       boardId: board.id,
       canManage: board.createdById === user.id || accessLevel === "MANAGE",
       telegramConfigured: telegramConfigured(),
       connections,
+      workspaceConnections,
       boardConnections,
       boardRoutes,
       workspaceDefaultConnections,
