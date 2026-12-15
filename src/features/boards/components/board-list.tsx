@@ -620,14 +620,9 @@ export const SortableList = memo(function SortableList({
             ref={setEndRef}
             className={cn(
               "rounded-xl border border-transparent transition-colors",
-              cards.length === 0 && "grid min-h-16 place-items-center border-dashed border-border",
               isOver && "border-foreground/30 bg-foreground/5",
             )}
-          >
-            {cards.length === 0 && (
-              <span className="text-[11px] text-muted-foreground">Drop cards here</span>
-            )}
-          </div>
+          />
         </div>
       </ScrollArea>
 
