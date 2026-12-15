@@ -36,7 +36,7 @@ test("long lists scroll inside the column", async ({ page }) => {
       .first();
     const metrics = await list.evaluate((element) => {
       const viewport = element.querySelector<HTMLElement>(
-        '[data-slot="scroll-area-viewport"]',
+        '[data-slot="card-scroll"]',
       );
       if (!viewport) throw new Error("Missing card scroll area.");
       viewport.scrollTop = 240;
@@ -51,7 +51,7 @@ test("long lists scroll inside the column", async ({ page }) => {
 
     expect(metrics.listHeight).toBeLessThan(900);
     expect(metrics.scrollHeight).toBeGreaterThan(metrics.viewportHeight);
-    expect(metrics.overflowY).toBe("scroll");
+    expect(["auto", "scroll"]).toContain(metrics.overflowY);
     expect(metrics.scrollTop).toBeGreaterThan(0);
   } finally {
     await deleteWorkspace(page, workspaceId);

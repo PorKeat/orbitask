@@ -87,7 +87,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
 import { UserAvatar } from "@/components/user-avatar";
 import { archiveCard, createCard, updateCard } from "@/features/cards/actions";
@@ -593,7 +592,10 @@ export const SortableList = memo(function SortableList({
 
       {!collapsed && (
         <>
-      <ScrollArea className="min-h-0 flex-1">
+      <div
+        data-slot="card-scroll"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+      >
         <div className="space-y-2 px-2 py-1.5">
           <SortableContext
             items={cards.map((card) => card.id)}
@@ -624,7 +626,7 @@ export const SortableList = memo(function SortableList({
             )}
           />
         </div>
-      </ScrollArea>
+      </div>
 
       <div className="p-1.5 pt-0">
         {canEdit ? (
