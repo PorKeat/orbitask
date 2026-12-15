@@ -74,6 +74,12 @@ test("board flow step types apply dynamic labels and completion", async ({
     await flowDialog.getByRole("button", { name: "Create & apply" }).click();
     await expect(flowDialog.getByText("Board label")).toBeVisible();
     await flowDialog
+      .getByRole("combobox", { name: "Existing label behavior" })
+      .click();
+    await page
+      .getByRole("option", { name: "Replace with new label", exact: true })
+      .click();
+    await flowDialog
       .getByRole("button", { name: "Review / QA", exact: true })
       .click();
     await flowDialog.getByRole("button", { name: /^Issue/ }).click();
@@ -102,11 +108,14 @@ test("board flow step types apply dynamic labels and completion", async ({
         return {
           readyLabelId:
             workflowNodeForList(workflow, readyList.id)?.autoLabelId,
+          readyMode:
+            workflowNodeForList(workflow, readyList.id)?.autoLabelMode,
           reviewRole: workflowNodeForList(workflow, reviewList.id)?.role,
         };
       })
       .toEqual({
         readyLabelId: customLabelId,
+        readyMode: "replace",
         reviewRole: "issue",
       });
 
@@ -180,7 +189,7 @@ test("board flow step types apply dynamic labels and completion", async ({
     await expectCardState({
       listTitle: "Done",
       completed: true,
-      labels: ["Done"],
+      labels: [customLabel, "Done"],
     });
 
     await moveTo("Ready");

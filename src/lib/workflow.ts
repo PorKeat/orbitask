@@ -4,6 +4,8 @@ export type WorkflowNodeKind = "list" | "status";
 
 export type WorkflowNodeRole = "normal" | "done" | "issue" | "error";
 
+export type WorkflowNodeAutoLabelMode = "keep" | "replace";
+
 export type WorkflowNode = {
   id: string;
   label: string;
@@ -18,6 +20,12 @@ export type WorkflowNode = {
    * - undefined: use the default label for the step type (Done/Issue/Error)
    */
   autoLabelId?: string | null;
+  /**
+   * What happens to labels already on the card when it enters this step.
+   * - keep (default): keep existing labels and add the step label
+   * - replace: remove labels applied by other flow steps first
+   */
+  autoLabelMode?: WorkflowNodeAutoLabelMode;
   position: { x: number; y: number };
 };
 
@@ -306,6 +314,12 @@ function parseWorkflow(raw: unknown): BoardWorkflow | null {
         : node.autoLabelId === null
           ? null
           : undefined;
+    const autoLabelMode =
+      node.autoLabelMode === "replace"
+        ? "replace"
+        : node.autoLabelMode === "keep"
+          ? "keep"
+          : undefined;
     nodes.push({
       id: node.id,
       label: node.label,
@@ -314,6 +328,7 @@ function parseWorkflow(raw: unknown): BoardWorkflow | null {
       color: normalizeColor(node.color) ?? DEFAULT_COLOR,
       role: normalizeRole(node.role, node.isDone),
       ...(autoLabelId !== undefined ? { autoLabelId } : {}),
+      ...(autoLabelMode !== undefined ? { autoLabelMode } : {}),
       position: { x: pos.x, y: pos.y },
     });
   }

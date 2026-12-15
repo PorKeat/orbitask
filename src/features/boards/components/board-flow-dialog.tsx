@@ -102,6 +102,7 @@ import {
   type BoardWorkflow,
   type WorkflowList,
   type WorkflowNode,
+  type WorkflowNodeAutoLabelMode,
   type WorkflowNodeKind,
   type WorkflowNodeRole,
 } from "@/lib/workflow";
@@ -113,6 +114,7 @@ type FlowNodeData = {
   color: string;
   role: WorkflowNodeRole;
   autoLabelId?: string | null;
+  autoLabelMode?: WorkflowNodeAutoLabelMode;
 };
 
 type FlowNode = Node<FlowNodeData, "workflow">;
@@ -226,6 +228,9 @@ function WorkflowFlowNode({ id, data, selected }: NodeProps<FlowNode>) {
             <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
               <Tag className="size-3 shrink-0" />
               <span className="truncate">Label: {autoLabel.name}</span>
+              {data.autoLabelMode === "replace" && (
+                <span className="ml-auto shrink-0 font-medium">replace</span>
+              )}
             </div>
           )}
           <Handle
@@ -312,6 +317,7 @@ function toFlowNodes(workflow: BoardWorkflow): FlowNode[] {
       color: node.color,
       role: node.role,
       autoLabelId: node.autoLabelId,
+      autoLabelMode: node.autoLabelMode,
     },
     deletable: node.kind === "status",
   }));
@@ -336,6 +342,9 @@ function serialize(nodes: FlowNode[], edges: Edge[]): BoardWorkflow {
         role: node.data.role,
         ...(node.data.autoLabelId !== undefined
           ? { autoLabelId: node.data.autoLabelId }
+          : {}),
+        ...(node.data.autoLabelMode !== undefined
+          ? { autoLabelMode: node.data.autoLabelMode }
           : {}),
         position: node.position,
       }),
@@ -1321,8 +1330,44 @@ export function BoardFlowDialog({
                           ? "Moving a card here applies the label without completing it."
                           : selectedNode.data.role === "error"
                             ? "Marks a blocked or failed step and applies the label without completing the card."
-                            : "Moving a card here applies the selected label. The previous flow step's label is replaced."}
+                            : "Moving a card here applies the selected label."}
                     </p>
+                    <div className="space-y-1.5 pt-1.5">
+                      <Label htmlFor="workflow-node-auto-label-mode">
+                        Existing labels
+                      </Label>
+                      <Select
+                        value={selectedNode.data.autoLabelMode ?? "keep"}
+                        onValueChange={(value) =>
+                          updateSelected({
+                            autoLabelMode:
+                              value === "replace" ? "replace" : "keep",
+                          })
+                        }
+                      >
+                        <SelectTrigger
+                          id="workflow-node-auto-label-mode"
+                          size="sm"
+                          className="w-full"
+                          aria-label="Existing label behavior"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="keep">
+                            Keep existing labels
+                          </SelectItem>
+                          <SelectItem value="replace">
+                            Replace with new label
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <p className="text-[11px] leading-relaxed text-muted-foreground">
+                        {selectedNode.data.autoLabelMode === "replace"
+                          ? "Labels applied by other flow steps are removed before this step's label is added. Other labels stay."
+                          : "Default: existing labels are kept and this step's label is added. Nothing is removed."}
+                      </p>
+                    </div>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     <Button

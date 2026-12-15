@@ -159,6 +159,7 @@ describe("board workflow", () => {
             color: "#3B82F6",
             role: "normal",
             autoLabelId: "planning-label",
+            autoLabelMode: "replace",
             position: { x: 0, y: 0 },
           },
           {
@@ -169,6 +170,7 @@ describe("board workflow", () => {
             color: "#22C55E",
             role: "done",
             autoLabelId: null,
+            autoLabelMode: "keep",
             position: { x: 240, y: 0 },
           },
         ],
@@ -180,8 +182,14 @@ describe("board workflow", () => {
       workflow.nodes.find((node) => node.id === "list:backlog")?.autoLabelId,
     ).toBe("planning-label");
     expect(
+      workflow.nodes.find((node) => node.id === "list:backlog")?.autoLabelMode,
+    ).toBe("replace");
+    expect(
       workflow.nodes.find((node) => node.id === "list:done")?.autoLabelId,
     ).toBeNull();
+    expect(
+      workflow.nodes.find((node) => node.id === "list:done")?.autoLabelMode,
+    ).toBe("keep");
   });
 
   it("uses the saved virtual status before the list fallback", () => {

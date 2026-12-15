@@ -118,40 +118,52 @@ export async function resolveWorkflowNodeAutoLabelId(
 }
 
 /**
- * When a card moves between workflow steps, attach the destination step's
- * configured label and remove the source step's label when it differs. Labels
- * the user manages outside the flow are left untouched.
+ * When a card moves between workflow steps, apply the destination step's label.
+ * By default existing labels are kept. Steps configured with "replace" remove
+ * labels applied by other flow steps before adding their own label. Labels the
+ * user manages outside the flow are always left untouched.
  */
 export async function syncCardWorkflowAutoLabel(
   tx: WorkflowLabelTx,
   input: {
     cardId: string;
     boardId: string;
-    sourceNode: WorkflowNode | null;
+    workflow: BoardWorkflow;
     targetNode: WorkflowNode | null;
   },
 ) {
+  if (!input.targetNode) return null;
   const targetLabelId = await resolveWorkflowNodeAutoLabelId(
     tx,
     input.boardId,
     input.targetNode,
     { createDefault: true },
   );
-  const sourceLabelId =
-    input.sourceNode && input.sourceNode.id !== input.targetNode?.id
-      ? await resolveWorkflowNodeAutoLabelId(
-          tx,
-          input.boardId,
-          input.sourceNode,
-          { createDefault: false },
-        )
-      : null;
 
-  if (sourceLabelId && sourceLabelId !== targetLabelId) {
-    await tx.cardLabel.deleteMany({
-      where: { cardId: input.cardId, labelId: sourceLabelId },
-    });
+  if (input.targetNode.autoLabelMode === "replace") {
+    const flowLabelIds = new Set<string>();
+    for (const node of input.workflow.nodes) {
+      if (node.id === input.targetNode.id) continue;
+      const labelId = await resolveWorkflowNodeAutoLabelId(
+        tx,
+        input.boardId,
+        node,
+        { createDefault: false },
+      );
+      if (labelId && labelId !== targetLabelId) {
+        flowLabelIds.add(labelId);
+      }
+    }
+    if (flowLabelIds.size > 0) {
+      await tx.cardLabel.deleteMany({
+        where: {
+          cardId: input.cardId,
+          labelId: { in: [...flowLabelIds] },
+        },
+      });
+    }
   }
+
   if (targetLabelId) {
     await tx.cardLabel.createMany({
       data: [{ cardId: input.cardId, labelId: targetLabelId }],

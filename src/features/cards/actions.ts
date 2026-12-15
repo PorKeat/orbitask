@@ -505,7 +505,6 @@ export async function moveCard(input: {
       select: { id: true, title: true, color: true },
     });
     const workflow = normalizeWorkflow(card.board.workflow, lists);
-    const sourceNode = cardWorkflowNode(workflow, card);
     const workflowNode = workflowNodeForList(workflow, targetList.id);
     const outcome = resolveMoveCompletion(card, workflowNode);
 
@@ -524,7 +523,7 @@ export async function moveCard(input: {
       await syncCardWorkflowAutoLabel(tx, {
         cardId: card.id,
         boardId: card.boardId,
-        sourceNode,
+        workflow,
         targetNode: workflowNode,
       });
     });
@@ -660,7 +659,7 @@ export async function transitionCardWorkflow(input: {
       await syncCardWorkflowAutoLabel(tx, {
         cardId: card.id,
         boardId: card.boardId,
-        sourceNode: current,
+        workflow,
         targetNode: target,
       });
     });
@@ -1273,7 +1272,6 @@ export async function bulkUpdateCards(input: {
             });
             continue;
           }
-          const sourceNode = cardWorkflowNode(workflow, card);
           const outcome = resolveMoveCompletion(card, workflowNode);
           await tx.card.update({
             where: { id: card.id },
@@ -1289,7 +1287,7 @@ export async function bulkUpdateCards(input: {
           await syncCardWorkflowAutoLabel(tx, {
             cardId: card.id,
             boardId,
-            sourceNode,
+            workflow,
             targetNode: workflowNode,
           });
         }
@@ -1471,7 +1469,6 @@ export async function moveCardToEnd(input: {
       select: { id: true, title: true, color: true },
     });
     const workflow = normalizeWorkflow(card.board.workflow, lists);
-    const sourceNode = cardWorkflowNode(workflow, card);
     const workflowNode = workflowNodeForList(workflow, data.listId);
     const last = await prisma.card.findFirst({
       where: { listId: data.listId },
@@ -1505,7 +1502,7 @@ export async function moveCardToEnd(input: {
       await syncCardWorkflowAutoLabel(tx, {
         cardId: card.id,
         boardId: card.boardId,
-        sourceNode,
+        workflow,
         targetNode: workflowNode,
       });
     });

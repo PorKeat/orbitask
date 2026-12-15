@@ -95,6 +95,7 @@ const workflowNodeSchema = z.object({
   role: z.enum(["normal", "done", "issue", "error"]).optional(),
   isDone: z.boolean().optional(),
   autoLabelId: z.string().trim().min(1).max(120).nullable().optional(),
+  autoLabelMode: z.enum(["keep", "replace"]).optional(),
   position: z.object({
     x: z.number().finite(),
     y: z.number().finite(),
