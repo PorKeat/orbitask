@@ -35,3 +35,8 @@ export async function deleteWorkspace(page: Page, workspaceId: string) {
   await dialog.getByRole("button", { name: "Delete workspace" }).click();
   await page.waitForURL((url) => url.pathname === "/", { timeout: 30_000 });
 }
+
+export async function switchBoardView(page: Page, name: string) {
+  await page.getByRole("button", { name: /^View:/ }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}

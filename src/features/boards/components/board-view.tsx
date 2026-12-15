@@ -70,7 +70,6 @@ import { AvatarGroup } from "@/components/ui/avatar";
 import { UserAvatar } from "@/components/user-avatar";
 import { BoardHeader } from "@/features/boards/components/board-header";
 import { SortableList } from "@/features/boards/components/board-list";
-import { ViewSwitcher } from "@/features/boards/components/view-switcher";
 import { BacklogView } from "@/features/boards/components/views/backlog-view";
 import { CalendarView } from "@/features/boards/components/views/calendar-view";
 import { DashboardView } from "@/features/boards/components/views/dashboard-view";
@@ -585,6 +584,7 @@ export function BoardView({
           board={board}
           workflow={workflow}
           role={role}
+          view={view}
           canEdit={canEdit}
           canManage={canManageBoard}
           canInvite={
@@ -609,12 +609,6 @@ export function BoardView({
           archivedCards={archivedCards}
         />
       </div>
-
-      <ViewSwitcher
-        boardId={board.id}
-        active={view}
-        methodology={board.methodology}
-      />
 
       {view === "backlog" && (
         <BacklogView

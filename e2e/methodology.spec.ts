@@ -70,8 +70,9 @@ test("methodology profiles drive columns, views, WIP, and gates", async ({
     "Kanban Board",
     "Kanban — continuous flow",
   );
-  const views = page.getByRole("navigation", { name: "Board views" });
-  await expect(views.getByRole("link", { name: "Backlog" })).toHaveCount(0);
+  await page.getByRole("button", { name: /^View:/ }).click();
+  await expect(page.getByRole("menuitem", { name: "Backlog" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   const inProgress = page
     .locator(".kanban-list")
     .filter({ hasText: "In Progress" })
@@ -107,7 +108,9 @@ test("methodology profiles drive columns, views, WIP, and gates", async ({
     "Scrum Board",
     "Scrum — sprints and backlog",
   );
-  await expect(views.getByRole("link", { name: "Backlog" })).toBeVisible();
+  await page.getByRole("button", { name: /^View:/ }).click();
+  await expect(page.getByRole("menuitem", { name: "Backlog" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(
     page.locator(".kanban-list").filter({ hasText: "To Do" }).first(),
   ).toBeVisible();
@@ -119,11 +122,12 @@ test("methodology profiles drive columns, views, WIP, and gates", async ({
     "Waterfall Board",
     "Waterfall — phases and milestones",
   );
-  await expect(views.getByRole("link", { name: "Timeline" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
-  await expect(views.getByRole("link", { name: "Backlog" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "View: Timeline. Switch view" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /^View:/ }).click();
+  await expect(page.getByRole("menuitem", { name: "Backlog" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   await page.goto(`/b/${waterfallId}?view=board`);
   await addCard(page, "Requirements & Specification", "Phase One");
@@ -194,10 +198,9 @@ test("methodology profiles drive columns, views, WIP, and gates", async ({
     "Hybrid Board",
     "Hybrid — board plus milestones",
   );
-  await expect(views.getByRole("link", { name: "Timeline" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expect(
+    page.getByRole("button", { name: "View: Timeline. Switch view" }),
+  ).toBeVisible();
   await page.goto(`/b/${hybridId}?view=board`);
   await addCard(page, "Backlog", "Task One");
   await selectCards(page, ["Task One"]);

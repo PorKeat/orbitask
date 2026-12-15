@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef } from "react";
 import Link from "next/link";
 import {
   CalendarDays,
+  Check,
+  ChevronDown,
   Columns3,
   GanttChart,
   LayoutDashboard,
@@ -12,13 +13,17 @@ import {
   Table2,
 } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import {
-  navIndicatorTransition,
-  useActiveNavIndicator,
-} from "@/components/ui/use-active-nav-indicator";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { BoardViewMode } from "@/features/boards/types";
 import { methodologyLabel, methodologyProfile } from "@/lib/methodology";
-import { cn } from "@/lib/utils";
 
 const VIEWS: Array<{
   value: BoardViewMode;
@@ -34,7 +39,7 @@ const VIEWS: Array<{
   { value: "map", label: "Map", icon: Map },
 ];
 
-export function ViewSwitcher({
+export function ViewSwitcherDropdown({
   boardId,
   active,
   methodology,
@@ -49,60 +54,53 @@ export function ViewSwitcher({
   const visibleViews = available
     ? VIEWS.filter((view) => available.has(view.value))
     : VIEWS;
-  const switcherRef = useRef<HTMLDivElement | null>(null);
-  const { rect, ready } = useActiveNavIndicator(switcherRef, active);
+  const activeView =
+    visibleViews.find((view) => view.value === active) ?? visibleViews[0];
+  const ActiveIcon = activeView?.icon ?? Columns3;
 
   return (
-    <nav
-      aria-label="Board views"
-      className="liquid-chrome flex shrink-0 items-center gap-3 overflow-x-auto border-b px-2 py-2 sm:px-3"
-    >
-      <div
-        ref={switcherRef}
-        className="glass-control relative flex items-center gap-0.5 rounded-lg p-0.5"
-      >
-        {rect && (
-          <span
-            aria-hidden
-            className={cn(
-              "pointer-events-none absolute left-0 top-0 rounded-md bg-card shadow-sm ring-1 ring-border/70",
-              ready && navIndicatorTransition,
-            )}
-            style={{
-              width: rect.width,
-              height: rect.height,
-              opacity: ready ? 1 : 0,
-              transform: `translate3d(${rect.x}px, ${rect.y}px, 0)`,
-            }}
-          />
-        )}
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8 shrink-0 gap-1.5 rounded-lg bg-background/60 px-2 text-xs font-medium"
+          aria-label={`View: ${activeView?.label ?? "Board"}. Switch view`}
+          title="Switch board view"
+        >
+          <ActiveIcon className="size-3.5 text-muted-foreground" />
+          <span className="hidden sm:inline">{activeView?.label ?? "Board"}</span>
+          <ChevronDown className="size-3 text-muted-foreground" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-52">
+        <DropdownMenuLabel className="flex items-center justify-between gap-2">
+          <span>Board views</span>
+          {methodology && (
+            <span className="text-[10px] font-normal text-muted-foreground">
+              {methodologyLabel(methodology)}
+            </span>
+          )}
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
         {visibleViews.map((view) => {
           const Icon = view.icon;
           const selected = view.value === active;
           return (
-            <Link
-              key={view.value}
-              href={`/b/${boardId}?view=${view.value}`}
-              aria-current={selected ? "page" : undefined}
-              data-nav-active={selected ? "true" : undefined}
-              className={cn(
-                "relative z-10 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-                selected
-                  ? "text-foreground"
-                  : "text-muted-foreground hover:bg-background/60 hover:text-foreground",
-              )}
-            >
-              <Icon className="size-3.5" />
-              {view.label}
-            </Link>
+            <DropdownMenuItem key={view.value} asChild>
+              <Link
+                href={`/b/${boardId}?view=${view.value}`}
+                aria-current={selected ? "page" : undefined}
+                className="flex items-center gap-2"
+              >
+                <Icon className="size-4 text-muted-foreground" />
+                <span className="flex-1">{view.label}</span>
+                {selected && <Check className="size-3.5" />}
+              </Link>
+            </DropdownMenuItem>
           );
         })}
-      </div>
-      {methodology && (
-        <span className="ml-auto hidden shrink-0 rounded-md border border-border/60 bg-muted/30 px-2 py-1 text-[11px] font-medium text-muted-foreground sm:inline">
-          {methodologyLabel(methodology)}
-        </span>
-      )}
-    </nav>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

@@ -4,6 +4,7 @@ import {
   createWorkspace,
   deleteWorkspace,
   signIn,
+  switchBoardView,
   uniqueName,
 } from "./helpers";
 
@@ -31,7 +32,7 @@ test("methodology views, sprints, table, calendar, timeline, dashboard, and map"
   await composer.press("Enter");
 
   // Backlog: create, assign, start, and complete a sprint.
-  await page.getByRole("link", { name: "Backlog" }).click();
+  await switchBoardView(page, "Backlog");
   await page.waitForURL(/view=backlog/);
   await page.getByRole("button", { name: "New sprint" }).click();
   await page.locator("#sprint-name").fill("Sprint One");
@@ -56,7 +57,7 @@ test("methodology views, sprints, table, calendar, timeline, dashboard, and map"
   await expect(page.getByText("completed", { exact: true })).toBeVisible();
 
   // Table: edit priority and story points.
-  await page.getByRole("link", { name: "Table" }).click();
+  await switchBoardView(page, "Table");
   await page.waitForURL(/view=table/);
   const row = page.locator("tr").filter({ hasText: cardName });
   await row.getByRole("combobox").nth(1).click();
@@ -93,14 +94,14 @@ test("methodology views, sprints, table, calendar, timeline, dashboard, and map"
   await page.keyboard.press("Escape");
 
   // Calendar, timeline, dashboard, and map render real data.
-  await page.getByRole("link", { name: "Calendar" }).click();
+  await switchBoardView(page, "Calendar");
   await expect(page.getByText(cardName, { exact: true }).first()).toBeVisible();
-  await page.getByRole("link", { name: "Timeline" }).click();
+  await switchBoardView(page, "Timeline");
   await expect(page.getByText(cardName, { exact: true }).first()).toBeVisible();
-  await page.getByRole("link", { name: "Dashboard" }).click();
+  await switchBoardView(page, "Dashboard");
   await expect(page.getByText("Sprint burndown")).toBeVisible();
   await expect(page.getByText("Velocity")).toBeVisible();
-  await page.getByRole("link", { name: "Map" }).click();
+  await switchBoardView(page, "Map");
   await expect(
     page.getByRole("heading", { name: "Located cards" }),
   ).toBeVisible();
@@ -114,7 +115,11 @@ test("methodology views, sprints, table, calendar, timeline, dashboard, and map"
     .getByRole("option", { name: "Kanban — continuous flow" })
     .click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Kanban", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /^View:/ }).click();
+  await expect(
+    page.getByRole("menu").getByText("Kanban", { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
 
   await deleteWorkspace(page, workspaceId);
 });

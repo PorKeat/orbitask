@@ -44,6 +44,7 @@ import { BoardShareDialog } from "@/features/boards/components/board-share-dialo
 import type { BoardWorkflow } from "@/lib/workflow";
 import { BoardLogo } from "@/features/boards/components/board-logo";
 import { BoardTelegramDialog } from "@/features/integrations/components/telegram-settings";
+import { ViewSwitcherDropdown } from "@/features/boards/components/view-switcher";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -113,6 +114,7 @@ import {
   type BoardLabel,
   type BoardMember,
   type BoardSprint,
+  type BoardViewMode,
   type PresenceUser,
 } from "@/features/boards/types";
 import { PRIORITY_OPTIONS } from "@/lib/priorities";
@@ -171,6 +173,7 @@ export function BoardHeader({
   board,
   workflow,
   role,
+  view,
   canEdit = true,
   canManage: canManageProp,
   canInvite: canInviteProp,
@@ -191,6 +194,7 @@ export function BoardHeader({
   board: HeaderBoard;
   workflow: BoardWorkflow;
   role: Role;
+  view: BoardViewMode;
   canEdit?: boolean;
   canManage?: boolean;
   canInvite?: boolean;
@@ -442,6 +446,13 @@ export function BoardHeader({
                 )}
               </>
             )}
+          {!renaming && (
+            <ViewSwitcherDropdown
+              boardId={board.id}
+              active={view}
+              methodology={board.methodology}
+            />
+          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">

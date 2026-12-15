@@ -110,10 +110,9 @@ test("list settings, archive, duplicate, and board preferences", async ({
   await expect(page.getByText("Board preferences updated.")).toBeVisible();
 
   await page.goto(`/b/${boardId}`);
-  await expect(page.getByRole("link", { name: "Table" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expect(
+    page.getByRole("button", { name: "View: Table. Switch view" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Board menu" }).click();
   await page.getByRole("menuitem", { name: "Preferences" }).click();
   await expect(
