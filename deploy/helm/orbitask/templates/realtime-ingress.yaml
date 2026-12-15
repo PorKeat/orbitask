@@ -1,0 +1,33 @@
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "orbitask.fullname" . }}-realtime
+  labels:
+    {{- include "orbitask.labels" . | nindent 4 }}
+    app.kubernetes.io/component: realtime
+  annotations:
+    {{- toYaml .Values.ingress.annotations | nindent 4 }}
+    traefik.ingress.kubernetes.io/service.sticky.cookie: "true"
+    traefik.ingress.kubernetes.io/service.sticky.cookie.name: "orbitask_realtime"
+    traefik.ingress.kubernetes.io/service.sticky.cookie.secure: "true"
+    traefik.ingress.kubernetes.io/service.sticky.cookie.httpOnly: "true"
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  tls:
+    - hosts:
+        - {{ .Values.ingress.web.host | quote }}
+      secretName: {{ .Values.ingress.web.tlsSecret }}
+  rules:
+    - host: {{ .Values.ingress.web.host | quote }}
+      http:
+        paths:
+          - path: /realtime
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "orbitask.fullname" . }}-realtime
+                port:
+                  name: http
+{{- end }}

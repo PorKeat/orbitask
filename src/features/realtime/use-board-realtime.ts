@@ -62,7 +62,14 @@ export function useBoardRealtime({
         },
       });
 
-      socket.on("connect", () => setConnected(true));
+      let connectedOnce = false;
+      socket.on("connect", () => {
+        setConnected(true);
+        // After a deploy/reconnect, refresh once so events missed while the
+        // socket was offline are reflected in the board.
+        if (connectedOnce) eventHandler.current();
+        connectedOnce = true;
+      });
       socket.on("disconnect", () => setConnected(false));
       socket.on("presence", (users: PresenceUser[]) => {
         if (!cancelled) setPresence(users);

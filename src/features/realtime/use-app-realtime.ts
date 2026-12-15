@@ -54,7 +54,12 @@ export function useAppRealtime({
         },
       });
 
-      socket.on("connect", () => setConnected(true));
+      let connectedOnce = false;
+      socket.on("connect", () => {
+        setConnected(true);
+        if (connectedOnce) handler.current();
+        connectedOnce = true;
+      });
       socket.on("disconnect", () => setConnected(false));
       socket.on("workspace-event", (_event: WorkspaceEvent) => {
         if (cancelled) return;

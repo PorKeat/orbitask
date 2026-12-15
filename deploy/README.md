@@ -242,11 +242,14 @@ and `gitops_deploy_key` there as well.
 
 1. Confirm the production values file points at `ghcr.io/porkeat/orbitask`
    with a tested tag.
-2. Watch the Application:
+2. Watch the Application and rollout:
 
    ```bash
    argocd app get orbitask-prod
-   kubectl -n orbitask get pods,svc,ingress,pvc
+   kubectl -n orbitask rollout status deploy/orbitask-web
+   kubectl -n orbitask rollout status deploy/orbitask-realtime
+   kubectl -n orbitask rollout status deploy/orbitask-worker
+   kubectl -n orbitask get pods,svc,ingress,pdb,pvc -o wide
    ```
 
 3. Run the production smoke test: Keycloak login, create a workspace, board,
@@ -257,6 +260,34 @@ and `gitops_deploy_key` there as well.
    `RESEND_API_KEY`, and restart the worker after the sending domain has SPF,
    DKIM, and DMARC configured.
 5. Verify DNS, TLS, login, uploads, realtime, and email.
+
+### Zero-downtime rolling updates
+
+The chart defaults to two replicas each for `web`, `realtime`, and `worker`:
+
+- All three Deployments use `RollingUpdate` with `maxUnavailable: 0` and
+  `maxSurge: 1`, `minReadySeconds`, startup/readiness probes, and a `preStop`
+  sleep so Kubernetes removes the terminating pod from ingress endpoints before
+  the process receives `SIGTERM`.
+- Web and realtime pods drain active requests on `SIGTERM`; workers stop
+  claiming new outbox rows and finish the current row before exiting.
+- PodDisruptionBudgets keep at least one replica available for voluntary
+  disruptions, and preferred pod anti-affinity spreads replicas across nodes
+  when the cluster has capacity.
+- Realtime presence lives in the `RealtimePresence` Postgres table and syncs
+  between replicas with Postgres `NOTIFY`, so multiple realtime pods show the
+  same presence. Websocket/polling traffic uses Traefik sticky-cookie sessions.
+- Web ingress also uses a sticky-cookie session so an open browser tab keeps
+  talking to the same build while old pods are still running. Stale client
+  chunks recover with a one-time reload on chunk-load errors, and realtime
+  sockets refresh the board once after reconnecting.
+- Database migrations are a pre-deploy Argo sync hook. Keep migrations
+  backward-compatible (expand/contract) so old and new pods can run together
+  during the rollout.
+
+Node-level HA still requires cluster capacity on at least two schedulable
+nodes. PostgreSQL is currently a single StatefulSet; use a replicated Postgres
+deployment if database failover is also required.
 
 ## 10. Operations
 

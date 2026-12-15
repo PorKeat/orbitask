@@ -1,0 +1,15 @@
+{{- if .Values.realtime.podDisruptionBudget.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "orbitask.fullname" . }}-realtime
+  labels:
+    {{- include "orbitask.labels" . | nindent 4 }}
+    app.kubernetes.io/component: realtime
+spec:
+  minAvailable: {{ .Values.realtime.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "orbitask.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: realtime
+{{- end }}

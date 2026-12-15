@@ -57,6 +57,9 @@ async function sendWithResend(row: {
 }
 
 let running = false;
+let shuttingDown = false;
+let workerTimer: ReturnType<typeof setInterval> | null = null;
+let activeCycle: Promise<void> = Promise.resolve();
 
 async function processOutbox() {
   if (running) return;
@@ -78,6 +81,7 @@ async function processOutbox() {
     });
 
     for (const row of pending) {
+      if (shuttingDown) break;
       const claimed = await prisma.emailOutbox.updateMany({
         where: { id: row.id, status: "PENDING" },
         data: { status: "SENDING", scheduledAt: new Date() },
@@ -214,6 +218,7 @@ async function processTelegramOutbox() {
     });
 
     for (const row of pending) {
+      if (shuttingDown) break;
       const alertConfig = normalizeTelegramAlertConfig(
         row.connection.alertConfig,
       );
@@ -298,6 +303,11 @@ async function main() {
       response.end();
       return;
     }
+    if (shuttingDown) {
+      response.writeHead(503, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ status: "shutting-down" }));
+      return;
+    }
     try {
       await prisma.$queryRaw`SELECT 1`;
       response.writeHead(200, { "Content-Type": "application/json" });
@@ -315,21 +325,48 @@ async function main() {
   if (telegramToken) {
     console.log("Telegram outbox worker started.");
   }
-  await processOutbox();
-  await processTelegramOutbox();
-  setInterval(() => {
-    void processOutbox();
-    void processTelegramOutbox();
+
+  function queueCycle() {
+    activeCycle = activeCycle
+      .then(async () => {
+        if (shuttingDown) return;
+        await processOutbox();
+        if (shuttingDown) return;
+        await processTelegramOutbox();
+      })
+      .catch((error) => {
+        console.error("Worker cycle failed", error);
+      });
+    return activeCycle;
+  }
+
+  await queueCycle();
+  workerTimer = setInterval(() => {
+    void queueCycle();
   }, intervalMs);
 
-  process.on("SIGINT", () => {
+  async function shutdown(signal: string) {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`Worker received ${signal}, draining…`);
+    if (workerTimer) {
+      clearInterval(workerTimer);
+      workerTimer = null;
+    }
     healthServer.close();
-    void prisma.$disconnect().finally(() => process.exit(0));
-  });
-  process.on("SIGTERM", () => {
-    healthServer.close();
-    void prisma.$disconnect().finally(() => process.exit(0));
-  });
+    const forceExit = setTimeout(() => {
+      console.error("Worker drain timed out.");
+      process.exit(0);
+    }, 20_000);
+    forceExit.unref?.();
+    await activeCycle.catch(() => undefined);
+    clearTimeout(forceExit);
+    await prisma.$disconnect().catch(() => undefined);
+    process.exit(0);
+  }
+
+  process.on("SIGINT", () => void shutdown("SIGINT"));
+  process.on("SIGTERM", () => void shutdown("SIGTERM"));
 }
 
 main().catch(async (error) => {

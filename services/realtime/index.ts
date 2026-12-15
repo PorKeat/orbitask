@@ -1,5 +1,6 @@
 import "dotenv/config";
 
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { Client, Pool } from "pg";
 import { jwtVerify } from "jose";
@@ -8,13 +9,17 @@ import { Server } from "socket.io";
 const port = Number(process.env.REALTIME_PORT ?? 3001);
 const secret = process.env.REALTIME_TICKET_SECRET;
 const databaseUrl = process.env.DATABASE_URL;
+const instanceId =
+  process.env.REALTIME_INSTANCE_ID?.trim() ||
+  `${process.env.HOSTNAME || "realtime"}-${randomUUID().slice(0, 8)}`;
+const poolMax = Math.max(2, Number(process.env.REALTIME_DB_POOL_MAX ?? 5));
 
 if (!secret || !databaseUrl) {
   console.error("REALTIME_TICKET_SECRET and DATABASE_URL are required.");
   process.exit(1);
 }
 
-const pool = new Pool({ connectionString: databaseUrl });
+const pool = new Pool({ connectionString: databaseUrl, max: poolMax });
 
 type PresenceUser = {
   id: string;
@@ -22,12 +27,36 @@ type PresenceUser = {
   image: string | null;
 };
 
-const presence = new Map<string, Map<string, PresenceUser>>();
+type PresenceSignal = {
+  boardId?: string;
+};
 
-const httpServer = createServer((request, response) => {
-  if (request.url === "/health") {
+let shuttingDown = false;
+let listenerConnected = false;
+let listenerClient: Client | null = null;
+let listenerReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+const httpServer = createServer(async (request, response) => {
+  const pathname = request.url?.split("?")[0];
+  if (pathname === "/health") {
     response.writeHead(200, { "Content-Type": "text/plain" });
     response.end("ok");
+    return;
+  }
+  if (pathname === "/ready") {
+    if (shuttingDown || !listenerConnected) {
+      response.writeHead(503, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ status: "not-ready" }));
+      return;
+    }
+    try {
+      await pool.query("SELECT 1");
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ status: "ok" }));
+    } catch {
+      response.writeHead(503, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ status: "not-ready" }));
+    }
     return;
   }
   response.writeHead(404);
@@ -52,18 +81,61 @@ const io = new Server(httpServer, {
   },
 });
 
-function broadcastPresence(boardId: string) {
-  const sockets = presence.get(boardId);
-  if (!sockets) {
-    io.to(`board:${boardId}`).emit("presence", []);
-    return;
-  }
-  const unique = new Map<string, PresenceUser>();
-  for (const user of sockets.values()) {
-    unique.set(user.id, user);
-  }
-  io.to(`board:${boardId}`).emit("presence", Array.from(unique.values()));
+async function notifyPresence(boardId: string) {
+  await pool.query("SELECT pg_notify('presence_events', $1)", [
+    JSON.stringify({ boardId }),
+  ]);
 }
+
+async function readPresence(boardId: string): Promise<PresenceUser[]> {
+  const result = await pool.query<PresenceUser>(
+    `SELECT DISTINCT u.id, u.name, u.image
+     FROM "RealtimePresence" p
+     JOIN "User" u ON u.id = p."userId"
+     WHERE p."boardId" = $1
+       AND p."updatedAt" > NOW() - INTERVAL '90 seconds'
+     ORDER BY u.name NULLS LAST, u.id`,
+    [boardId],
+  );
+  return result.rows;
+}
+
+async function broadcastPresence(boardId: string) {
+  try {
+    const users = await readPresence(boardId);
+    io.to(`board:${boardId}`).emit("presence", users);
+  } catch (error) {
+    console.error("Failed to broadcast presence", error);
+  }
+}
+
+async function heartbeatPresence() {
+  if (shuttingDown) return;
+  try {
+    await pool.query(
+      `UPDATE "RealtimePresence"
+       SET "updatedAt" = NOW()
+       WHERE "instanceId" = $1`,
+      [instanceId],
+    );
+    const stale = await pool.query<{ boardId: string }>(
+      `DELETE FROM "RealtimePresence"
+       WHERE "updatedAt" < NOW() - INTERVAL '75 seconds'
+       RETURNING "boardId"`,
+    );
+    const boards = new Set(stale.rows.map((row) => row.boardId));
+    for (const boardId of boards) {
+      await notifyPresence(boardId);
+    }
+  } catch (error) {
+    console.error("Presence heartbeat failed", error);
+  }
+}
+
+const heartbeatTimer = setInterval(() => {
+  void heartbeatPresence();
+}, 20_000);
+heartbeatTimer.unref?.();
 
 io.use(async (socket, next) => {
   try {
@@ -80,9 +152,24 @@ io.use(async (socket, next) => {
       const result = await pool.query(
         `SELECT u.id, u.name, u.image
          FROM "User" u
-         JOIN "WorkspaceMember" wm ON wm."userId" = u.id
-         JOIN "Board" b ON b."workspaceId" = wm."workspaceId"
-         WHERE u.id = $1 AND b.id = $2
+         JOIN "Board" b ON b.id = $2 AND b."archivedAt" IS NULL
+         LEFT JOIN "WorkspaceMember" wm
+           ON wm."workspaceId" = b."workspaceId" AND wm."userId" = u.id
+         LEFT JOIN "BoardMember" bm
+           ON bm."boardId" = b.id AND bm."userId" = u.id
+         WHERE u.id = $1
+           AND (
+             b.visibility = 'PUBLIC'
+             OR bm.id IS NOT NULL
+             OR (
+               wm.id IS NOT NULL
+               AND (
+                 b.visibility = 'WORKSPACE'
+                 OR wm.role IN ('OWNER', 'ADMIN')
+                 OR b."createdById" = u.id
+               )
+             )
+           )
          LIMIT 1`,
         [userId, boardId],
       );
@@ -118,20 +205,38 @@ io.on("connection", (socket) => {
   }
 
   const room = `board:${boardId}`;
-
   socket.join(room);
 
-  let sockets = presence.get(boardId);
-  if (!sockets) {
-    sockets = new Map();
-    presence.set(boardId, sockets);
-  }
-  sockets.set(socket.id, user);
-  broadcastPresence(boardId);
+  const registration = pool
+    .query(
+      `INSERT INTO "RealtimePresence"
+         ("socketId", "instanceId", "boardId", "userId", "updatedAt")
+       VALUES ($1, $2, $3, $4, NOW())
+       ON CONFLICT ("instanceId", "socketId")
+       DO UPDATE SET "updatedAt" = NOW()`,
+      [socket.id, instanceId, boardId, user.id],
+    )
+    .then(async () => {
+      await notifyPresence(boardId);
+      socket.emit("presence", await readPresence(boardId));
+    })
+    .catch((error) => {
+      console.error("Failed to register presence", error);
+    });
 
   socket.on("disconnect", () => {
-    presence.get(boardId)?.delete(socket.id);
-    broadcastPresence(boardId);
+    void registration.finally(() =>
+      pool
+        .query(
+          `DELETE FROM "RealtimePresence"
+           WHERE "instanceId" = $1 AND "socketId" = $2`,
+          [instanceId, socket.id],
+        )
+        .then(() => notifyPresence(boardId))
+        .catch((error) => {
+          console.error("Failed to remove presence", error);
+        }),
+    );
   });
 });
 
@@ -215,8 +320,18 @@ function queueBoardEvent(payload: RealtimePayload) {
   pendingBoardEvents.set(boardId, { payload: merged, timer });
 }
 
+function scheduleListenerReconnect() {
+  if (shuttingDown || listenerReconnectTimer) return;
+  listenerReconnectTimer = setTimeout(() => {
+    listenerReconnectTimer = null;
+    void connectListener();
+  }, 1000);
+}
+
 async function startListener() {
+  if (shuttingDown) return;
   const listener = new Client({ connectionString: databaseUrl });
+  listenerClient = listener;
   listener.on("error", (error) => {
     console.error("Realtime listener error", error);
   });
@@ -224,17 +339,39 @@ async function startListener() {
   await listener.query("LISTEN board_events");
   await listener.query("LISTEN workspace_events");
   await listener.query("LISTEN user_events");
+  await listener.query("LISTEN presence_events");
+  listenerConnected = true;
+
+  try {
+    const staleOwn = await pool.query<{ boardId: string }>(
+      `DELETE FROM "RealtimePresence"
+       WHERE "instanceId" = $1
+       RETURNING "boardId"`,
+      [instanceId],
+    );
+    for (const boardId of new Set(staleOwn.rows.map((row) => row.boardId))) {
+      await notifyPresence(boardId);
+    }
+  } catch (error) {
+    console.error("Failed to clear stale presence", error);
+  }
+
   listener.on("end", () => {
+    listenerConnected = false;
+    if (listenerClient === listener) listenerClient = null;
+    if (shuttingDown) return;
     console.warn("Realtime listener disconnected. Reconnecting…");
-    setTimeout(() => {
-      startListener().catch((error) =>
-        console.error("Realtime listener reconnect failed", error),
-      );
-    }, 1000);
+    scheduleListenerReconnect();
   });
   listener.on("notification", async (message) => {
     if (!message.payload) return;
     try {
+      if (message.channel === "presence_events") {
+        const signal = JSON.parse(message.payload) as PresenceSignal;
+        if (signal.boardId) await broadcastPresence(signal.boardId);
+        return;
+      }
+
       const payload = JSON.parse(message.payload) as RealtimePayload;
 
       if (message.channel === "workspace_events") {
@@ -262,20 +399,63 @@ async function startListener() {
       console.error("Bad realtime event payload", error);
     }
   });
-  console.log("Listening for board_events");
+  console.log("Listening for board events and presence");
+}
+
+async function connectListener() {
+  try {
+    await startListener();
+  } catch (error) {
+    listenerConnected = false;
+    console.error("Failed to start realtime listener", error);
+    scheduleListenerReconnect();
+  }
 }
 
 httpServer.listen(port, () => {
-  console.log(`Realtime service listening on http://localhost:${port}`);
+  console.log(
+    `Realtime service ${instanceId} listening on http://localhost:${port}`,
+  );
 });
 
-let shuttingDown = false;
 async function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log("Realtime service shutting down…");
+  clearInterval(heartbeatTimer);
+  if (listenerReconnectTimer) {
+    clearTimeout(listenerReconnectTimer);
+    listenerReconnectTimer = null;
+  }
+  for (const pending of pendingBoardEvents.values()) {
+    clearTimeout(pending.timer);
+  }
+  pendingBoardEvents.clear();
+
+  io.disconnectSockets(true);
   io.close();
-  httpServer.close();
+
+  const listener = listenerClient;
+  listenerClient = null;
+  listenerConnected = false;
+  try {
+    const rows = await pool.query<{ boardId: string }>(
+      `DELETE FROM "RealtimePresence"
+       WHERE "instanceId" = $1
+       RETURNING "boardId"`,
+      [instanceId],
+    );
+    for (const boardId of new Set(rows.rows.map((row) => row.boardId))) {
+      await notifyPresence(boardId);
+    }
+  } catch (error) {
+    console.error("Failed to clear presence on shutdown", error);
+  }
+  try {
+    await listener?.end();
+  } catch {
+    // Listener is already closed.
+  }
   await pool.end().catch(() => undefined);
   process.exit(0);
 }
@@ -283,6 +463,4 @@ async function shutdown() {
 process.on("SIGINT", () => void shutdown());
 process.on("SIGTERM", () => void shutdown());
 
-startListener().catch((error) => {
-  console.error("Failed to start realtime listener", error);
-});
+void connectListener();

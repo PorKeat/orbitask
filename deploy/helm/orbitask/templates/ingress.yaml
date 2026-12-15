@@ -7,7 +7,11 @@ metadata:
     {{- include "orbitask.labels" . | nindent 4 }}
   annotations:
     {{- toYaml .Values.ingress.annotations | nindent 4 }}
-    argocd.argoproj.io/sync-wave: "3"
+    traefik.ingress.kubernetes.io/service.sticky.cookie: "true"
+    traefik.ingress.kubernetes.io/service.sticky.cookie.name: "orbitask_web"
+    traefik.ingress.kubernetes.io/service.sticky.cookie.secure: "true"
+    traefik.ingress.kubernetes.io/service.sticky.cookie.httpOnly: "true"
+    argocd.argoproj.io/sync-wave: "4"
 spec:
   ingressClassName: {{ .Values.ingress.className }}
   tls:
@@ -18,13 +22,6 @@ spec:
     - host: {{ .Values.ingress.web.host | quote }}
       http:
         paths:
-          - path: /realtime
-            pathType: Prefix
-            backend:
-              service:
-                name: {{ include "orbitask.fullname" . }}-realtime
-                port:
-                  name: http
           - path: /
             pathType: Prefix
             backend:
