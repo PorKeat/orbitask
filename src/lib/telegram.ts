@@ -50,12 +50,7 @@ export function telegramWebhookSecret() {
     .digest("hex");
 }
 
-export function escapeTelegramHtml(value: string) {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
-}
+export { escapeTelegramHtml } from "@/lib/telegram-format";
 
 export type TelegramApiResponse<T = unknown> = {
   ok: boolean;

@@ -28,6 +28,7 @@ import {
   telegramAppUrl,
   telegramConfigured,
 } from "@/lib/telegram";
+import { buildTelegramAlertText } from "@/lib/telegram-format";
 import {
   isValidTelegramTimeZone,
   normalizeTelegramAlertConfig,
@@ -450,35 +451,21 @@ export async function testTelegramAlertSettings(input: {
     const events = normalizeTelegramEvents(data.events);
     const workspaceName = connection.workspace.name;
     const boardName = connection.board?.name ?? "Sample board";
-    const contextLine = escapeTelegramHtml(`${workspaceName} › ${boardName}`);
-    const actionLine = config.includeActor
-      ? "<b>Alice</b> created this card"
-      : "New card created";
-    const metaLine = config.includeMeta
-      ? "High priority · Due Dec 18"
-      : null;
-    const commentLine = config.includeComment
-      ? "<blockquote>Looks good — shipping this today.</blockquote>"
-      : null;
     const previewNote = `<i>Preview · ${events.length} alert type${events.length === 1 ? "" : "s"} enabled${config.quietHours.enabled ? ` · quiet hours ${config.quietHours.start}–${config.quietHours.end}` : ""}</i>`;
-    const text =
-      config.format === "DETAILED"
-        ? [
-            `<b>Sample card</b>\n${contextLine}`,
-            [actionLine, metaLine, commentLine, previewNote]
-              .filter(Boolean)
-              .join("\n"),
-          ]
-            .filter(Boolean)
-            .join("\n\n")
-        : [
-            `<b>Sample card</b>\n${contextLine} · ${actionLine}`,
-            [metaLine, commentLine, previewNote]
-              .filter(Boolean)
-              .join("\n"),
-          ]
-            .filter(Boolean)
-            .join("\n\n");
+    const text = `${buildTelegramAlertText({
+      format: config.format,
+      title: "Sample card",
+      boardName: workspaceName,
+      listTitle: boardName,
+      actorName: "Alice",
+      actionWithActor: "created this card",
+      actionWithoutActor: "New card created",
+      includeActor: config.includeActor,
+      meta: ["Priority: High", "Due: Dec 18"],
+      includeMeta: config.includeMeta,
+      comment: "Looks good — shipping this today.",
+      includeComment: config.includeComment,
+    })}\n\n${previewNote}`;
     const appUrl = telegramAppUrl();
     const result = await sendTelegramMessage({
       chatId: connection.chatId,

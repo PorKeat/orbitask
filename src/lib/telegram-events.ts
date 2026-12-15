@@ -3,7 +3,8 @@ import "server-only";
 import { Prisma, type AuditEvent } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
-import { escapeTelegramHtml, telegramAppUrl } from "@/lib/telegram";
+import { telegramAppUrl } from "@/lib/telegram";
+import { buildTelegramAlertText } from "@/lib/telegram-format";
 import {
   normalizeTelegramAlertConfig,
   telegramMoveAlertMatches,
@@ -276,39 +277,21 @@ export async function enqueueTelegramAuditEvent(event: AuditEventInput) {
 
     await prisma.telegramOutbox.createMany({
       data: eligibleRecipients.map(({ connection, eventType, config }) => {
-        const titleLine = `<b>${escapeTelegramHtml(card.title)}</b>`;
-        const contextLine = escapeTelegramHtml(
-          `${board.name} › ${listTitle}`,
-        );
         const actionCopy = actionTexts(event.action, eventType, telegram);
-        const actionLine = config.includeActor
-          ? `<b>${escapeTelegramHtml(actorName)}</b> ${escapeTelegramHtml(actionCopy.withActor)}`
-          : escapeTelegramHtml(actionCopy.withoutActor);
-        const metaLine =
-          config.includeMeta && meta.length > 0
-            ? escapeTelegramHtml(meta.join(" · "))
-            : null;
-        const commentLine =
-          config.includeComment && commentExcerpt
-            ? `<blockquote>${escapeTelegramHtml(commentExcerpt)}</blockquote>`
-            : null;
-
-        const text =
-          config.format === "DETAILED"
-            ? [
-                `${titleLine}\n${contextLine}`,
-                [actionLine, metaLine, commentLine]
-                  .filter(Boolean)
-                  .join("\n"),
-              ]
-                .filter(Boolean)
-                .join("\n\n")
-            : [
-                `${titleLine}\n${contextLine} · ${actionLine}`,
-                [metaLine, commentLine].filter(Boolean).join("\n"),
-              ]
-                .filter(Boolean)
-                .join("\n\n");
+        const text = buildTelegramAlertText({
+          format: config.format,
+          title: card.title,
+          boardName: board.name,
+          listTitle,
+          actorName,
+          actionWithActor: actionCopy.withActor,
+          actionWithoutActor: actionCopy.withoutActor,
+          includeActor: config.includeActor,
+          meta,
+          includeMeta: config.includeMeta,
+          comment: commentExcerpt,
+          includeComment: config.includeComment,
+        });
         const replyMarkup = config.includeLinks
           ? ({
               inline_keyboard: [
