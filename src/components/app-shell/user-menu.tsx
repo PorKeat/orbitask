@@ -15,6 +15,7 @@ import {
   Rows3,
   Settings,
   Sun,
+  UserRound,
 } from "lucide-react";
 
 import { CreateWorkspaceDialog } from "@/features/workspaces/components/create-workspace-dialog";
@@ -77,6 +78,12 @@ export function UserMenu({
           </DropdownMenuLabel>
 
           <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <Link href="/profile">
+              <UserRound className="size-4" />
+              Profile
+            </Link>
+          </DropdownMenuItem>
           <DropdownMenuItem asChild>
             <Link href="/my-work">
               <ListChecks className="size-4" />

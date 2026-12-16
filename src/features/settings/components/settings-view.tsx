@@ -9,7 +9,7 @@ import { getNotificationPreferences } from "@/lib/notifications";
 import { getUserWorkspaces } from "@/lib/queries";
 
 const DESCRIPTIONS: Record<SettingsSection, string> = {
-  profile: "Your identity in Orbitask, managed through Keycloak.",
+  profile: "Update how you appear to teammates, including your display name and photo.",
   appearance: "Choose how Orbitask looks and moves on this device.",
   notifications: "Choose in-app and email notification preferences.",
   workspaces: "Open workspace settings and manage team defaults.",

@@ -35,4 +35,11 @@ test("topbar help, notifications, and account menu actions", async ({ page }) =>
     page.getByRole("dialog").getByText("Create a workspace"),
   ).toBeVisible();
   await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Open account menu" }).click();
+  await page.getByRole("menuitem", { name: "Profile" }).click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(
+    page.getByRole("heading", { name: "Profile", exact: true }),
+  ).toBeVisible();
 });

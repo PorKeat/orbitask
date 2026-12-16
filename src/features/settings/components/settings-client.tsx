@@ -15,13 +15,14 @@ import {
   Sun,
 } from "lucide-react";
 
-import { UserAvatar, WorkspaceAvatar } from "@/components/user-avatar";
+import { WorkspaceAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useDensity } from "@/components/density-provider";
 import { usePreferences } from "@/components/preferences-provider";
 import { useTheme } from "@/components/theme-provider";
 import { updateNotificationPreferences } from "@/features/notifications/actions";
+import { ProfileEditor } from "@/features/profile/components/profile-editor";
 import { setThemeWithTransition } from "@/lib/theme";
 import type { NotificationPreferences } from "@/lib/notifications";
 import type { CurrentUser } from "@/lib/types";
@@ -329,19 +330,9 @@ export function SettingsClient({
       {section === "profile" && (
       <Section
         title="Profile"
-        description="Your identity comes from Keycloak and is shown across your workspaces."
+        description="Update how you appear to teammates across Orbitask."
       >
-        <div className="flex items-center gap-3">
-          <UserAvatar name={user.name} image={user.image} size="lg" />
-          <div className="min-w-0">
-            <p className="truncate text-sm font-medium">
-              {user.name ?? "Your account"}
-            </p>
-            <p className="truncate text-xs text-muted-foreground">
-              {user.email ?? "No email"}
-            </p>
-          </div>
-        </div>
+        <ProfileEditor user={user} />
       </Section>
       )}
 
