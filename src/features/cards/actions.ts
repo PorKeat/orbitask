@@ -1111,6 +1111,19 @@ async function loadChecklist(checklistId: string) {
   return checklist;
 }
 
+async function loadChecklistItem(itemId: string) {
+  const item = await prisma.checklistItem.findUnique({
+    where: { id: itemId },
+    include: {
+      checklist: {
+        include: { card: { select: { id: true, boardId: true } } },
+      },
+    },
+  });
+  if (!item) throw new Error("Checklist item not found.");
+  return item;
+}
+
 export async function createChecklist(input: {
   cardId: string;
   title: string;
@@ -1153,6 +1166,54 @@ export async function deleteChecklist(
   });
 }
 
+export async function updateChecklist(input: {
+  checklistId: string;
+  title: string;
+}): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const data = z
+      .object({
+        checklistId: z.string().min(1),
+        title: z.string().trim().min(1, "Checklist title is required").max(120),
+      })
+      .parse(input);
+    const checklist = await loadChecklist(data.checklistId);
+    const { user } = await requireBoardAccess(checklist.card.boardId);
+    await prisma.checklist.update({
+      where: { id: checklist.id },
+      data: { title: data.title },
+    });
+    await notifyBoard(checklist.card.boardId, user.id);
+    return undefined;
+  });
+}
+
+export async function updateChecklistItem(input: {
+  itemId: string;
+  content: string;
+}): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const data = z
+      .object({
+        itemId: z.string().min(1),
+        content: z
+          .string()
+          .trim()
+          .min(1, "Item text is required")
+          .max(300),
+      })
+      .parse(input);
+    const item = await loadChecklistItem(data.itemId);
+    const { user } = await requireBoardAccess(item.checklist.card.boardId);
+    await prisma.checklistItem.update({
+      where: { id: item.id },
+      data: { content: data.content },
+    });
+    await notifyBoard(item.checklist.card.boardId, user.id);
+    return undefined;
+  });
+}
+
 export async function addChecklistItem(input: {
   checklistId: string;
   content: string;
@@ -1191,11 +1252,7 @@ export async function toggleChecklistItem(input: {
     const data = z
       .object({ itemId: z.string().min(1), done: z.boolean() })
       .parse(input);
-    const item = await prisma.checklistItem.findUnique({
-      where: { id: data.itemId },
-      include: { checklist: { include: { card: { select: { boardId: true } } } } },
-    });
-    if (!item) throw new Error("Checklist item not found.");
+    const item = await loadChecklistItem(data.itemId);
     const { user } = await requireBoardAccess(item.checklist.card.boardId);
     await prisma.checklistItem.update({
       where: { id: item.id },
@@ -1210,11 +1267,7 @@ export async function deleteChecklistItem(
   itemId: string,
 ): Promise<ActionResult<undefined>> {
   return safeAction(async () => {
-    const item = await prisma.checklistItem.findUnique({
-      where: { id: itemId },
-      include: { checklist: { include: { card: { select: { boardId: true } } } } },
-    });
-    if (!item) throw new Error("Checklist item not found.");
+    const item = await loadChecklistItem(itemId);
     const { user } = await requireBoardAccess(item.checklist.card.boardId);
     await prisma.checklistItem.delete({ where: { id: item.id } });
     await notifyBoard(item.checklist.card.boardId, user.id);

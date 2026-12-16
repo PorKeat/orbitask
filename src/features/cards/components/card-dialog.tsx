@@ -150,6 +150,8 @@ import {
   toggleCardWatch,
   toggleChecklistItem,
   updateCard,
+  updateChecklist,
+  updateChecklistItem,
 } from "@/features/cards/actions";
 import { CardCover } from "@/features/cards/components/card-cover";
 import { CardWorkflowActions } from "@/features/cards/components/card-workflow-actions";
@@ -453,6 +455,12 @@ export function CardDialog({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [addingChecklist, setAddingChecklist] = useState(false);
   const [checklistTitle, setChecklistTitle] = useState("");
+  const [editingChecklistId, setEditingChecklistId] = useState<string | null>(
+    null,
+  );
+  const [checklistEditTitle, setChecklistEditTitle] = useState("");
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [itemEditContent, setItemEditContent] = useState("");
   const [itemDrafts, setItemDrafts] = useState<Record<string, string>>({});
   const [commentBody, setCommentBody] = useState("");
   const [mentionOpen, setMentionOpen] = useState(false);
@@ -990,6 +998,7 @@ export function CardDialog({
   }
 
   function removeChecklist(checklistId: string) {
+    if (editingChecklistId === checklistId) cancelChecklistEdit();
     patchCard((current) => ({
       ...current,
       checklists: current.checklists.filter(
@@ -1000,6 +1009,7 @@ export function CardDialog({
   }
 
   function removeItem(itemId: string) {
+    if (editingItemId === itemId) cancelItemEdit();
     patchCard((current) => ({
       ...current,
       checklists: current.checklists.map((checklist) => ({
@@ -1008,6 +1018,79 @@ export function CardDialog({
       })),
     }));
     syncCard(() => deleteChecklistItem(itemId));
+  }
+
+  function startChecklistEdit(checklistId: string, title: string) {
+    setAddingChecklist(false);
+    setEditingItemId(null);
+    setItemEditContent("");
+    setEditingChecklistId(checklistId);
+    setChecklistEditTitle(title);
+  }
+
+  function cancelChecklistEdit() {
+    setEditingChecklistId(null);
+    setChecklistEditTitle("");
+  }
+
+  function saveChecklistTitle(checklistId: string) {
+    const title = checklistEditTitle.trim();
+    if (!title) {
+      toast.error("Checklist title is required.");
+      return;
+    }
+    const checklist = card.checklists.find((entry) => entry.id === checklistId);
+    if (!checklist) {
+      cancelChecklistEdit();
+      return;
+    }
+    if (title === checklist.title) {
+      cancelChecklistEdit();
+      return;
+    }
+    patchCard((current) => ({
+      ...current,
+      checklists: current.checklists.map((entry) =>
+        entry.id === checklistId ? { ...entry, title } : entry,
+      ),
+    }));
+    cancelChecklistEdit();
+    syncCard(() => updateChecklist({ checklistId, title }));
+  }
+
+  function startItemEdit(itemId: string, content: string) {
+    setEditingChecklistId(null);
+    setChecklistEditTitle("");
+    setEditingItemId(itemId);
+    setItemEditContent(content);
+  }
+
+  function cancelItemEdit() {
+    setEditingItemId(null);
+    setItemEditContent("");
+  }
+
+  function saveItemContent(itemId: string, currentContent: string) {
+    const content = itemEditContent.trim();
+    if (!content) {
+      toast.error("Item text is required.");
+      return;
+    }
+    if (content === currentContent) {
+      cancelItemEdit();
+      return;
+    }
+    patchCard((current) => ({
+      ...current,
+      checklists: current.checklists.map((checklist) => ({
+        ...checklist,
+        items: checklist.items.map((item) =>
+          item.id === itemId ? { ...item, content } : item,
+        ),
+      })),
+    }));
+    cancelItemEdit();
+    syncCard(() => updateChecklistItem({ itemId, content }));
   }
 
   function toggleItem(itemId: string, done: boolean) {
@@ -1174,6 +1257,17 @@ export function CardDialog({
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             (event.currentTarget as HTMLDivElement | null)?.focus();
+          }}
+          onEscapeKeyDown={(event) => {
+            if (editingChecklistId) {
+              event.preventDefault();
+              cancelChecklistEdit();
+              return;
+            }
+            if (editingItemId) {
+              event.preventDefault();
+              cancelItemEdit();
+            }
           }}
           className="h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0 sm:h-[min(92dvh,900px)] sm:max-w-[1120px]"
           onPaste={handlePaste}
@@ -2619,22 +2713,91 @@ export function CardDialog({
                           className="rounded-lg border border-border/60 bg-muted/15 p-3"
                         >
                           <div className="flex items-start gap-2">
-                            <div className="min-w-0 flex-1">
-                              <p className="text-sm font-medium">{checklist.title}</p>
-                              <p className="text-[11px] text-muted-foreground">
-                                {done} of {checklist.items.length} complete
-                              </p>
-                            </div>
-                            {canEdit && (
-                              <Button
-                                variant="ghost"
-                                size="icon-xs"
-                                aria-label="Delete checklist"
-                                onClick={() => removeChecklist(checklist.id)}
-                                disabled={pending}
-                              >
-                                <Trash2 className="size-3.5 text-muted-foreground" />
-                              </Button>
+                            {editingChecklistId === checklist.id ? (
+                              <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                                <Input
+                                  value={checklistEditTitle}
+                                  onChange={(event) =>
+                                    setChecklistEditTitle(event.target.value)
+                                  }
+                                  placeholder="Checklist title"
+                                  aria-label="Checklist title"
+                                  maxLength={120}
+                                  autoFocus
+                                  className="h-8 min-w-0 flex-1 text-xs"
+                                  onKeyDown={(event) => {
+                                    if (event.key === "Enter") {
+                                      event.preventDefault();
+                                      saveChecklistTitle(checklist.id);
+                                    }
+                                    if (event.key === "Escape") {
+                                      event.preventDefault();
+                                      event.stopPropagation();
+                                      cancelChecklistEdit();
+                                    }
+                                  }}
+                                />
+                                <Button
+                                  size="sm"
+                                  className="h-8 shrink-0"
+                                  aria-label="Save checklist title"
+                                  onClick={() =>
+                                    saveChecklistTitle(checklist.id)
+                                  }
+                                  disabled={!checklistEditTitle.trim()}
+                                >
+                                  Save
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  className="h-8 w-8 shrink-0"
+                                  aria-label="Cancel checklist title edit"
+                                  onClick={cancelChecklistEdit}
+                                >
+                                  <X className="size-4" />
+                                </Button>
+                              </div>
+                            ) : (
+                              <>
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-sm font-medium">
+                                    {checklist.title}
+                                  </p>
+                                  <p className="text-[11px] text-muted-foreground">
+                                    {done} of {checklist.items.length} complete
+                                  </p>
+                                </div>
+                                {canEdit && (
+                                  <div className="flex shrink-0 items-center gap-0.5">
+                                    <Button
+                                      variant="ghost"
+                                      size="icon-xs"
+                                      aria-label={`Edit checklist ${checklist.title}`}
+                                      onClick={() =>
+                                        startChecklistEdit(
+                                          checklist.id,
+                                          checklist.title,
+                                        )
+                                      }
+                                      disabled={pending}
+                                    >
+                                      <Pencil className="size-3.5 text-muted-foreground" />
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon-xs"
+                                      aria-label="Delete checklist"
+                                      onClick={() =>
+                                        removeChecklist(checklist.id)
+                                      }
+                                      disabled={pending}
+                                    >
+                                      <Trash2 className="size-3.5 text-muted-foreground" />
+                                    </Button>
+                                  </div>
+                                )}
+                              </>
                             )}
                           </div>
 
@@ -2663,26 +2826,95 @@ export function CardDialog({
                                   disabled={!canEdit || pending}
                                   aria-label={item.content}
                                 />
-                                <span
-                                  className={cn(
-                                    "flex-1 text-sm",
-                                    item.done &&
-                                      "text-muted-foreground line-through",
-                                  )}
-                                >
-                                  {item.content}
-                                </span>
-                                {canEdit && (
-                                  <Button
-                                    variant="ghost"
-                                    size="icon-xs"
-                                    className="opacity-0 group-hover:opacity-100"
-                                    aria-label="Delete item"
-                                    onClick={() => removeItem(item.id)}
-                                    disabled={pending}
-                                  >
-                                    <X className="size-3.5" />
-                                  </Button>
+                                {editingItemId === item.id ? (
+                                  <div className="flex min-w-0 flex-1 items-center gap-1">
+                                    <Input
+                                      value={itemEditContent}
+                                      onChange={(event) =>
+                                        setItemEditContent(event.target.value)
+                                      }
+                                      aria-label="Checklist item text"
+                                      maxLength={300}
+                                      autoFocus
+                                      className="h-7 min-w-0 flex-1 bg-background/70 text-xs"
+                                      onKeyDown={(event) => {
+                                        if (event.key === "Enter") {
+                                          event.preventDefault();
+                                          saveItemContent(
+                                            item.id,
+                                            item.content,
+                                          );
+                                        }
+                                        if (event.key === "Escape") {
+                                          event.preventDefault();
+                                          event.stopPropagation();
+                                          cancelItemEdit();
+                                        }
+                                      }}
+                                    />
+                                    <Button
+                                      variant="ghost"
+                                      size="icon-xs"
+                                      className="size-7 shrink-0"
+                                      aria-label="Save checklist item"
+                                      onClick={() =>
+                                        saveItemContent(item.id, item.content)
+                                      }
+                                      disabled={!itemEditContent.trim()}
+                                    >
+                                      <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon-xs"
+                                      className="size-7 shrink-0"
+                                      aria-label="Cancel checklist item edit"
+                                      onClick={cancelItemEdit}
+                                    >
+                                      <X className="size-3.5" />
+                                    </Button>
+                                  </div>
+                                ) : (
+                                  <>
+                                    <span
+                                      className={cn(
+                                        "flex-1 text-sm",
+                                        item.done &&
+                                          "text-muted-foreground line-through",
+                                      )}
+                                    >
+                                      {item.content}
+                                    </span>
+                                    {canEdit && (
+                                      <div className="flex shrink-0 items-center gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+                                        <Button
+                                          variant="ghost"
+                                          size="icon-xs"
+                                          className="size-7"
+                                          aria-label={`Edit item ${item.content}`}
+                                          onClick={() =>
+                                            startItemEdit(
+                                              item.id,
+                                              item.content,
+                                            )
+                                          }
+                                          disabled={pending}
+                                        >
+                                          <Pencil className="size-3.5 text-muted-foreground" />
+                                        </Button>
+                                        <Button
+                                          variant="ghost"
+                                          size="icon-xs"
+                                          className="size-7"
+                                          aria-label="Delete item"
+                                          onClick={() => removeItem(item.id)}
+                                          disabled={pending}
+                                        >
+                                          <X className="size-3.5 text-muted-foreground" />
+                                        </Button>
+                                      </div>
+                                    )}
+                                  </>
                                 )}
                               </div>
                             ))}
