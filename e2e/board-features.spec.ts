@@ -139,6 +139,12 @@ test("board settings, labels, lists, and every card action", async ({ page }) =>
   const assignMe = page.getByRole("button", { name: "Assign to me" });
   if (await assignMe.count()) {
     await assignMe.click();
+    await expect(
+      page.getByRole("button", { name: "Unassign all" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Unassign all" }).click();
+    await dialog.getByRole("button", { name: "Edit assignees" }).click();
+    await page.getByRole("button", { name: "Assign to me" }).click();
     await page.waitForTimeout(700);
   }
   await page.keyboard.press("Escape");

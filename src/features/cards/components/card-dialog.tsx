@@ -40,6 +40,7 @@ import {
   Pencil,
   Plus,
   Repeat,
+  Search,
   Send,
   ShieldCheck,
   SlidersHorizontal,
@@ -91,6 +92,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -136,6 +139,7 @@ import {
   addCardDependency,
   addChecklistItem,
   archiveCard,
+  clearCardMembers,
   createChecklist,
   deleteCard,
   deleteChecklist,
@@ -161,7 +165,7 @@ import {
   type BoardWorkflow,
 } from "@/lib/workflow";
 import { readableOn } from "@/lib/covers";
-import { format, formatDistanceToNow } from "date-fns";
+import { format, formatDistanceToNow, addDays } from "date-fns";
 import { addComment, deleteComment } from "@/features/comments/actions";
 import { formatDueDate, isOverdue } from "@/lib/format";
 import { enqueueOfflineMutation } from "@/lib/offline-queue";
@@ -242,6 +246,14 @@ function numericCoordinate(value: string) {
   if (!value.trim()) return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
+}
+
+function focusAtEnd(input: HTMLInputElement) {
+  requestAnimationFrame(() => {
+    if (document.activeElement === input) {
+      input.setSelectionRange(input.value.length, input.value.length);
+    }
+  });
 }
 
 const RECURRENCE_LABELS: Record<string, string> = {
@@ -449,9 +461,8 @@ export function CardDialog({
   const [lightboxIndex, setLightboxIndex] = useState(-1);
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
+  const [memberSearch, setMemberSearch] = useState("");
   const [dueOpen, setDueOpen] = useState(false);
-  const [priorityOpen, setPriorityOpen] = useState(false);
-  const [repeatOpen, setRepeatOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [addingChecklist, setAddingChecklist] = useState(false);
   const [checklistTitle, setChecklistTitle] = useState("");
@@ -769,6 +780,10 @@ export function CardDialog({
     );
   }
 
+  function setDueInDays(days: number) {
+    setDue(addDays(new Date(), days));
+  }
+
   function clearDue() {
     setDueOpen(false);
     patchCard((current) => ({ ...current, dueAt: null }));
@@ -776,7 +791,6 @@ export function CardDialog({
   }
 
   function setPriority(priority: (typeof PRIORITY_OPTIONS)[number]["value"]) {
-    setPriorityOpen(false);
     patchCard((current) => ({ ...current, priority }));
     syncCard(() => updateCard({ cardId: card.id, priority }));
   }
@@ -804,7 +818,6 @@ export function CardDialog({
   ] as const;
 
   function setRecurrence(recurrence: (typeof RECURRENCE_OPTIONS)[number]["value"]) {
-    setRepeatOpen(false);
     patchCard((current) => ({ ...current, recurrence }));
     syncCard(() => updateCard({ cardId: card.id, recurrence }));
   }
@@ -941,6 +954,13 @@ export function CardDialog({
       }));
     }
     syncCard(() => toggleCardMember({ cardId: card.id, userId }));
+  }
+
+  function clearMembers() {
+    setMembersOpen(false);
+    setMemberSearch("");
+    patchCard((current) => ({ ...current, members: [] }));
+    syncCard(() => clearCardMembers(card.id));
   }
 
   function toggleWatching() {
@@ -1183,17 +1203,38 @@ export function CardDialog({
       .catch(() => toast.error("Could not copy the card link."));
   }
 
+  function scrollToSection(id: string) {
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    const run = () => {
+      document.getElementById(id)?.scrollIntoView({
+        block: "start",
+        behavior: reduced ? "auto" : "smooth",
+      });
+    };
+    requestAnimationFrame(() => requestAnimationFrame(run));
+  }
+
   function openChecklist() {
     if (!canEdit) return;
     setAddingChecklist(true);
-    requestAnimationFrame(() => {
-      document.getElementById("card-checklists")?.scrollIntoView({
-        block: "start",
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "auto"
-          : "smooth",
-      });
-    });
+    scrollToSection("card-checklists");
+  }
+
+  function openChecklistChip() {
+    if (!canEdit) return;
+    if (card.checklists.length === 0) {
+      openChecklist();
+      return;
+    }
+    setAddingChecklist(false);
+    scrollToSection("card-checklists");
+  }
+
+  function openRelationships() {
+    setShowMoreFields(true);
+    scrollToSection("card-relationships");
   }
 
   const checklistTotal = card.checklists.reduce(
@@ -1205,6 +1246,14 @@ export function CardDialog({
       total + checklist.items.filter((item) => item.done).length,
     0,
   );
+  const blockerCount = details?.dependencies?.blockers.length ?? 0;
+  const blockingCount = details?.dependencies?.blocking.length ?? 0;
+  const memberQuery = memberSearch.trim().toLowerCase();
+  const visibleMembers = memberQuery
+    ? members.filter((member) =>
+        (member.user.name ?? "").toLowerCase().includes(memberQuery),
+      )
+    : members;
   const workflowNode = cardWorkflowNode(workflow, card);
   const workflowStepType = workflowNode?.stepType;
   const showHeaderStatusBadge = Boolean(
@@ -1214,7 +1263,11 @@ export function CardDialog({
       workflowStepType.id !== "standard",
   );
   const propertyChip =
-    "inline-flex h-7 items-center gap-1.5 rounded-md border border-border/80 bg-background px-2 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
+    "inline-flex h-8 max-w-full items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 sm:h-7";
+  const propertyChipIdle =
+    "border-border/75 bg-background/55 text-muted-foreground hover:bg-muted/40 hover:text-foreground";
+  const propertyChipActive =
+    "border-foreground/15 bg-muted/55 text-foreground hover:bg-muted/70";
 
   function handleOpenChange(next: boolean) {
     if (next) {
@@ -1548,15 +1601,20 @@ export function CardDialog({
                   <PopoverTrigger asChild>
                     <button
                       type="button"
-                      className={propertyChip}
+                      className={cn(
+                        propertyChip,
+                        card.labels.length > 0
+                          ? propertyChipActive
+                          : propertyChipIdle,
+                      )}
                       aria-label="Edit labels"
                     >
                       <Tag className="size-3.5 shrink-0 text-muted-foreground" />
                       {card.labels.length === 0 ? (
-                        <span className="text-muted-foreground">Labels</span>
+                        <span>Labels</span>
                       ) : (
-                        <span className="flex items-center gap-1">
-                          <span className="flex -space-x-0.5">
+                        <span className="flex min-w-0 items-center gap-1">
+                          <span className="flex shrink-0 -space-x-0.5">
                             {card.labels.slice(0, 3).map(({ label }) => (
                               <span
                                 key={label.id}
@@ -1565,14 +1623,14 @@ export function CardDialog({
                               />
                             ))}
                           </span>
-                          <span>
+                          <span className="truncate">
                             {card.labels.length === 1
                               ? card.labels[0].label.name
                               : `${card.labels.length} labels`}
                           </span>
                         </span>
                       )}
-                      <ChevronDown className="size-3 text-muted-foreground/70" />
+                      <ChevronDown className="size-3 shrink-0 text-muted-foreground/70" />
                     </button>
                   </PopoverTrigger>
                   <PopoverContent align="start" className="w-[320px] gap-0 p-3">
@@ -1590,16 +1648,27 @@ export function CardDialog({
                   </PopoverContent>
                 </Popover>
 
-                <Popover open={membersOpen} onOpenChange={setMembersOpen}>
+                <Popover
+                  open={membersOpen}
+                  onOpenChange={(open) => {
+                    setMembersOpen(open);
+                    if (!open) setMemberSearch("");
+                  }}
+                >
                   <PopoverTrigger asChild>
                     <button
                       type="button"
-                      className={propertyChip}
+                      className={cn(
+                        propertyChip,
+                        card.members.length > 0
+                          ? propertyChipActive
+                          : propertyChipIdle,
+                      )}
                       aria-label="Edit assignees"
                     >
                       <Users className="size-3.5 shrink-0 text-muted-foreground" />
                       {card.members.length === 0 ? (
-                        <span className="text-muted-foreground">Assign</span>
+                        <span>Assign</span>
                       ) : (
                         <span className="flex -space-x-1">
                           {card.members.slice(0, 3).map(({ user }) => (
@@ -1618,15 +1687,42 @@ export function CardDialog({
                           )}
                         </span>
                       )}
-                      <ChevronDown className="size-3 text-muted-foreground/70" />
+                      <ChevronDown className="size-3 shrink-0 text-muted-foreground/70" />
                     </button>
                   </PopoverTrigger>
                   <PopoverContent align="start" className="w-64">
-                    <p className="mb-2 text-xs font-medium text-muted-foreground">
-                      Assign members
-                    </p>
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <p className="text-xs font-medium text-muted-foreground">
+                        Assign members
+                      </p>
+                      {card.members.length > 0 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          className="h-6 px-1.5 text-[11px] text-muted-foreground"
+                          onClick={clearMembers}
+                        >
+                          Unassign all
+                        </Button>
+                      )}
+                    </div>
+                    {members.length > 6 && (
+                      <div className="relative mb-2">
+                        <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                          value={memberSearch}
+                          onChange={(event) =>
+                            setMemberSearch(event.target.value)
+                          }
+                          placeholder="Search members…"
+                          aria-label="Search members"
+                          className="h-8 pl-7 text-xs"
+                        />
+                      </div>
+                    )}
                     <div className="max-h-56 space-y-1 overflow-y-auto">
-                      {members.map((member) => {
+                      {visibleMembers.map((member) => {
                         const active = card.members.some(
                           (entry) => entry.userId === member.user.id,
                         );
@@ -1652,6 +1748,11 @@ export function CardDialog({
                           </button>
                         );
                       })}
+                      {visibleMembers.length === 0 && (
+                        <p className="px-2 py-4 text-center text-xs text-muted-foreground">
+                          No matching members.
+                        </p>
+                      )}
                     </div>
                     {!card.members.some(
                       (entry) => entry.userId === currentUser.id,
@@ -1669,11 +1770,16 @@ export function CardDialog({
                   </PopoverContent>
                 </Popover>
 
-                <Popover open={priorityOpen} onOpenChange={setPriorityOpen}>
-                  <PopoverTrigger asChild>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
                     <button
                       type="button"
-                      className={propertyChip}
+                      className={cn(
+                        propertyChip,
+                        card.priority === "NONE"
+                          ? propertyChipIdle
+                          : priorityMeta(card.priority).chip,
+                      )}
                       aria-label="Edit priority"
                     >
                       <Flag className="size-3.5 shrink-0 text-muted-foreground" />
@@ -1685,45 +1791,40 @@ export function CardDialog({
                           )}
                         />
                       )}
-                      <span
-                        className={cn(
-                          card.priority === "NONE" && "text-muted-foreground",
-                        )}
-                      >
+                      <span>
                         {card.priority === "NONE"
                           ? "Priority"
                           : priorityMeta(card.priority).label}
                       </span>
-                      <ChevronDown className="size-3 text-muted-foreground/70" />
+                      <ChevronDown className="size-3 shrink-0 text-muted-foreground/70" />
                     </button>
-                  </PopoverTrigger>
-                  <PopoverContent align="start" className="w-48 p-1">
-                    {PRIORITY_OPTIONS.map((priority) => (
-                      <button
-                        key={priority.value}
-                        type="button"
-                        onClick={() => setPriority(priority.value)}
-                        className={cn(
-                          "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted",
-                          card.priority === priority.value && "bg-muted",
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            "size-2 shrink-0 rounded-full",
-                            priority.dot,
-                          )}
-                        />
-                        <span className="flex-1 text-left">
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-48">
+                    <DropdownMenuRadioGroup
+                      value={card.priority}
+                      onValueChange={(value) =>
+                        setPriority(
+                          value as (typeof PRIORITY_OPTIONS)[number]["value"],
+                        )
+                      }
+                    >
+                      {PRIORITY_OPTIONS.map((priority) => (
+                        <DropdownMenuRadioItem
+                          key={priority.value}
+                          value={priority.value}
+                        >
+                          <span
+                            className={cn(
+                              "size-2 shrink-0 rounded-full",
+                              priority.dot,
+                            )}
+                          />
                           {priority.label}
-                        </span>
-                        {card.priority === priority.value && (
-                          <Check className="size-3.5" />
-                        )}
-                      </button>
-                    ))}
-                  </PopoverContent>
-                </Popover>
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
 
                 <Popover open={dueOpen} onOpenChange={setDueOpen}>
                   <PopoverTrigger asChild>
@@ -1731,10 +1832,13 @@ export function CardDialog({
                       type="button"
                       className={cn(
                         propertyChip,
-                        dueDate &&
-                          isOverdue(dueDate) &&
-                          !card.completed &&
-                          "border-rose-500/30 bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 dark:text-rose-300",
+                        dueDate
+                          ? dueDate &&
+                            isOverdue(dueDate) &&
+                            !card.completed
+                            ? "border-rose-500/30 bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 dark:text-rose-300"
+                            : propertyChipActive
+                          : propertyChipIdle,
                       )}
                       aria-label="Edit due date"
                     >
@@ -1751,12 +1855,38 @@ export function CardDialog({
                       {dueDate ? (
                         formatDueDate(dueDate)
                       ) : (
-                        <span className="text-muted-foreground">Due date</span>
+                        <span>Due date</span>
                       )}
-                      <ChevronDown className="size-3 text-muted-foreground/70" />
+                      <ChevronDown className="size-3 shrink-0 text-muted-foreground/70" />
                     </button>
                   </PopoverTrigger>
                   <PopoverContent align="start" className="w-auto p-0">
+                    <div className="flex items-center gap-1 border-b border-border/70 p-2">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => setDueInDays(0)}
+                      >
+                        Today
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => setDueInDays(1)}
+                      >
+                        Tomorrow
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => setDueInDays(7)}
+                      >
+                        Next week
+                      </Button>
+                    </div>
                     <Calendar
                       mode="single"
                       selected={dueDate}
@@ -1781,19 +1911,20 @@ export function CardDialog({
                   </PopoverContent>
                 </Popover>
 
-                <Popover open={repeatOpen} onOpenChange={setRepeatOpen}>
-                  <PopoverTrigger asChild>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
                     <button
                       type="button"
-                      className={propertyChip}
+                      className={cn(
+                        propertyChip,
+                        card.recurrence === "NONE"
+                          ? propertyChipIdle
+                          : propertyChipActive,
+                      )}
                       aria-label="Edit recurrence"
                     >
                       <Repeat className="size-3.5 shrink-0 text-muted-foreground" />
-                      <span
-                        className={cn(
-                          card.recurrence === "NONE" && "text-muted-foreground",
-                        )}
-                      >
+                      <span>
                         {card.recurrence === "NONE"
                           ? "Repeat"
                           : card.recurrence === "DAILY"
@@ -1802,28 +1933,77 @@ export function CardDialog({
                               ? "Weekly"
                               : "Monthly"}
                       </span>
-                      <ChevronDown className="size-3 text-muted-foreground/70" />
+                      <ChevronDown className="size-3 shrink-0 text-muted-foreground/70" />
                     </button>
-                  </PopoverTrigger>
-                  <PopoverContent align="start" className="w-52 p-1">
-                    {RECURRENCE_OPTIONS.map((option) => (
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-52">
+                    <DropdownMenuRadioGroup
+                      value={card.recurrence}
+                      onValueChange={(value) =>
+                        setRecurrence(
+                          value as (typeof RECURRENCE_OPTIONS)[number]["value"],
+                        )
+                      }
+                    >
+                      {RECURRENCE_OPTIONS.map((option) => (
+                        <DropdownMenuRadioItem
+                          key={option.value}
+                          value={option.value}
+                        >
+                          {option.label}
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+
+                {profile.features.milestones && milestones.length > 0 && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
                       <button
-                        key={option.value}
                         type="button"
-                        onClick={() => setRecurrence(option.value)}
                         className={cn(
-                          "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted",
-                          card.recurrence === option.value && "bg-muted",
+                          propertyChip,
+                          card.milestoneId
+                            ? propertyChipActive
+                            : propertyChipIdle,
                         )}
+                        aria-label="Edit milestone"
                       >
-                        <span className="flex-1 text-left">{option.label}</span>
-                        {card.recurrence === option.value && (
-                          <Check className="size-3.5" />
-                        )}
+                        <Diamond className="size-3.5 shrink-0 text-muted-foreground" />
+                        <span className="truncate">
+                          {milestones.find(
+                            (milestone) => milestone.id === card.milestoneId,
+                          )?.name ?? "Milestone"}
+                        </span>
+                        <ChevronDown className="size-3 shrink-0 text-muted-foreground/70" />
                       </button>
-                    ))}
-                  </PopoverContent>
-                </Popover>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="w-56">
+                      <DropdownMenuRadioGroup
+                        value={card.milestoneId ?? "__none"}
+                        onValueChange={(value) =>
+                          saveCardField({
+                            cardId: card.id,
+                            milestoneId: value === "__none" ? null : value,
+                          })
+                        }
+                      >
+                        <DropdownMenuRadioItem value="__none">
+                          No milestone
+                        </DropdownMenuRadioItem>
+                        {milestones.map((milestone) => (
+                          <DropdownMenuRadioItem
+                            key={milestone.id}
+                            value={milestone.id}
+                          >
+                            {milestone.name}
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
 
                 {profile.features.sprints && (
                   <>
@@ -1831,20 +2011,21 @@ export function CardDialog({
                   <PopoverTrigger asChild>
                     <button
                       type="button"
-                      className={propertyChip}
+                      className={cn(
+                        propertyChip,
+                        card.storyPoints !== null
+                          ? propertyChipActive
+                          : propertyChipIdle,
+                      )}
                       aria-label="Edit story points"
                     >
                       <Hash className="size-3.5 shrink-0 text-muted-foreground" />
-                      <span
-                        className={cn(
-                          card.storyPoints === null && "text-muted-foreground",
-                        )}
-                      >
+                      <span>
                         {card.storyPoints === null
                           ? "Points"
                           : `${card.storyPoints} pts`}
                       </span>
-                      <ChevronDown className="size-3 text-muted-foreground/70" />
+                      <ChevronDown className="size-3 shrink-0 text-muted-foreground/70" />
                     </button>
                   </PopoverTrigger>
                   <PopoverContent align="start" className="w-44 p-1">
@@ -1886,18 +2067,17 @@ export function CardDialog({
                   <PopoverTrigger asChild>
                     <button
                       type="button"
-                      className={propertyChip}
+                      className={cn(
+                        propertyChip,
+                        card.sprint ? propertyChipActive : propertyChipIdle,
+                      )}
                       aria-label="Edit sprint"
                     >
                       <ListTree className="size-3.5 shrink-0 text-muted-foreground" />
-                      <span
-                        className={cn(
-                          !card.sprint && "text-muted-foreground",
-                        )}
-                      >
+                      <span className="max-w-32 truncate">
                         {card.sprint?.name ?? "Sprint"}
                       </span>
-                      <ChevronDown className="size-3 text-muted-foreground/70" />
+                      <ChevronDown className="size-3 shrink-0 text-muted-foreground/70" />
                     </button>
                   </PopoverTrigger>
                   <PopoverContent align="start" className="w-56 p-1">
@@ -1961,20 +2141,19 @@ export function CardDialog({
                   <PopoverTrigger asChild>
                     <button
                       type="button"
-                      className={propertyChip}
+                      className={cn(
+                        propertyChip,
+                        card.startDate ? propertyChipActive : propertyChipIdle,
+                      )}
                       aria-label="Edit start date"
                     >
                       <CirclePlay className="size-3.5 shrink-0 text-muted-foreground" />
-                      <span
-                        className={cn(
-                          !card.startDate && "text-muted-foreground",
-                        )}
-                      >
+                      <span>
                         {card.startDate
                           ? format(new Date(card.startDate), "MMM d")
                           : "Start"}
                       </span>
-                      <ChevronDown className="size-3 text-muted-foreground/70" />
+                      <ChevronDown className="size-3 shrink-0 text-muted-foreground/70" />
                     </button>
                   </PopoverTrigger>
                   <PopoverContent align="start" className="w-auto p-0">
@@ -2007,35 +2186,77 @@ export function CardDialog({
                   </PopoverContent>
                 </Popover>
 
+                {(blockerCount > 0 || blockingCount > 0) && (
+                  <button
+                    type="button"
+                    className={cn(
+                      propertyChip,
+                      "border-amber-500/30 bg-amber-500/10 text-amber-800 hover:bg-amber-500/15 dark:text-amber-200",
+                    )}
+                    onClick={openRelationships}
+                    aria-label={
+                      blockerCount > 0
+                        ? `Blocked by ${blockerCount}${blockingCount > 0 ? `, blocking ${blockingCount}` : ""}. Show dependencies`
+                        : `Blocking ${blockingCount}. Show dependencies`
+                    }
+                  >
+                    <Link2 className="size-3.5 shrink-0" />
+                    <span className="truncate">
+                      {blockerCount > 0
+                        ? `Blocked by ${blockerCount}`
+                        : `Blocking ${blockingCount}`}
+                      {blockerCount > 0 && blockingCount > 0
+                        ? ` · Blocking ${blockingCount}`
+                        : ""}
+                    </span>
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  className={propertyChip}
-                  onClick={openChecklist}
-                  aria-label={addingChecklist ? "Jump to checklist" : "Add checklist"}
+                  className={cn(
+                    propertyChip,
+                    card.checklists.length > 0
+                      ? propertyChipActive
+                      : propertyChipIdle,
+                  )}
+                  onClick={openChecklistChip}
+                  aria-label={
+                    card.checklists.length === 0
+                      ? addingChecklist
+                        ? "Jump to checklist"
+                        : "Add checklist"
+                      : checklistTotal > 0
+                        ? `Checklist, ${checklistDone} of ${checklistTotal} complete`
+                        : "Checklist"
+                  }
                 >
                   <CheckSquare className="size-3.5 shrink-0 text-muted-foreground" />
-                  <span>Checklist</span>
+                  <span>
+                    {checklistTotal > 0
+                      ? `Checklist ${checklistDone}/${checklistTotal}`
+                      : "Checklist"}
+                  </span>
                 </button>
 
                 <button
                   type="button"
-                  className={propertyChip}
+                  className={cn(
+                    propertyChip,
+                    attachments.length > 0
+                      ? propertyChipActive
+                      : propertyChipIdle,
+                  )}
                   onClick={() => dropzone.open()}
                   aria-label="Add attachment"
                 >
                   <Paperclip className="size-3.5 shrink-0 text-muted-foreground" />
-                  <span>Attachment</span>
-                </button>
-
-                {checklistTotal > 0 && (
-                  <span
-                    className="inline-flex h-7 items-center gap-1.5 px-1 text-[11px] text-muted-foreground"
-                    aria-label={`${checklistDone} of ${checklistTotal} checklist items complete`}
-                  >
-                    <CheckSquare className="size-3.5" />
-                    {checklistDone}/{checklistTotal}
+                  <span>
+                    {attachments.length > 0
+                      ? `Attachment ${attachments.length}`
+                      : "Attachment"}
                   </span>
-                )}
+                </button>
 
                 {savedFlash === "title" && (
                   <span className="text-[11px] text-emerald-700 dark:text-emerald-400">
@@ -2450,7 +2671,7 @@ export function CardDialog({
                   )}
                 </section>
 
-                <section>
+                <section id="card-relationships">
                   <h3 className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold">
                     <ListTree className="size-4 text-muted-foreground" />
                     Relationships
@@ -2682,14 +2903,28 @@ export function CardDialog({
                         autoFocus
                         className="h-8 text-xs"
                         onKeyDown={(event) => {
-                          if (event.key === "Enter") addChecklist();
-                          if (event.key === "Escape") setAddingChecklist(false);
+                          if (
+                            event.nativeEvent.isComposing ||
+                            event.keyCode === 229
+                          ) {
+                            return;
+                          }
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            addChecklist();
+                          }
+                          if (event.key === "Escape") {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            setAddingChecklist(false);
+                            setChecklistTitle("");
+                          }
                         }}
                       />
                       <Button
                         size="sm"
                         onClick={addChecklist}
-                        disabled={pending}
+                        disabled={pending || !checklistTitle.trim()}
                         aria-label="Add checklist"
                       >
                         Add
@@ -2697,7 +2932,10 @@ export function CardDialog({
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => setAddingChecklist(false)}
+                        onClick={() => {
+                          setAddingChecklist(false);
+                          setChecklistTitle("");
+                        }}
                       >
                         Cancel
                       </Button>
@@ -2714,7 +2952,21 @@ export function CardDialog({
                         >
                           <div className="flex items-start gap-2">
                             {editingChecklistId === checklist.id ? (
-                              <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                              <div
+                                className="flex min-w-0 flex-1 items-center gap-1.5"
+                                onBlur={(event) => {
+                                  const next = event.relatedTarget as Node | null;
+                                  if (
+                                    next &&
+                                    event.currentTarget.contains(next)
+                                  ) {
+                                    return;
+                                  }
+                                  if (document.hasFocus()) {
+                                    saveChecklistTitle(checklist.id);
+                                  }
+                                }}
+                              >
                                 <Input
                                   value={checklistEditTitle}
                                   onChange={(event) =>
@@ -2722,10 +2974,24 @@ export function CardDialog({
                                   }
                                   placeholder="Checklist title"
                                   aria-label="Checklist title"
+                                  aria-invalid={!checklistEditTitle.trim()}
                                   maxLength={120}
                                   autoFocus
-                                  className="h-8 min-w-0 flex-1 text-xs"
+                                  onFocus={(event) =>
+                                    focusAtEnd(event.currentTarget)
+                                  }
+                                  className={cn(
+                                    "h-8 min-w-0 flex-1 text-xs",
+                                    !checklistEditTitle.trim() &&
+                                      "border-destructive/70",
+                                  )}
                                   onKeyDown={(event) => {
+                                    if (
+                                      event.nativeEvent.isComposing ||
+                                      event.keyCode === 229
+                                    ) {
+                                      return;
+                                    }
                                     if (event.key === "Enter") {
                                       event.preventDefault();
                                       saveChecklistTitle(checklist.id);
@@ -2738,15 +3004,17 @@ export function CardDialog({
                                   }}
                                 />
                                 <Button
-                                  size="sm"
-                                  className="h-8 shrink-0"
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  className="h-8 w-8 shrink-0"
                                   aria-label="Save checklist title"
+                                  title="Save checklist title"
                                   onClick={() =>
                                     saveChecklistTitle(checklist.id)
                                   }
                                   disabled={!checklistEditTitle.trim()}
                                 >
-                                  Save
+                                  <Check className="size-4 text-emerald-600 dark:text-emerald-400" />
                                 </Button>
                                 <Button
                                   variant="ghost"
@@ -2773,6 +3041,7 @@ export function CardDialog({
                                     <Button
                                       variant="ghost"
                                       size="icon-xs"
+                                      className="size-7"
                                       aria-label={`Edit checklist ${checklist.title}`}
                                       onClick={() =>
                                         startChecklistEdit(
@@ -2787,6 +3056,7 @@ export function CardDialog({
                                     <Button
                                       variant="ghost"
                                       size="icon-xs"
+                                      className="size-7"
                                       aria-label="Delete checklist"
                                       onClick={() =>
                                         removeChecklist(checklist.id)
@@ -2800,6 +3070,15 @@ export function CardDialog({
                               </>
                             )}
                           </div>
+                          {editingChecklistId === checklist.id &&
+                            !checklistEditTitle.trim() && (
+                              <p
+                                role="alert"
+                                className="mt-1.5 text-[11px] font-medium text-destructive"
+                              >
+                                Checklist title is required.
+                              </p>
+                            )}
 
                           <Progress
                             value={
@@ -2812,110 +3091,154 @@ export function CardDialog({
 
                           <div className="mt-1.5 space-y-1">
                             {checklist.items.map((item) => (
-                              <div
-                                key={item.id}
-                                className="group flex items-center gap-2 rounded-md px-1 py-1 hover:bg-muted/50"
-                              >
-                                <Checkbox
-                                  checked={item.done}
-                                  onCheckedChange={(checked) => {
-                                    if (canEdit) {
-                                      toggleItem(item.id, checked === true);
-                                    }
-                                  }}
-                                  disabled={!canEdit || pending}
-                                  aria-label={item.content}
-                                />
-                                {editingItemId === item.id ? (
-                                  <div className="flex min-w-0 flex-1 items-center gap-1">
-                                    <Input
-                                      value={itemEditContent}
-                                      onChange={(event) =>
-                                        setItemEditContent(event.target.value)
+                              <div key={item.id}>
+                                <div className="group flex items-center gap-2 rounded-md px-1 py-1 hover:bg-muted/50">
+                                  <Checkbox
+                                    checked={item.done}
+                                    onCheckedChange={(checked) => {
+                                      if (canEdit) {
+                                        toggleItem(item.id, checked === true);
                                       }
-                                      aria-label="Checklist item text"
-                                      maxLength={300}
-                                      autoFocus
-                                      className="h-7 min-w-0 flex-1 bg-background/70 text-xs"
-                                      onKeyDown={(event) => {
-                                        if (event.key === "Enter") {
-                                          event.preventDefault();
+                                    }}
+                                    disabled={!canEdit || pending}
+                                    aria-label={item.content}
+                                  />
+                                  {editingItemId === item.id ? (
+                                    <div
+                                      className="flex min-w-0 flex-1 items-center gap-1"
+                                      onBlur={(event) => {
+                                        const next =
+                                          event.relatedTarget as Node | null;
+                                        if (
+                                          next &&
+                                          event.currentTarget.contains(next)
+                                        ) {
+                                          return;
+                                        }
+                                        if (document.hasFocus()) {
                                           saveItemContent(
                                             item.id,
                                             item.content,
                                           );
                                         }
-                                        if (event.key === "Escape") {
-                                          event.preventDefault();
-                                          event.stopPropagation();
-                                          cancelItemEdit();
-                                        }
                                       }}
-                                    />
-                                    <Button
-                                      variant="ghost"
-                                      size="icon-xs"
-                                      className="size-7 shrink-0"
-                                      aria-label="Save checklist item"
-                                      onClick={() =>
-                                        saveItemContent(item.id, item.content)
-                                      }
-                                      disabled={!itemEditContent.trim()}
                                     >
-                                      <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                                    </Button>
-                                    <Button
-                                      variant="ghost"
-                                      size="icon-xs"
-                                      className="size-7 shrink-0"
-                                      aria-label="Cancel checklist item edit"
-                                      onClick={cancelItemEdit}
-                                    >
-                                      <X className="size-3.5" />
-                                    </Button>
-                                  </div>
-                                ) : (
-                                  <>
-                                    <span
-                                      className={cn(
-                                        "flex-1 text-sm",
-                                        item.done &&
-                                          "text-muted-foreground line-through",
-                                      )}
-                                    >
-                                      {item.content}
-                                    </span>
-                                    {canEdit && (
-                                      <div className="flex shrink-0 items-center gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
-                                        <Button
-                                          variant="ghost"
-                                          size="icon-xs"
-                                          className="size-7"
-                                          aria-label={`Edit item ${item.content}`}
-                                          onClick={() =>
-                                            startItemEdit(
+                                      <Input
+                                        value={itemEditContent}
+                                        onChange={(event) =>
+                                          setItemEditContent(event.target.value)
+                                        }
+                                        aria-label="Checklist item text"
+                                        aria-invalid={!itemEditContent.trim()}
+                                        maxLength={300}
+                                        autoFocus
+                                        onFocus={(event) =>
+                                          focusAtEnd(event.currentTarget)
+                                        }
+                                        className={cn(
+                                          "h-8 min-w-0 flex-1 bg-background/70 text-xs",
+                                          !itemEditContent.trim() &&
+                                            "border-destructive/70",
+                                        )}
+                                        onKeyDown={(event) => {
+                                          if (
+                                            event.nativeEvent.isComposing ||
+                                            event.keyCode === 229
+                                          ) {
+                                            return;
+                                          }
+                                          if (event.key === "Enter") {
+                                            event.preventDefault();
+                                            saveItemContent(
                                               item.id,
                                               item.content,
-                                            )
+                                            );
                                           }
-                                          disabled={pending}
-                                        >
-                                          <Pencil className="size-3.5 text-muted-foreground" />
-                                        </Button>
-                                        <Button
-                                          variant="ghost"
-                                          size="icon-xs"
-                                          className="size-7"
-                                          aria-label="Delete item"
-                                          onClick={() => removeItem(item.id)}
-                                          disabled={pending}
-                                        >
-                                          <X className="size-3.5 text-muted-foreground" />
-                                        </Button>
-                                      </div>
-                                    )}
-                                  </>
-                                )}
+                                          if (event.key === "Escape") {
+                                            event.preventDefault();
+                                            event.stopPropagation();
+                                            cancelItemEdit();
+                                          }
+                                        }}
+                                      />
+                                      <Button
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        className="h-8 w-8 shrink-0"
+                                        aria-label="Save checklist item"
+                                        title="Save checklist item"
+                                        onClick={() =>
+                                          saveItemContent(
+                                            item.id,
+                                            item.content,
+                                          )
+                                        }
+                                        disabled={!itemEditContent.trim()}
+                                      >
+                                        <Check className="size-4 text-emerald-600 dark:text-emerald-400" />
+                                      </Button>
+                                      <Button
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        className="h-8 w-8 shrink-0"
+                                        aria-label="Cancel checklist item edit"
+                                        onClick={cancelItemEdit}
+                                      >
+                                        <X className="size-4" />
+                                      </Button>
+                                    </div>
+                                  ) : (
+                                    <>
+                                      <span
+                                        className={cn(
+                                          "flex-1 text-sm",
+                                          item.done &&
+                                            "text-muted-foreground line-through",
+                                        )}
+                                      >
+                                        {item.content}
+                                      </span>
+                                      {canEdit && (
+                                        <div className="flex shrink-0 items-center gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+                                          <Button
+                                            variant="ghost"
+                                            size="icon-xs"
+                                            className="size-7"
+                                            aria-label={`Edit item ${item.content}`}
+                                            onClick={() =>
+                                              startItemEdit(
+                                                item.id,
+                                                item.content,
+                                              )
+                                            }
+                                            disabled={pending}
+                                          >
+                                            <Pencil className="size-3.5 text-muted-foreground" />
+                                          </Button>
+                                          <Button
+                                            variant="ghost"
+                                            size="icon-xs"
+                                            className="size-7"
+                                            aria-label="Delete item"
+                                            onClick={() => removeItem(item.id)}
+                                            disabled={pending}
+                                          >
+                                            <X className="size-3.5 text-muted-foreground" />
+                                          </Button>
+                                        </div>
+                                      )}
+                                    </>
+                                  )}
+                                </div>
+                                {editingItemId === item.id &&
+                                  !itemEditContent.trim() && (
+                                    <p
+                                      role="alert"
+                                      className="mt-1 pl-8 text-[11px] font-medium text-destructive"
+                                    >
+                                      Item text is required.
+                                    </p>
+                                  )}
                               </div>
                             ))}
                           </div>
@@ -2931,18 +3254,37 @@ export function CardDialog({
                                   }))
                                 }
                                 onKeyDown={(event) => {
+                                  if (
+                                    event.nativeEvent.isComposing ||
+                                    event.keyCode === 229
+                                  ) {
+                                    return;
+                                  }
                                   if (event.key === "Enter") {
+                                    event.preventDefault();
                                     addItem(checklist.id);
+                                  }
+                                  if (event.key === "Escape") {
+                                    event.preventDefault();
+                                    setItemDrafts((current) => ({
+                                      ...current,
+                                      [checklist.id]: "",
+                                    }));
                                   }
                                 }}
                                 placeholder="Add an item…"
+                                aria-label="Add checklist item"
+                                maxLength={300}
                                 className="h-8 bg-background/70 text-xs"
                               />
                               <Button
                                 size="sm"
                                 variant="outline"
                                 onClick={() => addItem(checklist.id)}
-                                disabled={pending}
+                                disabled={
+                                  pending ||
+                                  !(itemDrafts[checklist.id] ?? "").trim()
+                                }
                                 aria-label="Add item"
                               >
                                 Add

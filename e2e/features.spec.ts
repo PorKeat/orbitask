@@ -40,14 +40,16 @@ test("priorities, recurrence, fields, comments, bulk actions, archive, audit, an
 
   // Priority.
   await cardDialog.getByRole("button", { name: "Edit priority" }).click();
-  await page.getByRole("button", { name: "High", exact: true }).click();
+  await page
+    .getByRole("menuitemradio", { name: "High", exact: true })
+    .click();
   await expect(
     cardDialog.getByRole("button", { name: "Edit priority" }),
   ).toContainText("High");
 
   // Recurrence.
   await cardDialog.getByRole("button", { name: "Edit recurrence" }).click();
-  await page.getByRole("button", { name: "Every week" }).click();
+  await page.getByRole("menuitemradio", { name: "Every week" }).click();
   await expect(
     cardDialog.getByRole("button", { name: "Edit recurrence" }),
   ).toContainText("Weekly");

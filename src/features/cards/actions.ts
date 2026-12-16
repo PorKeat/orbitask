@@ -1035,6 +1035,33 @@ export async function toggleCardMember(input: {
   });
 }
 
+export async function clearCardMembers(
+  cardId: string,
+): Promise<ActionResult<undefined>> {
+  return safeAction(async () => {
+    const id = z.string().min(1).parse(cardId);
+    const card = await loadCard(id);
+    const { user } = await requireBoardAccess(card.boardId);
+    const existing = await prisma.cardMember.count({
+      where: { cardId: card.id },
+    });
+    if (existing === 0) return undefined;
+    await prisma.cardMember.deleteMany({ where: { cardId: card.id } });
+    await recordAudit({
+      workspaceId: card.board.workspaceId,
+      boardId: card.boardId,
+      cardId: card.id,
+      actorId: user.id,
+      action: "card.updated",
+      entityType: "card",
+      entityId: card.id,
+      summary: `Removed all assignees from “${card.title}”`,
+    });
+    await notifyBoard(card.boardId, user.id);
+    return undefined;
+  });
+}
+
 export async function toggleCardWatch(
   cardId: string,
 ): Promise<ActionResult<{ watching: boolean }>> {

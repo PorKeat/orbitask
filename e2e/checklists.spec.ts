@@ -34,7 +34,9 @@ test("checklist titles and items can be edited inline and persist", async ({
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
 
-  await dialog.getByRole("button", { name: "Add checklist" }).click();
+  await dialog
+    .getByRole("button", { name: "Add checklist" })
+    .click();
   await dialog.getByPlaceholder("Checklist title").fill("Launch steps");
   await dialog.getByRole("button", { name: "Add checklist" }).click();
   await expect(
@@ -44,6 +46,9 @@ test("checklist titles and items can be edited inline and persist", async ({
   await dialog.getByPlaceholder("Add an item…").last().fill("Write docs");
   await dialog.getByPlaceholder("Add an item…").last().press("Enter");
   await expect(dialog.getByText("Write docs", { exact: true })).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Checklist, 0 of 1 complete" }),
+  ).toContainText("Checklist 0/1");
 
   // Escape cancels editing without closing the card dialog.
   await dialog
@@ -80,6 +85,18 @@ test("checklist titles and items can be edited inline and persist", async ({
   await itemInput.press("Enter");
   await expect(dialog.getByText("Publish docs", { exact: true })).toBeVisible();
 
+  // Clicking outside the inline editor also saves.
+  await dialog
+    .getByRole("button", { name: "Edit item Publish docs" })
+    .click();
+  await dialog
+    .getByRole("textbox", { name: "Checklist item text", exact: true })
+    .fill("Publish docs carefully");
+  await dialog.getByPlaceholder("Card title").click();
+  await expect(
+    dialog.getByText("Publish docs carefully", { exact: true }),
+  ).toBeVisible();
+
   await expect
     .poll(async () => {
       const updated = await prisma.card.findFirstOrThrow({
@@ -97,7 +114,7 @@ test("checklist titles and items can be edited inline and persist", async ({
       const item = checklist?.items[0];
       return `${checklist?.title ?? ""}|${item?.content ?? ""}|${item?.done ?? ""}`;
     })
-    .toBe("Release steps|Publish docs|false");
+    .toBe("Release steps|Publish docs carefully|false");
 
   await page.reload();
   await page
@@ -110,7 +127,7 @@ test("checklist titles and items can be edited inline and persist", async ({
     reloadedDialog.getByText("Release steps", { exact: true }),
   ).toBeVisible();
   await expect(
-    reloadedDialog.getByText("Publish docs", { exact: true }),
+    reloadedDialog.getByText("Publish docs carefully", { exact: true }),
   ).toBeVisible();
 
   await page.keyboard.press("Escape");
