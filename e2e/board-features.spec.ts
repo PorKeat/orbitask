@@ -185,12 +185,29 @@ test("board settings, labels, lists, and every card action", async ({ page }) =>
   const options = dialog.getByRole("button", { name: "Attachment options" });
   await options.click();
   await page.getByRole("menuitem", { name: /Set as cover/i }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Open cover image" }),
+  ).toBeVisible();
   await page.waitForTimeout(1200);
   await options.click();
   await expect(
     page.getByRole("menuitem", { name: /Remove cover/i }),
   ).toBeVisible();
   await page.getByRole("menuitem", { name: /Remove cover/i }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Open cover image" }),
+  ).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: "Set as cover" }),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Set as cover" }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Open cover image" }),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Remove cover" }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Open cover image" }),
+  ).toHaveCount(0);
   await page.waitForTimeout(1000);
   await options.click();
   await page.getByRole("menuitem", { name: "Delete" }).click();

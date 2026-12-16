@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { generateKeyBetween } from "fractional-indexing";
 import { z } from "zod";
 
@@ -1122,6 +1123,7 @@ export async function setCardCover(input: {
           ]
         : []),
     ]);
+    revalidatePath(`/b/${card.boardId}`);
     await notifyBoard(card.boardId, user.id);
     return undefined;
   });

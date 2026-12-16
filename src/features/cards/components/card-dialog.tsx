@@ -169,6 +169,7 @@ import { format, formatDistanceToNow, addDays } from "date-fns";
 import { addComment, deleteComment } from "@/features/comments/actions";
 import { formatDueDate, isOverdue } from "@/lib/format";
 import { enqueueOfflineMutation } from "@/lib/offline-queue";
+import { tryReloadForStaleBuild } from "@/lib/chunk-load-error";
 import { PRIORITY_OPTIONS, priorityMeta } from "@/lib/priorities";
 import { cn } from "@/lib/utils";
 
@@ -448,6 +449,7 @@ export function CardDialog({
     null,
   );
   const [uploading, setUploading] = useState(false);
+  const [coverBusy, setCoverBusy] = useState(false);
   const [pendingUploads, setPendingUploads] = useState<PendingUpload[]>([]);
   const pendingUrls = useRef(new Map<string, string>());
 
@@ -709,7 +711,8 @@ export function CardDialog({
         } else {
           onSuccess?.();
         }
-      } catch {
+      } catch (error) {
+        if (tryReloadForStaleBuild(error)) return;
         toast.error("Could not save the change. Check your connection.");
       }
       router.refresh();
@@ -1126,19 +1129,37 @@ export function CardDialog({
     syncCard(() => toggleChecklistItem({ itemId, done }));
   }
 
-  function makeCover(attachmentId: string | null) {
-    patchCard((current) => ({
-      ...current,
-      attachments: current.attachments.map((attachment) => ({
-        ...attachment,
-        isCover: attachmentId !== null && attachment.id === attachmentId,
-      })),
-    }));
-    syncCard(
-      () => setCardCover({ cardId: card.id, attachmentId }),
-      () =>
-        toast.success(attachmentId ? "Cover updated." : "Cover removed."),
-    );
+  async function makeCover(attachmentId: string | null) {
+    if (coverBusy) return;
+    const previousCoverId =
+      card.attachments.find((attachment) => attachment.isCover)?.id ?? null;
+    const applyCover = (coverId: string | null) =>
+      patchCard((current) => ({
+        ...current,
+        attachments: current.attachments.map((attachment) => ({
+          ...attachment,
+          isCover: coverId !== null && attachment.id === coverId,
+        })),
+      }));
+
+    setCoverBusy(true);
+    applyCover(attachmentId);
+    try {
+      const result = await setCardCover({ cardId: card.id, attachmentId });
+      if (!result.ok) {
+        applyCover(previousCoverId);
+        toast.error(result.error);
+        return;
+      }
+      toast.success(attachmentId ? "Cover updated." : "Cover removed.");
+      router.refresh();
+    } catch (error) {
+      if (tryReloadForStaleBuild(error)) return;
+      applyCover(previousCoverId);
+      toast.error("Could not save the cover. Check your connection.");
+    } finally {
+      setCoverBusy(false);
+    }
   }
 
   function removeAttachment(attachmentId: string) {
@@ -3371,6 +3392,39 @@ export function CardDialog({
                               <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
                                 {attachment.fileName}
                               </span>
+                              {canEdit && isImage && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  className="size-7 shrink-0"
+                                  aria-label={
+                                    attachment.isCover
+                                      ? "Remove cover"
+                                      : "Set as cover"
+                                  }
+                                  aria-pressed={attachment.isCover}
+                                  title={
+                                    attachment.isCover
+                                      ? "Remove cover"
+                                      : "Set as cover"
+                                  }
+                                  disabled={coverBusy}
+                                  onClick={() =>
+                                    void makeCover(
+                                      attachment.isCover ? null : attachment.id,
+                                    )
+                                  }
+                                >
+                                  <ImagePlus
+                                    className={cn(
+                                      "size-3.5",
+                                      attachment.isCover
+                                        ? "text-foreground"
+                                        : "text-muted-foreground",
+                                    )}
+                                  />
+                                </Button>
+                              )}
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                   <Button
@@ -3384,8 +3438,9 @@ export function CardDialog({
                                 <DropdownMenuContent align="end" className="w-48">
                                   {canEdit && isImage && (
                                     <DropdownMenuItem
+                                      disabled={coverBusy}
                                       onSelect={() =>
-                                        makeCover(
+                                        void makeCover(
                                           attachment.isCover
                                             ? null
                                             : attachment.id,
@@ -3443,8 +3498,9 @@ export function CardDialog({
                               </ContextMenuItem>
                               {canEdit && isImage && (
                                 <ContextMenuItem
+                                  disabled={coverBusy}
                                   onSelect={() =>
-                                    makeCover(
+                                    void makeCover(
                                       attachment.isCover
                                         ? null
                                         : attachment.id,

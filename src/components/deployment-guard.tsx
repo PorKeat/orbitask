@@ -63,9 +63,15 @@ export function DeploymentGuard() {
       void checkForNewDeployment();
     }
 
+    function checkOnPageShow() {
+      lastCheckedAt = 0;
+      void checkForNewDeployment();
+    }
+
     document.addEventListener("visibilitychange", checkWhenVisible);
     window.addEventListener("focus", checkOnFocus);
     window.addEventListener("online", checkWhenVisible);
+    window.addEventListener("pageshow", checkOnPageShow);
     const interval = window.setInterval(
       checkWhenVisible,
       VERSION_CHECK_INTERVAL_MS,
@@ -77,6 +83,7 @@ export function DeploymentGuard() {
       document.removeEventListener("visibilitychange", checkWhenVisible);
       window.removeEventListener("focus", checkOnFocus);
       window.removeEventListener("online", checkWhenVisible);
+      window.removeEventListener("pageshow", checkOnPageShow);
       window.clearInterval(interval);
     };
   }, []);
