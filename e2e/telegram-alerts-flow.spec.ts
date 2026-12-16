@@ -84,7 +84,7 @@ test("Telegram alerts cover assignments, moves, completion, and selected targets
     expect(
       (await outboxRows()).find((row) => row.eventType === "card.assigned")
         ?.text,
-    ).toContain("assigned this card to Alice Nguyen");
+    ).toContain("Assigned to Alice Nguyen by");
 
     // Moving into the workflow Done list completes the card and emits completed.
     const completeCard = await prisma.card.create({
@@ -120,7 +120,9 @@ test("Telegram alerts cover assignments, moves, completion, and selected targets
         (await outboxRows()).some(
           (row) =>
             row.eventType === "card.completed" &&
-            row.text.includes("Complete move card"),
+            row.text.includes("Complete move card") &&
+            row.text.includes("Moved to Done by") &&
+            !row.text.includes("Status: Done"),
         ),
       )
       .toBe(true);
@@ -188,7 +190,8 @@ test("Telegram alerts cover assignments, moves, completion, and selected targets
         (await outboxRows()).some(
           (row) =>
             row.eventType === "card.moved" &&
-            row.text.includes("Selected ready move"),
+            row.text.includes("Selected ready move") &&
+            row.text.includes("Moved to Ready by"),
         ),
       )
       .toBe(true);
@@ -256,7 +259,7 @@ test("Telegram alerts cover assignments, moves, completion, and selected targets
           (row) =>
             row.eventType === "card.moved" &&
             row.text.includes("Flow info card") &&
-            row.text.includes("Status: Info"),
+            row.text.includes("Moved to Info by"),
         ),
       )
       .toBe(true);

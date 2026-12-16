@@ -4,7 +4,10 @@ import { Prisma, type AuditEvent } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 import { telegramAppUrl } from "@/lib/telegram";
-import { buildTelegramAlertText } from "@/lib/telegram-format";
+import {
+  buildTelegramActionCopy,
+  buildTelegramAlertText,
+} from "@/lib/telegram-format";
 import {
   normalizeTelegramAlertConfig,
   telegramMoveAlertMatches,
@@ -50,46 +53,6 @@ type AuditEventInput = Pick<
 > & {
   telegram?: TelegramAuditMetadata;
 };
-
-function actionTexts(
-  action: string,
-  eventType: TelegramEventType,
-  telegram?: TelegramAuditMetadata,
-) {
-  const assignee = telegram?.assigneeName || "a teammate";
-  if (eventType === "card.created") {
-    return { withActor: "created this card", withoutActor: "New card created" };
-  }
-  if (eventType === "card.assigned") {
-    return action === "card.unassigned"
-      ? {
-          withActor: `unassigned this card from ${assignee}`,
-          withoutActor: `Unassigned from ${assignee}`,
-        }
-      : {
-          withActor: `assigned this card to ${assignee}`,
-          withoutActor: `Assigned to ${assignee}`,
-        };
-  }
-  if (eventType === "card.moved") {
-    return { withActor: "moved this card", withoutActor: "Card moved" };
-  }
-  if (eventType === "card.completed") {
-    return action === "card.reopened"
-      ? { withActor: "reopened this card", withoutActor: "Card reopened" }
-      : { withActor: "completed this card", withoutActor: "Card completed" };
-  }
-  if (eventType === "card.archived") {
-    if (action === "card.deleted") {
-      return { withActor: "deleted this card", withoutActor: "Card deleted" };
-    }
-    if (action === "card.restored") {
-      return { withActor: "restored this card", withoutActor: "Card restored" };
-    }
-    return { withActor: "archived this card", withoutActor: "Card archived" };
-  }
-  return { withActor: "commented on this card", withoutActor: "New comment" };
-}
 
 function resolveConnectionEventType({
   action,
@@ -263,28 +226,25 @@ export async function enqueueTelegramAuditEvent(event: AuditEventInput) {
         }).format(card.dueAt)}`,
       );
     }
-    if (
-      telegram?.moveTargetLabel &&
-      (telegram.moveTargetKind === "status" ||
-        telegram.moveTargetLabel !== listTitle)
-    ) {
-      meta.push(`Status: ${telegram.moveTargetLabel}`);
-    }
-
     const appUrl = telegramAppUrl();
     const cardUrl = `${appUrl}/b/${event.boardId}?card=${card.id}`;
     const boardUrl = `${appUrl}/b/${event.boardId}`;
 
     await prisma.telegramOutbox.createMany({
       data: eligibleRecipients.map(({ connection, eventType, config }) => {
-        const actionCopy = actionTexts(event.action, eventType, telegram);
+        const actionCopy = buildTelegramActionCopy({
+          action: event.action,
+          eventType,
+          assigneeName: telegram?.assigneeName,
+          moveTargetLabel: telegram?.moveTargetLabel,
+        });
         const text = buildTelegramAlertText({
           format: config.format,
           title: card.title,
           boardName: board.name,
           listTitle,
           actorName,
-          actionWithActor: actionCopy.withActor,
+          actionByActor: actionCopy.byActor,
           actionWithoutActor: actionCopy.withoutActor,
           includeActor: config.includeActor,
           meta,

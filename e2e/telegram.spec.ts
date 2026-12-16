@@ -331,7 +331,7 @@ test("workspace Telegram settings connect destinations and manage alerts", async
         return messages.some(
           (message) =>
             message.text?.includes(testCardTitle) &&
-            message.text?.includes("sent a test alert for this card") &&
+            message.text?.includes("Sent a test alert for this card by") &&
             !message.text?.includes("Sample card") &&
             !message.text?.includes("Due: Dec 18"),
         );

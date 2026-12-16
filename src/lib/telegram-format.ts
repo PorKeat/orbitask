@@ -1,4 +1,64 @@
+import type { TelegramEventType } from "@/lib/telegram-shared";
+
 export type TelegramAlertTextFormat = "COMPACT" | "DETAILED";
+
+export type TelegramAlertActionCopy = {
+  byActor: string;
+  withoutActor: string;
+};
+
+export function buildTelegramActionCopy(input: {
+  action: string;
+  eventType: TelegramEventType;
+  assigneeName?: string | null;
+  moveTargetLabel?: string | null;
+}): TelegramAlertActionCopy {
+  const assignee = input.assigneeName?.trim() || "a teammate";
+  const target = input.moveTargetLabel?.trim();
+
+  switch (input.eventType) {
+    case "card.created":
+      return { byActor: "Created", withoutActor: "New card created" };
+    case "card.assigned":
+      return input.action === "card.unassigned"
+        ? {
+            byActor: `Unassigned from ${assignee}`,
+            withoutActor: `Unassigned from ${assignee}`,
+          }
+        : {
+            byActor: `Assigned to ${assignee}`,
+            withoutActor: `Assigned to ${assignee}`,
+          };
+    case "card.moved":
+      return target
+        ? { byActor: `Moved to ${target}`, withoutActor: `Moved to ${target}` }
+        : { byActor: "Moved this card", withoutActor: "Card moved" };
+    case "card.completed":
+      if (input.action === "card.reopened") {
+        return {
+          byActor: target ? `Reopened in ${target}` : "Reopened",
+          withoutActor: target ? `Reopened in ${target}` : "Card reopened",
+        };
+      }
+      if (target) {
+        return {
+          byActor: `Moved to ${target}`,
+          withoutActor: `Moved to ${target}`,
+        };
+      }
+      return { byActor: "Completed", withoutActor: "Card completed" };
+    case "card.archived":
+      if (input.action === "card.deleted") {
+        return { byActor: "Deleted", withoutActor: "Card deleted" };
+      }
+      if (input.action === "card.restored") {
+        return { byActor: "Restored", withoutActor: "Card restored" };
+      }
+      return { byActor: "Archived", withoutActor: "Card archived" };
+    default:
+      return { byActor: "Commented", withoutActor: "New comment" };
+  }
+}
 
 export type TelegramAlertTextInput = {
   format: TelegramAlertTextFormat;
@@ -6,7 +66,7 @@ export type TelegramAlertTextInput = {
   boardName: string;
   listTitle: string;
   actorName?: string | null;
-  actionWithActor: string;
+  actionByActor: string;
   actionWithoutActor: string;
   includeActor: boolean;
   meta: string[];
@@ -34,7 +94,7 @@ export function buildTelegramAlertText(input: TelegramAlertTextInput) {
 
   const actorName = input.actorName?.trim() || "A teammate";
   const actionHtml = input.includeActor
-    ? `<b>${escapeTelegramHtml(actorName)}</b> ${escapeTelegramHtml(input.actionWithActor)}`
+    ? `${escapeTelegramHtml(input.actionByActor)} by <b>${escapeTelegramHtml(actorName)}</b>`
     : escapeTelegramHtml(input.actionWithoutActor);
 
   const metaBlock =
@@ -54,11 +114,9 @@ export function buildTelegramAlertText(input: TelegramAlertTextInput) {
       ? [actionHtml, metaBlock].filter(Boolean).join("\n")
       : null;
 
-  return (
-    input.format === "COMPACT"
-      ? [headerBlock, actionBlock, commentBlock].filter(Boolean).join("\n\n")
-      : [headerBlock, actionHtml, metaBlock, commentBlock]
-          .filter(Boolean)
-          .join("\n\n")
-  );
+  return input.format === "COMPACT"
+    ? [headerBlock, actionBlock, commentBlock].filter(Boolean).join("\n\n")
+    : [headerBlock, actionHtml, metaBlock, commentBlock]
+        .filter(Boolean)
+        .join("\n\n");
 }

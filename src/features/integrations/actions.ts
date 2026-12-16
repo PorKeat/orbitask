@@ -514,9 +514,9 @@ export async function testTelegramAlertSettings(input: {
         ? realCard.list.title
         : (connection.board ? workspaceName : ""),
       actorName,
-      actionWithActor: realCard
-        ? "sent a test alert for this card"
-        : "sent a test alert",
+      actionByActor: realCard
+        ? "Sent a test alert for this card"
+        : "Sent a test alert",
       actionWithoutActor: "Test alert",
       includeActor: config.includeActor,
       meta,
