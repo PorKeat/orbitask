@@ -1332,7 +1332,21 @@ export function CardDialog({
             event.preventDefault();
             (event.currentTarget as HTMLDivElement | null)?.focus();
           }}
+          onPointerDownOutside={(event) => {
+            if (lightboxIndex >= 0) event.preventDefault();
+          }}
+          onFocusOutside={(event) => {
+            if (lightboxIndex >= 0) event.preventDefault();
+          }}
+          onInteractOutside={(event) => {
+            if (lightboxIndex >= 0) event.preventDefault();
+          }}
           onEscapeKeyDown={(event) => {
+            if (lightboxIndex >= 0) {
+              event.preventDefault();
+              setLightboxIndex(-1);
+              return;
+            }
             if (editingChecklistId) {
               event.preventDefault();
               cancelChecklistEdit();
