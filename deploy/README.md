@@ -276,9 +276,9 @@ The chart defaults to two replicas each for `web`, `realtime`, and `worker`:
 - Web and realtime pods drain active requests on `SIGTERM`; workers stop
   claiming new outbox rows and finish the current row before exiting.
 - PodDisruptionBudgets keep at least one replica available for voluntary
-  disruptions. Required topology spread constraints (`maxSkew: 1`,
-  `whenUnsatisfiable: DoNotSchedule`) keep web, realtime, and worker replicas on
-  different nodes while still allowing one surge pod during rolling updates.
+  disruptions. Topology spread constraints and preferred pod anti-affinity
+  spread web, realtime, and worker replicas across nodes when capacity allows
+  without blocking a rolling update on a busy two-node cluster.
 - Web readiness uses `/api/health/live` so a transient shared-database or
   cross-node network blip cannot mark every web replica unready and turn the
   whole origin into 503s. `/api/health` remains the database-aware monitoring
