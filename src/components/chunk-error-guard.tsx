@@ -2,15 +2,15 @@
 
 import { useEffect } from "react";
 
-import { tryReloadForStaleBuild } from "@/lib/chunk-load-error";
+import { tryReloadForRecoverableError } from "@/lib/chunk-load-error";
 
 export function ChunkErrorGuard() {
   useEffect(() => {
     function onError(event: ErrorEvent) {
-      tryReloadForStaleBuild(event.error ?? event.message);
+      tryReloadForRecoverableError(event.error ?? event.message);
     }
     function onRejection(event: PromiseRejectionEvent) {
-      tryReloadForStaleBuild(event.reason);
+      tryReloadForRecoverableError(event.reason);
     }
 
     window.addEventListener("error", onError);

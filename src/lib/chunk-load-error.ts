@@ -17,6 +17,12 @@ const SERVER_ACTION_MISMATCH_PATTERNS = [
   /UnrecognizedActionError/,
 ];
 
+const ORIGIN_UNAVAILABLE_PATTERNS = [
+  /An unexpected response was received from the server/i,
+  /Failed to fetch RSC payload/i,
+  /Failed to load resource: the server responded with a status of (?:502|503)/i,
+];
+
 type ReloadOptions = {
   storage?: Pick<Storage, "getItem" | "setItem"> | null;
   reload?: () => void;
@@ -57,6 +63,12 @@ export function isServerActionMismatchError(error: unknown): boolean {
 
 export function isStaleBuildError(error: unknown): boolean {
   return isChunkLoadError(error) || isServerActionMismatchError(error);
+}
+
+export function isOriginUnavailableError(error: unknown): boolean {
+  const text = errorText(error);
+  if (!text) return false;
+  return ORIGIN_UNAVAILABLE_PATTERNS.some((pattern) => pattern.test(text));
 }
 
 /**
@@ -127,5 +139,25 @@ export function tryReloadForStaleBuild(
 export function tryReloadForNewDeployment(
   options: ReloadOptions = {},
 ): boolean {
+  return reloadOnce(options);
+}
+
+/**
+ * Recover from a brief origin outage (for example a 502/503 from the proxy or
+ * a truncated RSC response) with the same one-reload cooldown as version skew.
+ * Skip the reload when the browser knows it is offline so offline work is not
+ * interrupted.
+ */
+export function tryReloadForRecoverableError(
+  error: unknown,
+  options: ReloadOptions = {},
+): boolean {
+  if (isStaleBuildError(error)) {
+    return reloadOnce(options);
+  }
+  if (!isOriginUnavailableError(error)) return false;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return false;
+  }
   return reloadOnce(options);
 }

@@ -99,3 +99,11 @@ spec:
                   matchLabels:
                     {{- include "orbitask.selectorLabels" . | nindent 20 }}
                     app.kubernetes.io/component: worker
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              {{- include "orbitask.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: worker

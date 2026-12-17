@@ -276,8 +276,13 @@ The chart defaults to two replicas each for `web`, `realtime`, and `worker`:
 - Web and realtime pods drain active requests on `SIGTERM`; workers stop
   claiming new outbox rows and finish the current row before exiting.
 - PodDisruptionBudgets keep at least one replica available for voluntary
-  disruptions, and preferred pod anti-affinity spreads replicas across nodes
-  when the cluster has capacity.
+  disruptions. Required topology spread constraints (`maxSkew: 1`,
+  `whenUnsatisfiable: DoNotSchedule`) keep web, realtime, and worker replicas on
+  different nodes while still allowing one surge pod during rolling updates.
+- Web readiness uses `/api/health/live` so a transient shared-database or
+  cross-node network blip cannot mark every web replica unready and turn the
+  whole origin into 503s. `/api/health` remains the database-aware monitoring
+  endpoint.
 - Realtime presence lives in the `RealtimePresence` Postgres table and syncs
   between replicas with Postgres `NOTIFY`, so multiple realtime pods show the
   same presence. Websocket/polling traffic uses Traefik sticky-cookie sessions.

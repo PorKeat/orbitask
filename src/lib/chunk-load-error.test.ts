@@ -1,11 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   isChunkLoadError,
+  isOriginUnavailableError,
   isServerActionMismatchError,
   isStaleBuildError,
   tryReloadForChunkError,
   tryReloadForNewDeployment,
+  tryReloadForRecoverableError,
   tryReloadForStaleBuild,
 } from "@/lib/chunk-load-error";
 
@@ -110,6 +112,70 @@ describe("chunk load error recovery", () => {
       }),
     ).toBe(true);
     expect(reloads).toBe(2);
+  });
+
+  it("recognizes transient origin outages", () => {
+    expect(
+      isOriginUnavailableError(
+        new Error("An unexpected response was received from the server."),
+      ),
+    ).toBe(true);
+    expect(
+      isOriginUnavailableError(
+        new Error(
+          "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      isOriginUnavailableError(new Error("Failed to fetch RSC payload")),
+    ).toBe(true);
+    expect(isOriginUnavailableError(new Error("Permission denied"))).toBe(
+      false,
+    );
+  });
+
+  it("reloads once for origin outages unless the browser is offline", () => {
+    const storage = memoryStorage();
+    let reloads = 0;
+    const reload = () => {
+      reloads += 1;
+    };
+    const outage = new Error(
+      "An unexpected response was received from the server.",
+    );
+
+    vi.stubGlobal("navigator", { onLine: false });
+    expect(
+      tryReloadForRecoverableError(outage, {
+        storage,
+        reload,
+        now: () => 1_000,
+        cooldownMs: 45_000,
+      }),
+    ).toBe(false);
+    expect(reloads).toBe(0);
+
+    vi.stubGlobal("navigator", { onLine: true });
+    expect(
+      tryReloadForRecoverableError(outage, {
+        storage,
+        reload,
+        now: () => 1_000,
+        cooldownMs: 45_000,
+      }),
+    ).toBe(true);
+    expect(reloads).toBe(1);
+    expect(
+      tryReloadForRecoverableError(outage, {
+        storage,
+        reload,
+        now: () => 10_000,
+        cooldownMs: 45_000,
+      }),
+    ).toBe(false);
+    expect(reloads).toBe(1);
+    vi.unstubAllGlobals();
   });
 
   it("reloads once for Server Action mismatches and deployment changes", () => {
