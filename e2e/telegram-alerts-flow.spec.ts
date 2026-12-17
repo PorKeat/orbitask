@@ -81,10 +81,11 @@ test("Telegram alerts cover assignments, moves, completion, and selected targets
     await expect
       .poll(async () => (await outboxRows()).map((row) => row.eventType))
       .toContain("card.assigned");
-    expect(
-      (await outboxRows()).find((row) => row.eventType === "card.assigned")
-        ?.text,
-    ).toContain("Assigned to Alice Nguyen by");
+    const assignedAlert = (
+      await outboxRows()
+    ).find((row) => row.eventType === "card.assigned")?.text;
+    expect(assignedAlert).toContain("• Assigned by <b>Alice Nguyen</b>");
+    expect(assignedAlert).toContain("• Handled by Alice Nguyen");
 
     // Moving into the workflow Done list completes the card and emits completed.
     const completeCard = await prisma.card.create({
@@ -95,6 +96,9 @@ test("Telegram alerts cover assignments, moves, completion, and selected targets
         position: "a1",
         createdById: alice.id,
       },
+    });
+    await prisma.cardMember.create({
+      data: { cardId: completeCard.id, userId: alice.id },
     });
     await page.reload();
     await page.getByRole("button", { name: /^View:/ }).click();
@@ -121,7 +125,8 @@ test("Telegram alerts cover assignments, moves, completion, and selected targets
           (row) =>
             row.eventType === "card.completed" &&
             row.text.includes("Complete move card") &&
-            row.text.includes("Moved to Done by") &&
+            row.text.includes("• Moved to Done by <b>Alice Nguyen</b>") &&
+            row.text.includes("• Handled by Alice Nguyen") &&
             !row.text.includes("Status: Done"),
         ),
       )

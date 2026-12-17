@@ -11,9 +11,10 @@ const baseInput = {
   boardName: "Unity <Workspace>",
   listTitle: "QA & Report",
   actorName: "Alice",
-  actionByActor: "Assigned to Bob",
-  actionWithoutActor: "Assigned to Bob",
+  actionByActor: "Assigned",
+  actionWithoutActor: "Assigned",
   includeActor: true,
+  handlers: ["Bob"],
   meta: ["Priority: High", "Due: Dec 20"],
   includeMeta: true,
   comment: "Looks good <ready>",
@@ -27,13 +28,13 @@ describe("Telegram alert formatting", () => {
     );
   });
 
-  it("formats detailed alerts with actor byline and clean section spacing", () => {
+  it("formats detailed alerts with a clean action and handler block", () => {
     expect(
       buildTelegramAlertText({ ...baseInput, format: "DETAILED" }),
     ).toBe(
       [
         "<b>Fix &lt;bug&gt; &amp; polish</b>\n<i>Unity &lt;Workspace&gt; › QA &amp; Report</i>",
-        "Assigned to Bob by <b>Alice</b>",
+        "• Assigned by <b>Alice</b>\n• Handled by Bob",
         "<i>Priority: High</i>\n<i>Due: Dec 20</i>",
         "<blockquote>Looks good &lt;ready&gt;</blockquote>",
       ].join("\n\n"),
@@ -51,7 +52,7 @@ describe("Telegram alert formatting", () => {
     ).toBe(
       [
         "<b>Fix &lt;bug&gt; &amp; polish</b>\n<i>Unity &lt;Workspace&gt; › QA &amp; Report</i>",
-        "Assigned to Bob\n<i>Priority: High</i>\n<i>Due: Dec 20</i>",
+        "• Assigned\n• Handled by Bob\n<i>Priority: High</i>\n<i>Due: Dec 20</i>",
       ].join("\n\n"),
     );
 
@@ -66,8 +67,41 @@ describe("Telegram alert formatting", () => {
     ).toBe(
       [
         "<b>Fix &lt;bug&gt; &amp; polish</b>\n<i>Unity &lt;Workspace&gt; › QA &amp; Report</i>",
-        "Assigned to Bob",
+        "• Assigned\n• Handled by Bob",
       ].join("\n\n"),
+    );
+  });
+
+  it("omits missing handlers and trims long handler lists", () => {
+    expect(
+      buildTelegramAlertText({
+        ...baseInput,
+        format: "DETAILED",
+        handlers: [],
+        meta: [],
+        includeMeta: false,
+        comment: null,
+        includeComment: false,
+      }),
+    ).toBe(
+      [
+        "<b>Fix &lt;bug&gt; &amp; polish</b>\n<i>Unity &lt;Workspace&gt; › QA &amp; Report</i>",
+        "• Assigned by <b>Alice</b>",
+      ].join("\n\n"),
+    );
+
+    expect(
+      buildTelegramAlertText({
+        ...baseInput,
+        format: "DETAILED",
+        handlers: ["Bob", "Sokha <Chan>", "Dara", "Maly"],
+        meta: [],
+        includeMeta: false,
+        comment: null,
+        includeComment: false,
+      }),
+    ).toContain(
+      "• Assigned by <b>Alice</b>\n• Handled by Bob, Sokha &lt;Chan&gt;, Dara +1 more",
     );
   });
 });
@@ -88,8 +122,8 @@ describe("Telegram alert action copy", () => {
         assigneeName: "Alice Nguyen",
       }),
     ).toEqual({
-      byActor: "Assigned to Alice Nguyen",
-      withoutActor: "Assigned to Alice Nguyen",
+      byActor: "Assigned",
+      withoutActor: "Assigned",
     });
 
     expect(

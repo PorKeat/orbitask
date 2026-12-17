@@ -164,6 +164,12 @@ export async function enqueueTelegramAuditEvent(event: AuditEventInput) {
               priority: true,
               dueAt: true,
               list: { select: { title: true } },
+              members: {
+                select: {
+                  user: { select: { name: true, email: true } },
+                },
+                orderBy: { assignedAt: "asc" },
+              },
             },
           })
         : Promise.resolve(null),
@@ -238,6 +244,9 @@ export async function enqueueTelegramAuditEvent(event: AuditEventInput) {
           assigneeName: telegram?.assigneeName,
           moveTargetLabel: telegram?.moveTargetLabel,
         });
+        const handlers = card.members
+          .map((member) => member.user.name ?? member.user.email ?? "")
+          .filter((name) => name.trim().length > 0);
         const text = buildTelegramAlertText({
           format: config.format,
           title: card.title,
@@ -247,6 +256,7 @@ export async function enqueueTelegramAuditEvent(event: AuditEventInput) {
           actionByActor: actionCopy.byActor,
           actionWithoutActor: actionCopy.withoutActor,
           includeActor: config.includeActor,
+          handlers,
           meta,
           includeMeta: config.includeMeta,
           comment: commentExcerpt,

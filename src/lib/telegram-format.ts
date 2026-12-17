@@ -25,10 +25,7 @@ export function buildTelegramActionCopy(input: {
             byActor: `Unassigned from ${assignee}`,
             withoutActor: `Unassigned from ${assignee}`,
           }
-        : {
-            byActor: `Assigned to ${assignee}`,
-            withoutActor: `Assigned to ${assignee}`,
-          };
+        : { byActor: "Assigned", withoutActor: "Assigned" };
     case "card.moved":
       return target
         ? { byActor: `Moved to ${target}`, withoutActor: `Moved to ${target}` }
@@ -69,6 +66,7 @@ export type TelegramAlertTextInput = {
   actionByActor: string;
   actionWithoutActor: string;
   includeActor: boolean;
+  handlers?: string[];
   meta: string[];
   includeMeta: boolean;
   comment?: string | null;
@@ -93,9 +91,25 @@ export function buildTelegramAlertText(input: TelegramAlertTextInput) {
   const headerBlock = `${titleHtml}\n${contextHtml}`;
 
   const actorName = input.actorName?.trim() || "A teammate";
-  const actionHtml = input.includeActor
-    ? `${escapeTelegramHtml(input.actionByActor)} by <b>${escapeTelegramHtml(actorName)}</b>`
-    : escapeTelegramHtml(input.actionWithoutActor);
+  const actionHtml = `• ${
+    input.includeActor
+      ? `${escapeTelegramHtml(input.actionByActor)} by <b>${escapeTelegramHtml(actorName)}</b>`
+      : escapeTelegramHtml(input.actionWithoutActor)
+  }`;
+  const handlerNames = (input.handlers ?? [])
+    .map((name) => name.trim())
+    .filter(Boolean);
+  const visibleHandlers = handlerNames.slice(0, 3).join(", ");
+  const extraHandlers = handlerNames.length - 3;
+  const handlerHtml =
+    handlerNames.length > 0
+      ? `• Handled by ${escapeTelegramHtml(
+          extraHandlers > 0
+            ? `${visibleHandlers} +${extraHandlers} more`
+            : visibleHandlers,
+        )}`
+      : null;
+  const actionLines = [actionHtml, handlerHtml].filter(Boolean).join("\n");
 
   const metaBlock =
     input.includeMeta && input.meta.length > 0
@@ -111,12 +125,12 @@ export function buildTelegramAlertText(input: TelegramAlertTextInput) {
 
   const actionBlock =
     input.format === "COMPACT"
-      ? [actionHtml, metaBlock].filter(Boolean).join("\n")
+      ? [actionLines, metaBlock].filter(Boolean).join("\n")
       : null;
 
   return input.format === "COMPACT"
     ? [headerBlock, actionBlock, commentBlock].filter(Boolean).join("\n\n")
-    : [headerBlock, actionHtml, metaBlock, commentBlock]
+    : [headerBlock, actionLines, metaBlock, commentBlock]
         .filter(Boolean)
         .join("\n\n");
 }
